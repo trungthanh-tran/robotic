@@ -39,7 +39,7 @@ Facts and decisions that are not obvious from the code. Newest first inside each
 - ThingBot (pinout now known from vendor code, see ThingBot facts): may we fit an I2C hub / extra sensors on the I2C port and a microswitch on a sensor port? Which PS2X_lib copy is allowed? Motor driver current limit and servo 5 V supply rating (an MG996R stall is about 2.5 A; two at once?). Is there any battery-voltage input?
 - Are ThingBot outputs rated for 8.4 V (full 2S pack) on servos and TT motors? How to power servos on the Mega build?
 - Bar diameter (the simulator assumes 25 mm).
-- Are extra sensors allowed (IMU, time-of-flight distance sensor, IR break-beam)? The rules limit motors, servos, battery and controller only; confirm before fitting them. All are optional (`HAS_*` flags off by default).
+- Are extra sensors allowed (IMU, time-of-flight distance sensor, IR break-beam, the optional top-of-lift and bar-end microswitches, a PCF8574 expander on the ThingBot I2C port)? The rules limit motors, servos, battery and controller only; confirm before fitting them. All are optional (`HAS_*` flags off by default).
 - Are driver-triggered macros (auto approach + release while a button is held) allowed?
 - May the team press the board's own button (ThingBot SW) before the match to change settings (settings menu)? The firmware ignores it once the match runs; the PS2 START combos do the same job if not.
 - Field tape: which lines exist on the real field, their colour vs. the floor (sets `LINE_ACTIVE_LOW`), width, and the exact distance from the mountain-area line to each mountain face (the simulator assumes ≈ 70 mm, outer faces only). Is the floor glossy (IR glare)?
@@ -52,6 +52,7 @@ Facts and decisions that are not obvious from the code. Newest first inside each
 - VL53L0X and TCS34725 share I2C address 0x29. `drivers/tof_vl53l0x.cpp` moves the VL53L0X to 0x30 with one write at start-up (the TCS34725 also receives it, into an unused register). Untested on hardware; fallback: VL53L0X XSHUT on a pin, or a TCA9548A.
 - Never compiled in the real Arduino IDE or run on hardware; checked only with g++ against stub headers.
 - Line sensors: firmware + simulator only; the field's lines and the module thresholds are unverified. `LINE_PIVOT` must be measured on the built robot. Line mode cannot tell lines apart. ThingBot reads them through a PCF8574 expander (never run on hardware).
+- Climb limit switches (`HAS_LIFT_LIMIT`, `HAS_TRAVERSE_END`): firmware + simulator only. The switch positions (a few mm before the mechanical stops) and the ThingBot expander pins P2/P3 are untested; check on the bench that each logs once when pressed by hand in climb mode.
 - IMU heading feature: tested on host and in the simulator only; MPU6050 driver never run on hardware (gains, drift and sign need a real check).
 
 ## Proposals (ball handling, not built)
@@ -65,6 +66,7 @@ Ideas from the 2026-12-09 ball-handling pass, ranked by value. None is implement
 
 ## Proposals (climb, boards, robot output; not built)
 - Traverse position: the bar-end switch only stops at the end; the auto traverse still ends on time. Knowing when the hook crosses into Water (e.g. a tape mark on the bar under a small IR sensor on the hook) would let auto-climb stop just inside Water instead of travelling a fixed time. Wait until the real bar and hook exist.
+- Manual winch without a top switch: D-pad UP held at the top stalls the MG996R (about 2.5 A) until the driver lets go. A soft cap (stop UP after `AUTO_LIFT_MS` + 1 s of total winch time until UP is pressed again) would protect boards without the switch, but could also stop a robot that slipped and needs more; the top switch is the proper fix. Decide after the first real climbs.
 - ThingBot I2C safety, remaining part: if the PCA9685 OE pin reaches an ESP32 GPIO, pull it HIGH in the failsafe to cut every output in hardware. (Done: Wire timeout 10 ms, failed writes counted and retried, bus + chip reset after 3 failures.)
 
 ## ThingBot facts (sources, confidence)
