@@ -1,14 +1,16 @@
 // boards/mega.cpp - Arduino Mega 2560 + 2x TB6612FNG + PS2 receiver.
 // A pin-table board plus extras: it reports why the board restarted, reads an
 // MPU6050 yaw sensor (HAS_IMU) and a front VL53L0X distance sensor
-// (HAS_DISTANCE), both on I2C SDA 20 / SCL 21, and two IR line sensors under
-// the front corners (HAS_LINE_SENSORS) on LINE_PINS.
+// (HAS_DISTANCE) and drives a status OLED (HAS_DISPLAY), all on I2C SDA 20 / SCL 21,
+// and reads two IR line sensors under the front corners (HAS_LINE_SENSORS) on LINE_PINS.
 #include "../../../config.h"
 #if BOARD == BOARD_MEGA
 #include <Arduino.h>
 #include "pin_table_board.h"
 #include "../drivers/tof_vl53l0x.h"
 #include "../drivers/imu_mpu6050.h"
+#include "../drivers/oled_ssd1306.h"
+#include <Wire.h>
 
 static const BoardPins PINS = {
   "Arduino Mega 2560",
@@ -54,8 +56,12 @@ public:
 private:
   ImuMpu6050 imu;
 #endif
+#if HAS_DISPLAY
+  void display(uint8_t row, const char* text) override { oled.line(row, text); }
+#endif
 protected:
   TofVl53l0x tof;
+  OledSsd1306 oled;
   void beginExtra() override {
     // Error handling: report why the board restarted (the Mega bootloader may
     // clear MCUSR first; then nothing prints). A brown-out means the battery
@@ -70,6 +76,10 @@ protected:
 #if HAS_DISTANCE
     // before the colour sensor starts: the VL53L0X must leave address 0x29 first
     if (!tof.begin()) Serial.println(F("VL53L0X not found: approach macro off"));
+#endif
+#if HAS_DISPLAY
+    Wire.begin();
+    if (!oled.begin(cfg::DISPLAY_ADDR, cfg::DISPLAY_COL_OFFSET)) Serial.println(F("OLED not found: no status screen"));
 #endif
   }
 };

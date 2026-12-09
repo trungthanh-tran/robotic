@@ -36,6 +36,7 @@ public:
   virtual float    headingDeg() { return NAN; }
   virtual int16_t  distanceMm() { return -1; }
   virtual uint8_t  lineSensors() { return 0; }       // bit0 = left sees the line, bit1 = right
+  virtual void     display(uint8_t /*row 0..3*/, const char* /*text, up to 21 chars*/) {}   // status screen
   virtual bool     nvRead(uint16_t, uint8_t*, uint8_t) { return false; }
   virtual void     nvWrite(uint16_t, const uint8_t*, uint8_t) {}
 };

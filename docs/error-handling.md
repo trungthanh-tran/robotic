@@ -5,8 +5,8 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 ## Robot báo lỗi ở đâu
 
 - **Serial Monitor** (115200 baud, `DEBUG_SERIAL 1`): log sự kiện và một dòng trạng thái mỗi 0.5 s:
-  `pad=1 fs=0 t=142 hop=5(or3 gr2) tgt=OR sort=1 arm=90 climb=0 lift=0 P0`
-  (tay cầm OK, failsafe, giây còn lại, số bóng, màu mục tiêu, lọc màu, góc tay cờ, chế độ leo, đã treo, profile)
+  `pad=1 fs=0 t=142 hop=5(or3 gr2) tgt=OR sort=1 arm=90 climb=1/3 lift=1 P0 imu=1 fo=0 hold=0 ap=0`
+  (tay cầm OK, failsafe, giây còn lại, số bóng, màu mục tiêu, lọc màu, góc tay cờ, chế độ leo / bước tự leo (0 không chạy, 1 chờ móc, 2 kéo, 3 chờ hết lắc, 4 trượt, 5 xong), đã treo, profile, IMU chạy, lái theo sân, đang giữ hướng, bước tự tới núi (0 không chạy, 1 đang tới, 2 căn khoảng cách, 3 đang nhả, 4 xong))
 - **Rung tay cầm**: báo đầy phễu, 0:30, 5 giây cuối, pin yếu (nếu có đo pin), nhận profile.
 - **Trình mô phỏng**: cùng log trong ô "Serial monitor" ở tab "Mã robot".
 
@@ -33,7 +33,17 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 | `intake jam: reversing` | Bóng kẹt ở cổ hút > 1.5 s, roller tự quay ngược | Nếu lặp lại liên tục: kiểm tra khe hở cổ hút, bóng móp. |
 | `intake jam: split balls not counted` | Đi kèm `intake jam`: robot đã tưởng đó là nhiều bóng cùng màu dính nhau (thấy cùng một màu quá lâu), nay biết là một bóng kẹt nên trừ lại số đếm | Không cần làm gì. Nếu hay gặp khi không kẹt: tăng `BALL_PASS_MS`. |
 | `release: hopper empty` | Không còn bóng tới cảm biến | Bình thường khi phễu rỗng. Nếu phễu còn bóng: đáy phễu chưa đủ dốc, hoặc tăng `FEED_TIMEOUT_MS`. |
-| `auto-climb: hook not on the bar` | Tự leo bị huỷ vì móc chưa chạm thanh | Căn lại vị trí, thử lại. Nếu móc đã chạm mà vẫn báo: kiểm tra công tắc móc. |
+| `OLED not found: no status screen` | `HAS_DISPLAY 1` nhưng không thấy màn ở `DISPLAY_ADDR` | Kiểm tra dây I²C, địa chỉ (0x3C / 0x3D). Robot vẫn chạy bình thường, chỉ không có màn hình. |
+| `PCA9685 not found: no motors, no servos` | ThingBot: không thấy chip PCA9685 trên bus I²C | Kiểm tra ThingBot Core cắm chặt vào Shield. Không dùng IO8/IO9 cho việc khác. Một cảm biến I²C chập có thể giữ cả bus: rút từng cảm biến ra thử. |
+| `auto-climb: started` | Bấm START trong chế độ leo | — |
+| `auto-climb: hook not on the bar` | Tự leo bị huỷ vì móc không vào thanh trong `AUTO_SEAT_TIMEOUT_MS` (kèm rung mạnh) | Căn lại vị trí, thử lại. Nếu móc đã chạm mà vẫn báo: kiểm tra công tắc móc. |
+| `auto-climb: hook seated, lifting` | Công tắc móc đóng đủ lâu, bắt đầu kéo tời | — |
+| `auto-climb: hook slipped off the bar` | Công tắc móc mở > `AUTO_HOOK_LOST_MS` khi đang kéo, bánh còn trên sàn (kèm rung mạnh) | Căn lại móc, bấm START lại. Nếu lặp lại: móc quá nông, hoặc công tắc lỏng. |
+| `auto-climb: hook switch open while hanging` | Đã treo nhưng công tắc móc mở > `AUTO_HOOK_LOST_MS` (kèm rung mạnh) | Trượt tay (← →) sang vùng Nước. Sau trận kiểm tra công tắc / dây. |
+| `auto-climb: settled, traversing` | Hết đung đưa (hoặc hết thời gian chờ), bắt đầu trượt | — |
+| `auto-climb: done` | Trượt đủ `AUTO_TRAVERSE_MS` (kèm rung ngắn) | Kiểm tra bằng mắt robot đã qua vạch vùng Nước. |
+| `auto-climb: cancelled` / `auto-climb: cancelled, manual input` | Thoát chế độ leo, hoặc bấm ↑ / ← → khi đang tự leo | — |
+| `auto-climb: stopped` | Mất tay cầm (failsafe) hoặc hết giờ khi đang tự leo | Có lại tín hiệu: bấm START để tiếp. |
 | `match over: outputs stopped` | Hết 3:00 | — |
 | `match resumed after a restart, N s left` | Board khởi động lại giữa trận, đồng hồ đã khôi phục (kèm 3 nhịp rung) | Lái tiếp. Sau trận tìm nguyên nhân (thường là pin yếu). Nếu thấy log này trong Pit: giữ SELECT + START 2 s. |
 | `restart after the match end: outputs stopped` | Khởi động lại khi trận đã hết | — |

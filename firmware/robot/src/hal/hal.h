@@ -38,6 +38,7 @@ float    hal_headingDeg();                // IMU yaw: degrees, + = clockwise, -1
 int16_t  hal_distanceMm();                // front distance sensor in mm; -1 if none, DIST_MAX_MM if nothing in range
 uint8_t  hal_lineSensors();               // front line sensors: bit0 = left sees the line, bit1 = right; 0 if not fitted
 void     hal_log(const char* msg);
+void     hal_display(uint8_t row, const char* text);   // status screen, row 0..3, up to 21 chars; no-op without one
 // Non-volatile storage (EEPROM / flash): survives resets and power-off.
 bool     hal_nvRead(uint16_t addr, uint8_t* buf, uint8_t len);        // false: not available
 void     hal_nvWrite(uint16_t addr, const uint8_t* buf, uint8_t len); // writes only changed bytes

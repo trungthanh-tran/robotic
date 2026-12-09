@@ -27,12 +27,13 @@ File: `firmware/robot/config.h`. Sửa, lưu, nạp lại. Trình mô phỏng c�
 
 | Cài đặt | Mặc định | Đặt 0 khi |
 |---|---|---|
-| `BOARD` | `BOARD_MEGA` | Đổi sang `BOARD_THINGBOT` hoặc `BOARD_CUSTOM` (xem firmware/README.md) |
+| `BOARD` | `BOARD_MEGA` | Đổi sang `BOARD_THINGBOT` (ESP32-C3, xem firmware/README.md: cài board esp32 và PS2X_lib cho ESP32) hoặc `BOARD_CUSTOM` |
 | `HAS_COLOUR_SENSOR` | 1 | Chưa lắp cảm biến màu. Khi đó nhả bóng theo thời gian (`RELEASE_MS_PER_BALL`) và không lọc màu được. |
 | `HAS_HOOK_SWITCH` | 1 | Chưa lắp công tắc trong móc. Khi đó tời chạy mà không cần biết móc đã chạm thanh chưa: cẩn thận. |
 | `HAS_DISTANCE` | 0 | Đặt **1** khi đã lắp cảm biến khoảng cách VL53L0X ở mặt trước (xem [layout.md](layout.md)) và cài thư viện **VL53L0X** (Pololu). Bật macro tự tới núi (giữ R3). Trình mô phỏng để sẵn `true`. |
 | `HAS_IMU` | 0 | Đặt 1 khi đã lắp IMU MPU6050 (GY-521) trên bus I²C: bật **lái theo sân** (L3) và **giữ hướng**. Robot phải đứng yên khoảng 0.5 s sau khi bật nguồn để đo sai số con quay. Xem mục "Lái theo sân và giữ hướng" bên dưới. |
 | `HAS_LINE_SENSORS` | 0 | Đặt **1** khi đã lắp 2 cảm biến vạch IR (module TCRT5000) dưới hai góc trước (xem [layout.md](layout.md)). Giữ R3: tự xoay vuông góc với vạch trước khi nhả; không có cảm biến khoảng cách thì bò tới vạch rồi nhả. Trình mô phỏng có sẵn cảm biến: đặt `HAS_LINE_SENSORS: true` trong tab "Mã robot" để thử. |
+| `HAS_DISPLAY` | 0 | Đặt **1** khi đã cắm màn OLED 128×64 I²C (SSD1306, bộ ThingBot có kèm) để xem trạng thái robot (mục "Màn hình trạng thái" bên dưới). Trình mô phỏng để sẵn `true`. |
 | `HAS_BATTERY_SENSE` | 0 | Đặt 1 khi đã lắp cầu phân áp (và BTC cho phép). Rung cảnh báo khi pin < `BATT_WARN_V`. |
 | `RESUME_MATCH_AFTER_RESET` | 1 | Không muốn robot nhớ đồng hồ trận qua lần khởi động lại (board không có EEPROM). Xem [edge-cases.md](edge-cases.md). |
 | `DEBUG_SERIAL` | 1 | In trạng thái mỗi 0.5 s ra Serial Monitor (115200). Để 1 khi tập, có thể để 1 cả khi thi. |
@@ -56,6 +57,10 @@ File: `firmware/robot/config.h`. Sửa, lưu, nạp lại. Trình mô phỏng c�
 | Sau khi khởi động lại, robot dừng sớm hoặc muộn hơn 3:00 thật | `RESUME_GAP_MS` | Đặt bằng thời gian đo được từ lúc mất điện đến khi robot chạy lại (mặc định 1500 ms) |
 | Tự leo dừng trước khi qua vạch | `AUTO_TRAVERSE_MS` | Tăng |
 | Tự leo chưa nhấc bánh khỏi sàn | `AUTO_LIFT_MS`, `LIFT_LOCKOUT_MS` | Tăng |
+| Tự leo báo `hook not on the bar` dù móc đã vào | `AUTO_SEAT_TIMEOUT_MS`, `AUTO_SEAT_MS` | Tăng thời gian chờ; giảm `AUTO_SEAT_MS` nếu công tắc rung nhiều |
+| Tự leo huỷ vì công tắc móc chớp mở khi robot lắc | `AUTO_HOOK_LOST_MS` | Tăng (400) |
+| Tự leo trượt khi robot còn lắc (có IMU) | `SETTLE_RATE_DPS`, `SETTLE_STILL_MS` | Giảm tốc độ xoay coi là đứng yên / tăng thời gian đứng yên |
+| Tự leo chờ quá lâu trước khi trượt | `AUTO_SETTLE_MS` (không IMU), `AUTO_SETTLE_MAX_MS` (có IMU) | Giảm |
 | Tự tới núi: bóng rơi ra sàn, không lên núi | `APPROACH_TARGET_MM` | Giảm (robot đứng gần hơn). Đo khoảng cách cảm biến–thành núi khi đặt robot tay ở chỗ nhả tốt nhất. |
 | Tự tới núi: robot chạm/đẩy núi | `APPROACH_TARGET_MM`, `APPROACH_MAX` | Tăng khoảng cách, giảm tốc độ tối đa |
 | Tự tới núi: robot dừng hơi xa rồi nhích tới mãi | `APPROACH_MIN` | Tăng (0.18–0.22) đến khi robot nhích được với lực đó |
@@ -116,6 +121,33 @@ Macro không dùng tốc độ của profile và L1: luôn chạy theo các giá
 | `IMU_INVERT` | `false` | IMU lắp úp ngược | Xoay phải mà góc giảm (robot xoay càng lúc càng lệch thêm khi giữ hướng): đặt `true` |
 
 Kiểm tra nhanh sau khi lắp: Serial Monitor phải **không** có dòng `MPU6050 not found`. Bật lái theo sân (L3), xoay robot 90° rồi đẩy cần lên: robot phải chạy ra xa người lái.
+
+### Tự leo (START trong chế độ leo)
+
+Công tắc móc (`HAS_HOOK_SWITCH`) xác nhận móc đã vào thanh và huỷ khi móc tuột. IMU (`HAS_IMU`) cho biết robot đã hết xoay lắc trên móc. Thiếu cảm biến nào thì bước đó chạy theo thời gian.
+
+| Cài đặt | Mặc định | Ý nghĩa | Chỉnh khi |
+|---|---|---|---|
+| `AUTO_LIFT_MS` | 2500 | Thời gian kéo tời | Robot chưa đủ cao: tăng |
+| `AUTO_TRAVERSE_MS` | 3000 | Thời gian trượt (không tính lúc tạm dừng) | Dừng trước vạch vùng Nước: tăng |
+| `AUTO_SEAT_MS` | 150 | Công tắc móc phải đóng liền bấy nhiêu ms mới kéo | Công tắc rung, kéo quá sớm: tăng (250) |
+| `AUTO_SEAT_TIMEOUT_MS` | 1500 | Chờ móc vào tối đa | Cần thêm thời gian căn: tăng (2500) |
+| `AUTO_HOOK_LOST_MS` | 250 | Công tắc mở lâu hơn: huỷ (ngắn hơn: chỉ tạm dừng) | Huỷ oan khi robot lắc: tăng (400) |
+| `AUTO_SETTLE_MS` | 800 | Không IMU: chờ cố định sau khi kéo | Robot còn lắc khi bắt đầu trượt: tăng |
+| `SETTLE_RATE_DPS` | 20 | Có IMU: xoay chậm hơn mức này coi là đứng yên | Chờ mãi không trượt: tăng (30) |
+| `SETTLE_STILL_MS` | 300 | ... trong bấy nhiêu ms liền | — |
+| `AUTO_SETTLE_MAX_MS` | 2000 | Có IMU: chờ tối đa (cũng là tổng thời gian tạm dừng khi trượt) | — |
+| `TRAVERSE_PAUSE_DPS` | 60 | Có IMU: xoay nhanh hơn mức này thì tạm dừng trượt | Trượt bị dừng liên tục: tăng (90) |
+
+### Màn hình trạng thái (`HAS_DISPLAY 1`)
+
+| Cài đặt | Mặc định | Ý nghĩa |
+|---|---|---|
+| `DISPLAY_MS` | 100 | Mỗi lần gửi **một** dòng (4 dòng làm mới mỗi 0.4 s). Không gửi cả màn một lúc để vòng lặp 50 Hz không bị chậm. Dòng không đổi thì không gửi. |
+| `DISPLAY_ADDR` | 0x3C | Địa chỉ I²C của màn. Một số màn là 0x3D (xem chữ in sau màn). |
+| `DISPLAY_COL_OFFSET` | 0 | 0 = SSD1306 (0.96"). Màn 1.3" (SH1106) thì đặt 2, nếu không chữ bị lệch / có cột rác. |
+
+Ý nghĩa các dòng: xem [driver-guide.md](driver-guide.md) mục 1d.
 
 ### Tạo profile riêng
 

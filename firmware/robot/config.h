@@ -16,7 +16,7 @@
 #define FW_VERSION "0.3.0"   // keep in step with /VERSION and CHANGELOG.md
 
 #define BOARD_MEGA     1   // Arduino Mega 2560 + 2x TB6612FNG + PS2 receiver
-#define BOARD_THINGBOT 2   // ThingBot (required at the National Final)
+#define BOARD_THINGBOT 2   // ThingBot: ESP32-C3 + PCA9685 (required at the National Final), see boards/thingbot.cpp
 #define BOARD_CUSTOM   3   // any board, through its own code (boards/custom.cpp)
 // your own boards: 10 and up, e.g.  #define BOARD_THINGBOT_V2 10
 
@@ -45,6 +45,9 @@
 #endif
 #ifndef HAS_BATTERY_SENSE
 #define HAS_BATTERY_SENSE 0   // Mega only: divider 20k/10k into A0 (ask BTC first)
+#endif
+#ifndef HAS_DISPLAY
+#define HAS_DISPLAY       0   // I2C OLED 128x64 (SSD1306, 0x3C): status screen (ThingBot kits ship one)
 #endif
 #define DEBUG_SERIAL      1   // print status at 115200 baud
 #define RESUME_MATCH_AFTER_RESET 1  // a board restart mid-match (brown-out) resumes the match timer
@@ -162,7 +165,18 @@ constexpr float    WINCH_UP        = 1.0f;   // never driven down: ratchet holds
 constexpr float    TRAVERSE_SPEED  = 0.8f;
 constexpr uint16_t LIFT_LOCKOUT_MS = 400;    // winch time until wheels leave floor
 constexpr uint16_t AUTO_LIFT_MS    = 2500;   // auto-climb: winch time
-constexpr uint16_t AUTO_TRAVERSE_MS = 3000;  // auto-climb: traverse time
+constexpr uint16_t AUTO_TRAVERSE_MS = 3000;  // auto-climb: traverse time (pauses are not counted)
+// Auto-climb sensors: SEAT -> LIFT -> SETTLE -> TRAVERSE (see features/climb/climb.h).
+// Hook switch (HAS_HOOK_SWITCH): confirms the hook is seated, aborts if it drops off.
+constexpr uint16_t AUTO_SEAT_MS         = 150;   // hook switch closed this long in a row = seated, lift starts
+constexpr uint16_t AUTO_SEAT_TIMEOUT_MS = 1500;  // not seated by then: abort ("hook not on the bar")
+constexpr uint16_t AUTO_HOOK_LOST_MS    = 250;   // switch open this long during the climb: abort (shorter: winch/traverse pause)
+// Swing (IMU yaw rate, HAS_IMU): traverse only once the robot hangs still.
+constexpr uint16_t AUTO_SETTLE_MS       = 800;   // no IMU: wait this long after the lift
+constexpr float    SETTLE_RATE_DPS      = 20.0f; // IMU: below this yaw rate the robot counts as still
+constexpr uint16_t SETTLE_STILL_MS      = 300;   // ... for this long in a row
+constexpr uint16_t AUTO_SETTLE_MAX_MS   = 2000;  // IMU: never wait longer than this (also the traverse pause limit)
+constexpr float    TRAVERSE_PAUSE_DPS   = 60.0f; // IMU: traverse pauses while the robot twists faster than this
 
 // ---- Match -------------------------------------------------------------------
 constexpr uint16_t MATCH_S      = 180;  // 3:00
@@ -173,6 +187,14 @@ constexpr uint16_t RESET_HOLD_MS = 2000; // SELECT+START held: reset the match (
 // while the match runs (about 180 one-byte writes per match; EEPROM lasts 100 000).
 constexpr uint16_t RESUME_GAP_MS = 1500 + (HAS_IMU ? IMU_CAL_MS : 0); // time lost while the board restarts (bootloader + start-up + IMU calibration)
 constexpr uint16_t NV_MATCH_ADDR = 0;    // 3 bytes: magic, seconds, check
+
+// ---- Status display (HAS_DISPLAY) ------------------------------------------------
+// Four text rows: time left + match state + profile + target, hopper count, climb,
+// IMU / field-oriented / approach. One row is sent every DISPLAY_MS (a full screen
+// write would stall the 50 Hz loop), and the driver skips rows that did not change.
+constexpr uint16_t DISPLAY_MS = 100;
+constexpr uint8_t  DISPLAY_ADDR = 0x3C;  // SSD1306 I2C address (0x3D on some modules)
+constexpr uint8_t  DISPLAY_COL_OFFSET = 0;  // 0 = SSD1306 (0.96"), 2 = SH1106 (1.3")
 
 // ---- Quick-config profiles ----------------------------------------------------
 // Before the match (timer not started), hold START and press a face button:

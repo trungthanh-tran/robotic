@@ -34,14 +34,17 @@ struct Status {
   float armDeg, secondsLeft;
   uint8_t approachPhase;                      // approach::Phase (0 = idle)
   uint8_t approachSlot;                       // mountain slot the approach aims at (1..3), 0 = idle
+  uint8_t climbPhase;                         // climb::Phase: auto-climb (0 = idle)
   float wheel[4];
   bool  fieldOriented, headingHold;           // heading feature (IMU)
+  bool  imuOk;                                // IMU fitted and giving readings
 };
 
 Cmd  decodePad(const Pad& pad, uint16_t prevHeld, bool climbMode);   // controls.cpp
 void robot_begin();
 void robot_step(const Pad& pad, bool padOk, uint32_t now);
 const Status& robot_status();
+void statusLine(const Status& s, uint8_t row, char* out, uint8_t size);   // status screen text (robot.cpp)
 void robot_reset();   // new match
 
 // small shared helpers

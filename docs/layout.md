@@ -38,6 +38,7 @@ Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện 
 | Tay cờ (MG996R 180°, S1) | Trục quay ở giữa, hơi về phía trước, trên phễu | Tay quay ra trước để cắm cờ. Khi cắm, đầu tay vươn ra trước: tổng chiều dài robot phải ≤ 500 mm. |
 | Board (Mega/ThingBot) | Giữa thân, phía trên pin | Dây tới 4 góc ngắn như nhau. Cổng USB quay ra mép để nạp code không cần tháo. |
 | Bộ thu PS2 | Cao, xa động cơ, không bị kim loại che | Giảm mất tín hiệu. |
+| Màn OLED (tuỳ chọn, `HAS_DISPLAY 1`) | Mặt trên, phía sau, mặt màn quay lên / về phía người lái | Đọc được trong Pit mà không cần máy tính. Không đặt ở chỗ bóng hoặc tay cờ đập vào. Dây I²C chung bus với cảm biến màu. |
 | IMU MPU6050 / GY-521 (tuỳ chọn, `HAS_IMU 1`) | **Nằm phẳng**, gần tâm xoay của robot (giữa 4 bánh), cách động cơ TT, servo và dây nguồn ≥ 5 cm. Mặt linh kiện quay lên | Code chỉ dùng góc xoay quanh trục đứng (Z): mạch nghiêng là đo sai. Gần tâm thì ít rung. Xa động cơ để tránh rung và nhiễu từ. Bắt chặt bằng vít (có thể thêm đệm cao su mỏng), không dùng băng dính xốp dày làm mạch lắc. Nếu buộc phải lắp úp ngược: `IMU_INVERT true`. Dây I²C ngắn, chung bus với cảm biến màu. |
 | Pin 2×18650 | Thấp nhất, giữa, hộp pin chắc chắn | Trọng tâm thấp và ở giữa: chạy ổn, treo cân. |
 | Công tắc nguồn | Mép sau, dễ bấm | Luật bắt buộc có công tắc. Trọng tài phải tắt được nhanh. |
@@ -79,6 +80,7 @@ Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện 
 | VL53L0X | SDA 20, SCL 21 (chung bus với TCS34725), VIN 5 V (module có ổn áp), GND. Chân XSHUT để trống. **Trùng địa chỉ 0x29 với TCS34725:** code đổi VL53L0X sang 0x30 lúc khởi động (trước khi bật cảm biến màu). Nếu một trong hai cảm biến báo "not found": nối XSHUT của VL53L0X vào một chân số, hoặc dùng mạch chia I²C TCA9548A. |
 | Cảm biến vạch | Chân ra số (DO) của cảm biến trái vào **D34**, phải vào **D35** (Mega). VCC 5 V, GND. Chỉnh biến trở trên module tại sân. ThingBot: chưa có chân, xem `boards/custom.cpp` (`lineSensors()`). |
 | Nguồn | Dây đỏ/đen to hơn dây tín hiệu. Công tắc nằm trên dây dương, ngay sau pin. |
+| ThingBot | Động cơ vào M1–M4 (FL, FR, RL, RR), servo vào S1–S5 (ARM, INTAKE, GATE, WINCH, TRAVERSE), PS2 vào cổng PS2, công tắc móc vào cổng cảm biến IO4, mọi cảm biến I²C vào cổng I²C (cần hub/dây chia nếu nhiều cảm biến). Pin 2×18650 cắm vào jack nguồn, công tắc ON/OFF trên Shield. Logic 3.3 V: module cảm biến phải chịu 3.3 V. Chi tiết: firmware/README.md. |
 
 ## 4. Góp ý thiết kế
 

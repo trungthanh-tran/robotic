@@ -18,8 +18,8 @@ firmware/
     src/features/approach/    giữ R3: tự tới núi bằng cảm biến khoảng cách rồi nhả bóng
     src/features/heading/     IMU: lái theo sân, giữ hướng (HAS_IMU)
     src/hal/hal.h             giao diện phần cứng chung (13 hàm, gồm lưu EEPROM)
-    src/hal/hal_common.cpp    driver dùng chung: PS2, cầu H, servo, cảm biến màu
-    src/hal/boards/           mỗi board một file: bảng chân, hoặc adapter
+    src/hal/drivers/          driver dùng chung: PS2, cầu H, servo, cảm biến màu, IMU, VL53L0X, PCA9685
+    src/hal/boards/           mỗi board một file: mega.cpp (bảng chân), thingbot.cpp (ESP32-C3 + PCA9685), custom.cpp (adapter)
   test/host_test.cpp          test chạy trên máy tính (phần cứng giả)
 ```
 
@@ -48,6 +48,7 @@ Code tính năng (`core/`, `features/`) **không bao giờ** gọi chân trực 
 | Cảm biến màu TCS34725 | SDA 20, SCL 21, 5 V, GND |
 | Cảm biến khoảng cách VL53L0X (tuỳ chọn) | SDA 20, SCL 21 (chung bus), 5 V, GND. Code tự đổi địa chỉ sang 0x30 (xem [docs/layout.md](../docs/layout.md)). |
 | IMU MPU6050 / GY-521 (tuỳ chọn, `HAS_IMU 1`) | SDA 20, SCL 21 (chung bus I²C với cảm biến màu), 5 V, GND, chân AD0 để trống |
+| Màn OLED 128×64 SSD1306 (tuỳ chọn, `HAS_DISPLAY 1`) | SDA 20, SCL 21 (chung bus I²C), 5 V, GND. Không cần thư viện. |
 | Đo pin (tuỳ chọn) | A0 qua cầu phân áp 20k/10k |
 
 Bảng chân nằm trong `src/hal/boards/mega.cpp`.
@@ -56,15 +57,33 @@ Bảng chân nằm trong `src/hal/boards/mega.cpp`.
 
 ## Chuyển sang ThingBot
 
-Có hai cách. Code tính năng không đổi.
+File `src/hal/boards/thingbot.cpp` đã viết sẵn theo tài liệu và code mẫu công khai của hãng (nguồn trong MEMORY.md). **Chưa chạy trên board thật**: kiểm tra từng bước bên dưới trước trận đầu.
 
-**Cách 1: bảng chân** (ThingBot có chân thường)
-1. `config.h`: `#define BOARD BOARD_THINGBOT`.
-2. Điền mọi `TODO` trong `src/hal/boards/thingbot.cpp` theo sơ đồ chân của board.
-3. Xoá dòng `#error`.
-4. Nếu ThingBot dùng chip ESP32: cài thêm thư viện **ESP32Servo** (code tự chọn).
+ThingBot gồm **ThingBot Core** (chip ESP32-C3, logic 3.3 V, cổng USB-C) cắm lên **ThingBot Shield** (nguồn, các cổng). Mọi cổng động cơ M1–M4 và servo S1–S5 đi qua một chip **PCA9685** (I²C, địa chỉ 0x40), không phải chân GPIO.
 
-**Cách 2: adapter** (có sẵn code chạy được cho ThingBot: thư viện hãng, code mẫu, code đội khác)
+1. Arduino IDE 2: *File → Preferences → Additional boards manager URLs*: thêm `https://espressif.github.io/arduino-esp32/package_esp32_index.json`, rồi *Boards Manager* cài **esp32** (Espressif).
+2. *Tools → Board → ESP32C3 Dev Module*, *USB CDC On Boot → Enabled* (để Serial Monitor chạy qua USB-C).
+3. Thư viện: **PS2X_lib bản chạy được trên ESP32** (bản gốc Bill Porter canh thời gian cho AVR; dùng bản đi kèm phần mềm lập trình khối của hãng, hoặc một bản fork cho ESP32). Adafruit TCS34725, VL53L0X như bản Mega. **Không** cần thư viện servo hay PCA9685.
+4. `config.h`: `#define BOARD BOARD_THINGBOT`. Upload.
+5. Serial Monitor 115200: phải thấy `board: ThingBot`, **không** có `PCA9685 not found`.
+6. Kiểm tra trên bàn (bật công tắc nguồn: động cơ và servo chỉ có điện khi công tắc ON):
+   - Đẩy cần trái lên: cả 4 bánh quay tiến. Bánh nào quay ngược: `MOTOR_INVERT`. Bánh ở sai góc: đổi phích cắm (M1 = FL, M2 = FR, M3 = RL, M4 = RR) hoặc sửa `MOTOR_CH` trong `thingbot.cpp`.
+   - Servo: tay cờ về `ARM_UP` lúc bật nguồn; roller, tời, trượt đứng yên (nếu servo 360° bò chậm: chỉnh biến trở giữa của servo).
+   - Bấm công tắc móc: log trạng thái `climb` / tời chạy khi ↑ trong chế độ leo.
+
+| Linh kiện | Cổng ThingBot |
+|---|---|
+| Bánh FL / FR / RL / RR | M1 / M2 / M3 / M4 (kênh PCA9685: 2+3, 4+5, 7+6, 1+0) |
+| Servo ARM / INTAKE / GATE / WINCH / TRAVERSE | S1 / S2 / S3 / S4 / S5 (kênh PCA9685 12 / 11 / 10 / 9 / 8). Chân: GND – 5V – tín hiệu |
+| Bộ thu PS2 | cổng PS2 6 chân (DAT 7, CMD 2, ATT 10, CLK 6) |
+| Công tắc móc | cổng cảm biến có **IO4** ↔ GND |
+| Cảm biến phễu (tuỳ chọn) | cổng cảm biến có **IO0**. IO0 là chân khởi động: lúc bật nguồn không được có bóng chắn tia. |
+| Cảm biến màu, IMU, VL53L0X, màn OLED | cổng I²C (SDA 8, SCL 9), chung bus với PCA9685. Chỉ dùng module chịu được logic 3.3 V. |
+| Đo pin | không có (chưa tìm thấy chân đo pin trên ThingBot) |
+
+Khác với Mega: PCA9685 chạy 50 Hz cho servo nên động cơ cũng được băm xung 50 Hz (code mẫu của hãng cũng vậy). EEPROM là vùng flash giả lập (64 byte), đồng hồ trận vẫn được lưu.
+
+**Board ThingBot đời khác, hoặc có code riêng** (thư viện hãng, code mẫu, code đội khác): dùng adapter.
 1. `config.h`: `#define BOARD BOARD_CUSTOM`.
 2. Trong `src/hal/boards/custom.cpp`: chép phần driver của code đó vào (bỏ `setup()` và `loop()` của nó), rồi cho mỗi hàm `hal_*` gọi sang. File có hướng dẫn và ví dụ.
 3. Kiểm tra từng hàm một: động cơ −1..1, servo 0–180°, servo 360° −1..1, cần trái đẩy lên = `ly` +1.

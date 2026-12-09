@@ -15,7 +15,7 @@ Có hai chế độ: **bình thường** và **leo** (bật/tắt bằng L2 + R2
 | L2 (giữ) | **xả bóng sai màu** (chỉ màu không phải mục tiêu) | — |
 | L2 + R2 | vào chế độ leo | thoát chế độ leo |
 | SELECT | đổi màu mục tiêu Cam ↔ Xanh | thoát chế độ leo |
-| START | nhả **hết** bóng đúng màu (không cần giữ) | **tự leo** (kéo tời rồi trượt dọc thanh) |
+| START | nhả **hết** bóng đúng màu (không cần giữ) | **tự leo**: chờ móc vào thanh, kéo tời, chờ hết đung đưa, trượt dọc thanh (mục 1c) |
 | △ / ✕ / ○ | tay cờ: dựng lên / cắm cờ / thu gọn | như bình thường |
 | D-pad ↑ ↓ | chỉnh góc tay cờ ±2° (chỉ khi ở vị trí cắm cờ). **Khi đang giữ R3: ↓ = nhả theo bậc** (1 bóng Slot 1, 1 bóng Slot 2, còn lại Slot 3, xem mục 1b) | ↑ = kéo tời |
 | D-pad ← | bật/tắt **lọc màu khi hút** (tắt = gom hết) | ← → = trượt dọc thanh |
@@ -29,6 +29,7 @@ Rung tay cầm:
 - Rung ngắn mỗi giây: phễu đầy, hút đã tự tắt.
 - Rung mạnh khi chọn profile trước trận: đã nhận profile.
 - Rung ngắn 0.3 s khi đang giữ R3: macro tự tới núi đã nhả xong.
+- Rung ngắn 0.3 s trong chế độ leo: **tự leo xong**. Rung mạnh 0.6 s: **tự leo bị huỷ** (móc chưa vào hoặc tuột khỏi thanh), xem log.
 - **3 nhịp rung ngay sau khi robot khởi động lại**: board vừa khởi động lại giữa trận (sụt áp) và đồng hồ trận đã được khôi phục. Lái tiếp bình thường.
 
 ## 1b. Tự tới núi và nhả bóng (giữ R3)
@@ -64,6 +65,30 @@ Macro không chạy (ghi log, robot đứng yên) khi: không có cảm biến h
 - **Hướng "phía trước"** được chốt ở **lần chạm tay cầm đầu tiên** của trận (lúc bắt đầu). Vì vậy đặt robot trong khu xuất phát **quay mặt ra xa người lái**. Nếu lái theo sân bị lệch (con quay trôi dần, hoặc sau khi board khởi động lại): quay robot ra xa người lái rồi bấm **D-pad →**.
 - **Giữ hướng** (luôn bật nếu có IMU): khi chạy mà không xoay, robot tự giữ hướng, kể cả khi bị va chạm hoặc bánh trượt. Chạm cần phải là robot thôi giữ; thả cần phải 0.3 s sau robot giữ hướng mới. Thả hết cần thì robot đứng yên, không tự xoay. Không giữ hướng trong chế độ leo, khi đang treo, và khi đang giữ R3.
 - Mất IMU giữa trận (dây lỏng): robot tự về lái theo robot, không giật. Khi IMU chạy lại, phải bấm **D-pad →** (robot quay ra xa người lái) thì lái theo sân mới bật lại.
+
+## 1c. Tự leo (START trong chế độ leo)
+
+Tự leo đi qua 4 bước, mỗi bước dựa vào cảm biến nếu có:
+
+1. **Chờ móc vào thanh** (`SEAT`): công tắc móc phải đóng liền 0.15 s (`AUTO_SEAT_MS`). Trong lúc chờ, người lái vẫn lái được để đẩy móc vào thanh (trượt ngang nhẹ). Sau 1.5 s (`AUTO_SEAT_TIMEOUT_MS`) mà móc chưa vào: huỷ, rung mạnh.
+2. **Kéo tời** (`LIFT`): kéo đủ `AUTO_LIFT_MS`. Công tắc móc mở thì tời **dừng ngay**; mở quá 0.25 s (`AUTO_HOOK_LOST_MS`) thì huỷ (móc tuột khỏi thanh).
+3. **Chờ hết đung đưa** (`SETTLE`): có IMU thì chờ robot hết xoay lắc trên móc (tối đa 2 s); không có IMU thì chờ cố định 0.8 s.
+4. **Trượt sang vùng Nước** (`TRAVERSE`): trượt đủ `AUTO_TRAVERSE_MS`. Tạm dừng khi công tắc móc mở hoặc robot xoay lắc mạnh (thời gian dừng không tính).
+
+Bấm ↑ hoặc ← → giữa chừng: huỷ tự leo, chuyển sang điều khiển tay. Bấm START lại: tự leo tiếp từ chỗ đang dừng (đã treo thì bỏ qua bước 1). Mất tay cầm (failsafe) hoặc hết giờ cũng huỷ tự leo.
+
+## 1d. Màn hình trạng thái (khi lắp màn OLED, `HAS_DISPLAY 1`)
+
+Bốn dòng, làm mới khoảng 0.4 s một lần. Trình mô phỏng hiện y hệt ở ô "Màn hình robot".
+
+| Dòng | Ví dụ | Ý nghĩa |
+|---|---|---|
+| 1 | `2:31 RUN  P0 OR sort` | Thời gian còn lại; `WAIT` chưa bắt đầu / `RUN` đang thi / `OVER` hết giờ / `FAIL` mất tay cầm; profile; màu mục tiêu (`OR` cam, `GR` xanh); `sort` lọc màu khi hút, `all` gom hết |
+| 2 | `hop 5 or3 gr2` | Số bóng robot **nghĩ** là đang có trong phễu (tổng, cam, xanh) |
+| 3 | `climb ON SETTLE hang` | Chế độ leo bật/tắt; bước tự leo (`SEAT` chờ móc, `LIFT` kéo, `SETTLE` chờ hết lắc, `TRAV` trượt, `DONE` xong, `-` không chạy); `hang` = đã treo, bánh bị khoá |
+| 4 | `imu ok FO H ap HOLD` | IMU chạy (`ok`) hay không (`--`); `FO` lái theo sân đang bật; `H` đang giữ hướng; bước tự tới núi (`GO`, `HOLD`, `REL` đang nhả, `DONE`) |
+
+Màn chủ yếu để kiểm tra trong khu Pit và trước trận (profile, màu mục tiêu, IMU). Khi lái thì nhìn robot, không nhìn màn.
 
 ## 2. Quy trình một trận
 

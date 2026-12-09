@@ -62,7 +62,7 @@ Quy tắc chung:
 | 0:15 | Nếu tự leo hỏng 2 lần: giữ móc chạm thanh, bánh trên sàn (+0.05) | — |
 | 0:05 | Không bấm gì nữa. Robot tự dừng ở 3:00. | Rung ngắt quãng |
 
-Tự leo cần ≈ 6 s (2.5 s kéo + 3 s trượt), cộng căn chỉnh ≈ 10 s. Bắt đầu từ 0:35 để còn thời gian **thử lại một lần**.
+Tự leo cần ≈ 7 s (móc vào 0.15 s + 2.5 s kéo + 0.8–2 s chờ hết lắc + 3 s trượt), cộng căn chỉnh ≈ 10 s. Bắt đầu từ 0:35 để còn thời gian **thử lại một lần**.
 
 ## 5. Xử lý sự cố trong trận
 

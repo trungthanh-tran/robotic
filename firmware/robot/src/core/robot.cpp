@@ -1,6 +1,7 @@
 // core/robot.cpp - runs every feature in core/features.cpp once per tick, and
 // owns the safety rules that apply to all of them:
 //   soft start, PS2 failsafe, match-over stop, drive lockout while hanging.
+// It also writes the status screen (HAS_DISPLAY) at a low rate.
 #include "robot.h"
 #include "feature.h"
 #include "../../config.h"
@@ -11,11 +12,16 @@
 #include "../features/match/match.h"
 #include "../features/heading/heading.h"
 #include "../features/approach/approach.h"
+#include <stdio.h>
+#include <math.h>
 
 static Status   st;
 static uint16_t prevHeld;
 static uint32_t lastPadOk, lastTick, bootMs;
 static bool     booted;
+static uint32_t lastDisplay;
+static uint8_t  displayRow;
+static void step(const Pad& pad, bool padOk, uint32_t now);
 
 static void stopAll() {
   for (uint8_t i = 0; i < FEATURE_COUNT; i++) FEATURES[i].stop();
@@ -35,8 +41,9 @@ static void updateStatus(uint32_t now) {
   st.armDeg = arm::angle();
   st.approachPhase = approach::phase();
   st.approachSlot = approach::slot();
+  st.climbPhase = climb::phase();
   for (uint8_t i = 0; i < 4; i++) st.wheel[i] = drive::wheel(i);
-  st.fieldOriented = heading::fieldOriented(); st.headingHold = heading::holding();
+  st.fieldOriented = heading::fieldOriented(); st.headingHold = heading::holding(); st.imuOk = heading::ok();
 }
 
 void robot_reset() {
@@ -52,7 +59,47 @@ void robot_begin() {
   booted = true;
 }
 
+// Status screen text, one row (at most 21 characters + NUL):
+//   0  "2:31 RUN  P0 OR sort"   time left, WAIT/RUN/OVER/FAIL (failsafe), profile, target, sorting
+//   1  "hop 5 or3 gr2"          what the robot believes is in the hopper
+//   2  "climb ON SETTLE hang"   climb mode, auto-climb phase, hanging
+//   3  "imu ok FO H ap HOLD"    IMU, field-oriented, heading hold, approach phase
+void statusLine(const Status& s, uint8_t row, char* out, uint8_t size) {
+  static const char* const CLIMB[] = {"-", "SEAT", "LIFT", "SETTLE", "TRAV", "DONE"};
+  static const char* const APPR[] = {"-", "GO", "HOLD", "REL", "DONE"};
+  if (row == 0) {
+    int left = (int)ceilf(s.secondsLeft); if (left < 0) left = 0;
+    const char* state = s.failsafe ? "FAIL" : (s.matchOver ? "OVER" : (s.matchRunning ? "RUN" : "WAIT"));
+    snprintf(out, size, "%d:%02d %-4s P%u %s %s", left / 60, left % 60, state, s.profile,
+             s.targetOrange ? "OR" : "GR", s.sortAtIntake ? "sort" : "all");
+  } else if (row == 1) {
+    snprintf(out, size, "hop %u or%u gr%u", s.hopper, s.nOrange, s.nGreen);
+  } else if (row == 2) {
+    snprintf(out, size, "climb %s %s%s", s.climbMode ? "ON" : "off", s.climbPhase < 6 ? CLIMB[s.climbPhase] : "?",
+             s.lifted ? " hang" : "");
+  } else {
+    snprintf(out, size, "imu %s %s %s ap %s", s.imuOk ? "ok" : "--", s.fieldOriented ? "FO" : "--",
+             s.headingHold ? "H" : "-", s.approachPhase < 5 ? APPR[s.approachPhase] : "?");
+  }
+}
+
+// One screen row every DISPLAY_MS (the board skips unchanged rows).
+static void showStatus(uint32_t now) {
+  if (!HAS_DISPLAY || now - lastDisplay < cfg::DISPLAY_MS) return;
+  lastDisplay = now;
+  updateStatus(now);
+  char line[22];
+  statusLine(st, displayRow, line, sizeof line);
+  hal_display(displayRow, line);
+  displayRow = (displayRow + 1) & 3;
+}
+
 void robot_step(const Pad& pad, bool padOk, uint32_t now) {
+  step(pad, padOk, now);
+  showStatus(now);
+}
+
+static void step(const Pad& pad, bool padOk, uint32_t now) {
   if (!booted) robot_begin();
   uint32_t dtMs = now - lastTick;
   lastTick = now;
@@ -91,6 +138,8 @@ void robot_step(const Pad& pad, bool padOk, uint32_t now) {
   }
   uint8_t buzz = match::rumble(now, intake::total() >= cfg::HOPPER_CAP && !intake::on());
   uint8_t done = approach::rumble(now);                       // macro finished
+  if (done > buzz) buzz = done;
+  done = climb::rumble(now);                                  // auto-climb done / aborted
   hal_rumble(buzz > done ? buzz : done);
 
   updateStatus(now);

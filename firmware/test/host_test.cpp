@@ -9,6 +9,7 @@
 #include "../robot/config.h"
 #include "../robot/src/core/feature.h"
 #include "../robot/src/features/approach/approach.h"
+#include "../robot/src/features/climb/climb.h"
 
 // ---- fake HAL ----------------------------------------------------------
 static uint32_t now_ms;
@@ -51,6 +52,8 @@ static void ballIn(Ball b, int ms = 60) {
 // variables, so the tests also exercise hal.cpp (clamping, MOTOR_INVERT).
 static uint8_t nv[64];             // fake EEPROM: survives robot_begin()
 static int nvWrites;
+static char screen[4][22];         // fake status screen (HAS_DISPLAY)
+static int screenWrites;
 class TestBoard : public Board {
 public:
   const char* name() const override { return "test"; }
@@ -67,6 +70,7 @@ public:
   float    headingDeg() override { return heading; }
   int16_t  distanceMm() override { return dist; }
   uint8_t  lineSensors() override { return lineBits; }
+  void     display(uint8_t r, const char* t) override { if (r < 4) { strncpy(screen[r], t, 21); screen[r][21] = 0; screenWrites++; } }
   bool     nvRead(uint16_t a, uint8_t* b, uint8_t n) override { memcpy(b, nv + a, n); return true; }
   void     nvWrite(uint16_t a, const uint8_t* b, uint8_t n) override { for (int i = 0; i < n; i++) if (nv[a + i] != b[i]) { nv[a + i] = b[i]; nvWrites++; } }
 };
@@ -223,7 +227,7 @@ int main() {
   CHECK(robot_status().climbMode);
   hook = false;
   run(pad(0, 0, 0, B_UP), 500);
-  CHECK(servoS[S_WINCH] == 0);                        // not on the bar
+  CHECK(servoS[S_WINCH] == 0 || !HAS_HOOK_SWITCH);   // not on the bar (interlock needs the switch)
   hook = true;
   run(pad(0, 0, 0, B_UP), 600);
   CHECK(servoS[S_WINCH] == cfg::WINCH_UP && robot_status().lifted);
@@ -709,6 +713,151 @@ int main() {
     run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
   }
 #endif
+  // ---- climb tests (closed-loop auto-climb: hook switch, swing) ----
+  {
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // new match
+    heading = NAN; hook = false;
+    const Pad none = pad();
+    auto ph = []() { return climb::phase(); };
+    auto enterClimb = []() { run(pad(0, 0, 0, B_L2 | B_R2), 40); run(pad(), 40); };
+    enterClimb();
+    CHECK(robot_status().climbMode && robot_status().matchRunning);
+#if HAS_HOOK_SWITCH
+    puts("auto-climb: waits for the hook to seat, aborts if it never does");
+    tap(B_START);
+    CHECK(ph() == climb::SEAT && servoS[S_WINCH] == 0);
+    run(none, cfg::AUTO_SEAT_TIMEOUT_MS);
+    CHECK(ph() == climb::IDLE && servoS[S_WINCH] == 0 && !robot_status().lifted);
+    CHECK(climb::rumble(now_ms) == 255);                       // abort: long strong buzz
+    run(none, 700);
+    CHECK(climb::rumble(now_ms) == 0);
+
+    puts("auto-climb: the driver seats the hook, lift starts after AUTO_SEAT_MS");
+    tap(B_START); run(none, 200);
+    hook = true;
+    run(none, cfg::AUTO_SEAT_MS - 40);
+    CHECK(ph() == climb::SEAT && servoS[S_WINCH] == 0);
+    hook = false; run(none, 20); hook = true;                  // bounce: count again
+    run(none, cfg::AUTO_SEAT_MS - 40);
+    CHECK(ph() == climb::SEAT);
+    run(none, 60);
+    CHECK(ph() == climb::LIFT && servoS[S_WINCH] == cfg::WINCH_UP);
+
+    puts("auto-climb: hook slips off during the lift -> winch pauses, then abort");
+    run(none, 100);
+    hook = false; run(none, 40);
+    CHECK(ph() == climb::LIFT && servoS[S_WINCH] == 0);       // paused at once
+    hook = true; run(none, 40);
+    CHECK(ph() == climb::LIFT && servoS[S_WINCH] == cfg::WINCH_UP);   // short bounce: continues
+    hook = false; run(none, cfg::AUTO_HOOK_LOST_MS + 20);
+    CHECK(ph() == climb::IDLE && servoS[S_WINCH] == 0 && !robot_status().lifted);
+
+    puts("auto-climb: manual input cancels, failsafe stops");
+    hook = true; tap(B_START); run(none, 300);
+    CHECK(ph() == climb::LIFT);
+    run(pad(0, 0, 0, B_UP), 40);
+    CHECK(ph() == climb::IDLE && servoS[S_WINCH] == cfg::WINCH_UP);   // manual winch now
+    run(none, 40);
+    tap(B_START); run(none, 200);
+    run(none, 200, false);
+    CHECK(ph() == climb::IDLE && servoS[S_WINCH] == 0 && robot_status().failsafe);
+    run(none, 100);
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // new match: robot on the floor
+    enterClimb();
+    CHECK(!robot_status().lifted && robot_status().climbMode);
+#endif
+    puts("auto-climb: full run lift -> settle -> traverse -> done");
+    hook = true;
+    tap(B_START);
+    run(none, cfg::AUTO_LIFT_MS + cfg::AUTO_SEAT_MS + 40);
+    CHECK(robot_status().climbPhase == climb::SETTLE);            // status mirrors the phase
+    CHECK(robot_status().lifted && ph() == climb::SETTLE && servoS[S_WINCH] == 0 && servoS[S_TRAVERSE] == 0);
+    run(pad(0, 1), 100);
+    CHECK(motor[M_FL] == 0);                                   // drive locked while hanging
+#if HAS_IMU
+    // swinging: yaw rate far above SETTLE_RATE_DPS -> keep waiting
+    for (int i = 0; i < 40; i++) { heading = (i & 1) ? 5.0f : -5.0f; run(none, 20); }
+    CHECK(ph() == climb::SETTLE && servoS[S_TRAVERSE] == 0);
+    heading = 0; run(none, cfg::SETTLE_STILL_MS + 40);
+    CHECK(ph() == climb::TRAVERSE && servoS[S_TRAVERSE] == cfg::TRAVERSE_SPEED);
+    puts("auto-climb (IMU): twisting pauses the traverse");
+    for (int i = 0; i < 10; i++) { heading = (i & 1) ? 3.0f : -3.0f; run(none, 20); }
+    CHECK(ph() == climb::TRAVERSE && servoS[S_TRAVERSE] == 0);
+    heading = 0; run(none, 40);
+    CHECK(servoS[S_TRAVERSE] == cfg::TRAVERSE_SPEED);
+    run(none, cfg::AUTO_TRAVERSE_MS - 300);
+    CHECK(ph() == climb::TRAVERSE);
+    run(none, 400);
+#else
+    run(none, cfg::AUTO_SETTLE_MS - 400);
+    CHECK(ph() == climb::SETTLE && servoS[S_TRAVERSE] == 0);
+    run(none, 300);
+    CHECK(ph() == climb::TRAVERSE && servoS[S_TRAVERSE] == cfg::TRAVERSE_SPEED);
+#if HAS_HOOK_SWITCH
+    hook = false; run(none, 40);
+    CHECK(ph() == climb::TRAVERSE && servoS[S_TRAVERSE] == 0);  // hook switch open: pause
+    hook = true;
+#endif
+    run(none, cfg::AUTO_TRAVERSE_MS);
+#endif
+    CHECK(ph() == climb::DONE && servoS[S_TRAVERSE] == 0 && servoS[S_WINCH] == 0);
+    CHECK(climb::rumble(now_ms) == 200);                       // done: short buzz
+    CHECK(robot_status().lifted);
+#if HAS_HOOK_SWITCH
+    puts("auto-climb: START again while hanging skips the seat check; switch open while hanging aborts");
+    tap(B_START);
+    CHECK(ph() != climb::SEAT && ph() != climb::IDLE);
+    hook = false; run(none, cfg::AUTO_HOOK_LOST_MS + 40);
+    CHECK(ph() == climb::IDLE && servoS[S_TRAVERSE] == 0 && servoS[S_WINCH] == 0);
+    run(pad(0, 0, 0, B_RIGHT), 100);
+    CHECK(servoS[S_TRAVERSE] == cfg::TRAVERSE_SPEED);          // manual traverse still works
+    run(none, 40); hook = true;
+#endif
+    puts("auto-climb: match end stops it");
+    run(none, (int)((robot_status().secondsLeft - 1) * 1000)); tap(B_START);
+    run(none, 2000);
+    CHECK(robot_status().matchOver && !climb::running() && servoS[S_WINCH] == 0 && servoS[S_TRAVERSE] == 0);
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+    hook = false; heading = NAN;
+  }
+
+  // ---- status display tests (HAS_DISPLAY) ----
+  {
+    puts("status screen: row texts");
+    Status s = {};
+    s.secondsLeft = 151.2f; s.matchRunning = true; s.profile = 2; s.targetOrange = false; s.sortAtIntake = false;
+    s.hopper = 5; s.nOrange = 3; s.nGreen = 2; s.climbMode = true; s.climbPhase = climb::SETTLE; s.lifted = true;
+    s.imuOk = true; s.fieldOriented = true; s.headingHold = false; s.approachPhase = approach::HOLD;
+    char l[22];
+    statusLine(s, 0, l, sizeof l); CHECK(strcmp(l, "2:32 RUN  P2 GR all") == 0);
+    statusLine(s, 1, l, sizeof l); CHECK(strcmp(l, "hop 5 or3 gr2") == 0);
+    statusLine(s, 2, l, sizeof l); CHECK(strcmp(l, "climb ON SETTLE hang") == 0);
+    statusLine(s, 3, l, sizeof l); CHECK(strcmp(l, "imu ok FO - ap HOLD") == 0);
+    s.failsafe = true; s.secondsLeft = 0; s.climbMode = false; s.climbPhase = 0; s.lifted = false; s.imuOk = false; s.fieldOriented = false;
+    statusLine(s, 0, l, sizeof l); CHECK(strcmp(l, "0:00 FAIL P2 GR all") == 0);
+    statusLine(s, 2, l, sizeof l); CHECK(strcmp(l, "climb off -") == 0);
+    statusLine(s, 3, l, sizeof l); CHECK(strcmp(l, "imu -- -- - ap HOLD") == 0);
+    for (uint8_t r = 0; r < 4; r++) { statusLine(s, r, l, sizeof l); CHECK(strlen(l) <= 21); }
+#if HAS_DISPLAY
+    puts("status screen: one row per DISPLAY_MS, all four rows refreshed");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+    memset(screen, 0, sizeof screen); screenWrites = 0;
+    run(pad(), 1000);
+    CHECK(screenWrites >= 1000 / cfg::DISPLAY_MS - 1 && screenWrites <= 1000 / cfg::DISPLAY_MS + 1);
+    CHECK(strcmp(screen[0], "3:00 WAIT P0 OR sort") == 0);
+    CHECK(strcmp(screen[1], "hop 0 or0 gr0") == 0 && strcmp(screen[2], "climb off -") == 0);
+    run(pad(0, 1), 2000);                          // match runs
+    CHECK(strncmp(screen[0], "2:5", 3) == 0 && strstr(screen[0], "RUN") != nullptr);
+    run(pad(0, 1), 500, false);                    // controller lost: the screen still updates
+    CHECK(strstr(screen[0], "FAIL") != nullptr);
+    run(pad(), 200);
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+#else
+    puts("status screen: off without HAS_DISPLAY");
+    screenWrites = 0; run(pad(), 500);
+    CHECK(screenWrites == 0);
+#endif
+  }
 
   printf(fails ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", fails);
   return fails ? 1 : 0;
