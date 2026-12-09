@@ -975,4 +975,22 @@ console.log('(separator)');
   run(pad(0,0,0,B.SELECT|B.START), 2100); run(none, 400);
 }
 
+// ---- lift time story tests (page physics vs AUTO_LIFT_MS / MANUAL_LIFT_CAP_MS) ----
+{
+  console.log('lift time: simulator lift vs config');
+  const C = fw.cfg, num = n => +main.match(new RegExp('const ' + n + ' = ([0-9.]+)'))[1];
+  const top = num('LIFT_TOP'), speed = num('WINCH_MM_S'), tTop = top / speed * 1000;   // ms of winching to the top stop
+  check(Math.abs(tTop - C.AUTO_LIFT_MS) <= 50, 'lift time: the simulated lift reaches the top in AUTO_LIFT_MS (' + tTop + ' ms)');
+  check(C.MANUAL_LIFT_CAP_MS === C.AUTO_LIFT_MS + 1000, 'lift time: soft cap = AUTO_LIFT_MS + 1 s (at most ~1 s of stall by hand)');
+  check((top - 3) / speed * 1000 < C.AUTO_LIFT_MS, 'lift time: the simulated top switch closes before AUTO_LIFT_MS');
+  // auto-climb without the top switch winches exactly AUTO_LIFT_MS: never into the top stop of the simulator
+  restart(0); run(pad(), 400); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400); run(pad(0, 1), 500); tap(B.L2|B.R2);
+  fw.cfg.HAS_LIFT_LIMIT = false; hook = true; heading = NaN; liftTop = false; barEndSw = false;
+  tap(B.START); let winchMs = 0;
+  for (let t = 0; t < C.AUTO_SEAT_MS + C.AUTO_LIFT_MS + 600; t += 20) { run(pad(), 20); if (sS[3] > 0) winchMs += 20; }
+  check(winchMs === C.AUTO_LIFT_MS && winchMs / 1000 * speed <= top + 1e-9, 'lift time: auto LIFT winches AUTO_LIFT_MS, the robot just reaches the top (' + winchMs + ' ms)');
+  run(pad(), 40); hook = false;
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+}
+
 console.log(fails ? fails + ' FAILED' : 'all checks passed'); process.exit(fails ? 1 : 0);

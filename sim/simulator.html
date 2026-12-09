@@ -1241,6 +1241,10 @@ const BARS = [{a:[0,897],b:[941,0],c:'red'},{a:[F,897],b:[F-941,0],c:'blue'}];
 BARS.forEach(B => { const dx=B.b[0]-B.a[0], dy=B.b[1]-B.a[1], L=Math.hypot(dx,dy); B.u=[dx/L,dy/L]; B.L=L; });
 const TAPE = 430, BAR_HIT = 50, DIST_MAX = 2000;
 const LIFT_TOP = 150;     // mm: the winch's top stop (the lift switch closes in the last 3 mm)         // DIST_MAX: distance sensor range (= DIST_MAX_MM)
+// Winch: MG996R 360 on a ~24 mm drum, loaded with the robot: about 48 rpm = 60 mm/s, so the top stop
+// is 2.5 s of winching from the hook (= AUTO_LIFT_MS, the time the team measures on the real robot;
+// MANUAL_LIFT_CAP_MS = AUTO_LIFT_MS + 1000). fw_test.js checks that these numbers stay consistent.
+const WINCH_MM_S = 60;
 const MTN = [[850,850],[1550,850],[850,1550],[1550,1550]].map(([x,y]) => ({x, y, slots:[[],[],[]], flag:false}));
 const SLOT_CAP = [22, 12, 8], SLOT_PTS = [5, 10, 15];
 const START = {red:{x:500,y:2100,w:700,h:300}, blue:{x:1200,y:2100,w:700,h:300}};
@@ -1457,7 +1461,7 @@ function stepRobot(dt) {
   if (r.winch > 0 && (hc || r.onBar)) {
     if (!r.onBar) { r.onBar = hc; r.illegal = hc.s > TAPE; }
     const was = r.lift;
-    r.lift = Math.min(LIFT_TOP, r.lift + r.winch * 120 * dt);
+    r.lift = Math.min(LIFT_TOP, r.lift + r.winch * WINCH_MM_S * dt);
     if (was <= 20 && r.lift > 20) { r.swingA = 0.35; r.swingT = 0; }   // wheels leave the floor: the robot twists on the hook (rad)
   }
   // twist on the hook: damped oscillation, period 1.2 s, the traverse kicks it a little

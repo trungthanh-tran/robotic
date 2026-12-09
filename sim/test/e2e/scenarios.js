@@ -249,6 +249,8 @@ module.exports = {
       E.release('UP'); E.wait(0.2);
       let s = E.st();
       E.note('manual lift: top stop reached at ' + (topAt && topAt.toFixed(2)) + ' s, winch stopped at ' + (stopAt && stopAt.toFixed(2)) + ' s (stall ' + (topAt && stopAt ? (stopAt - topAt).toFixed(2) : '?') + ' s)');
+      E.check('UP held: the winch stalls at the top stop for at most about 1 s (MANUAL_LIFT_CAP_MS - time to the top)', topAt !== null && stopAt !== null && stopAt - topAt <= 1.1,
+        'stall ' + (topAt && stopAt ? (stopAt - topAt).toFixed(2) : '?') + ' s');
       E.check('UP held: soft cap stops the winch, logged once, screen shows cap', stopAt !== null && E.logged('lift time cap', from).length === 1 && s.status.liftCap,
         'stopped ' + stopAt + ', screen ' + s.oled[2]);
       E.press('UP'); E.wait(0.6); E.release('UP'); E.wait(0.1);

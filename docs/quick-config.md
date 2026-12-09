@@ -148,8 +148,8 @@ Công tắc móc (`HAS_HOOK_SWITCH`) xác nhận móc đã vào thanh và huỷ 
 
 | Cài đặt | Mặc định | Ý nghĩa | Chỉnh khi |
 |---|---|---|---|
-| `AUTO_LIFT_MS` | 2500 | Thời gian kéo tời. Có công tắc đỉnh: chỉ là giới hạn khi công tắc không đóng | Robot chưa đủ cao: tăng. Có công tắc đỉnh: đặt bằng thời gian đo được tới đỉnh + 0.5 s |
-| `MANUAL_LIFT_CAP_MS` | `AUTO_LIFT_MS` + 1000 (3500) | Chỉ khi **không** có công tắc đỉnh: tời đã chạy tổng cộng bấy nhiêu ms trong trận (tính cả tự leo) thì giữ ↑ không kéo nữa (tránh servo tời kẹt ở đỉnh, ~2.5 A). Có công tắc đỉnh: không dùng | Robot chưa tới đỉnh mà tời đã dừng: tăng. Đo thời gian kéo tới đỉnh trên robot thật rồi đặt bằng số đó + 1 s |
+| `AUTO_LIFT_MS` | 2500 | Thời gian kéo tời. Có công tắc đỉnh: chỉ là giới hạn khi công tắc không đóng. **Số tạm**, phải đo trên robot thật (xem "Đo thời gian kéo tới đỉnh" bên dưới) | Không có công tắc đỉnh: đặt **bằng** thời gian đo được tới đỉnh (`T_TOP`). Có công tắc đỉnh: `T_TOP` + 0.5 s |
+| `MANUAL_LIFT_CAP_MS` | `AUTO_LIFT_MS` + 1000 (3500) | Chỉ khi **không** có công tắc đỉnh: tời đã chạy tổng cộng bấy nhiêu ms trong trận (tính cả tự leo) thì giữ ↑ không kéo nữa (tránh servo tời kẹt ở đỉnh, ~2.5 A). Có công tắc đỉnh: không dùng | Mặc định đã là `AUTO_LIFT_MS` + 1 s, nên chỉ cần đo và đặt đúng `AUTO_LIFT_MS`. Robot chưa tới đỉnh mà tời đã dừng: `AUTO_LIFT_MS` đang ngắn hơn thời gian thật, đo lại |
 | `MANUAL_LIFT_BURST_MS` | 300 | Sau giới hạn trên: mỗi lần nhả rồi bấm lại ↑ được kéo thêm bấy nhiêu ms | Kéo lại sau khi tụt quá chậm: tăng (500) |
 | `AUTO_TRAVERSE_MS` | 3000 | Thời gian trượt (không tính lúc tạm dừng). Có công tắc cuối thanh: tự leo có thể xong sớm hơn khi tới cuối thanh | Dừng trước vạch vùng Nước: tăng |
 | `AUTO_SEAT_MS` | 150 | Công tắc móc phải đóng liền bấy nhiêu ms mới kéo | Công tắc rung, kéo quá sớm: tăng (250) |
@@ -160,6 +160,14 @@ Công tắc móc (`HAS_HOOK_SWITCH`) xác nhận móc đã vào thanh và huỷ 
 | `SETTLE_STILL_MS` | 300 | ... trong bấy nhiêu ms liền | — |
 | `AUTO_SETTLE_MAX_MS` | 2000 | Có IMU: chờ tối đa (cũng là tổng thời gian tạm dừng khi trượt) | — |
 | `TRAVERSE_PAUSE_DPS` | 60 | Có IMU: xoay nhanh hơn mức này thì tạm dừng trượt | Trượt bị dừng liên tục: tăng (90) |
+
+**Đo thời gian kéo tới đỉnh (`T_TOP`)**, làm một lần khi cơ cấu leo đã xong, pin đầy:
+1. Treo móc lên thanh, robot còn đứng trên sàn, bật chế độ leo (L2 + R2).
+2. Giữ ↑ và bấm giờ (quay video bằng điện thoại là chính xác nhất) từ lúc tời bắt đầu quay đến lúc cụm móc chạm điểm chặn trên. Thả ↑ ngay khi chạm (đừng để servo kẹt lâu).
+3. Làm 3 lần, lấy số **nhỏ nhất** (pin đầy kéo nhanh nhất; số lớn hơn sẽ làm tời kẹt ở đỉnh).
+4. Không có công tắc đỉnh: `AUTO_LIFT_MS` = `T_TOP`. Có công tắc đỉnh: `AUTO_LIFT_MS` = `T_TOP` + 500. `MANUAL_LIFT_CAP_MS` tự theo (+ 1000).
+
+Trình mô phỏng dùng đúng câu chuyện đó với số tạm: hành trình 150 mm, tời 60 mm/s, nên `T_TOP` = 2.5 s = `AUTO_LIFT_MS`; giữ ↑ bằng tay khi không có công tắc đỉnh thì tời kẹt ở đỉnh tối đa khoảng 1 s rồi giới hạn mềm dừng tời.
 
 ### Màn hình trạng thái (`HAS_DISPLAY 1`)
 

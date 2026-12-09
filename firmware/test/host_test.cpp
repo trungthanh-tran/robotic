@@ -1812,6 +1812,28 @@ int main() {
     run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
   }
 
+  // ---- lift time story tests (AUTO_LIFT_MS = measured time to the top) ----
+  {
+    puts("lift time: soft cap = AUTO_LIFT_MS + 1 s, lockout well inside the lift");
+    CHECK(cfg::MANUAL_LIFT_CAP_MS == cfg::AUTO_LIFT_MS + 1000);
+    CHECK(cfg::LIFT_LOCKOUT_MS < cfg::AUTO_LIFT_MS / 4);
+#if !HAS_LIFT_LIMIT
+    puts("lift time: auto LIFT without the top switch winches exactly AUTO_LIFT_MS (the time to the top)");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // fresh match
+    run(pad(0, 1), 500); tap(B_L2 | B_R2);
+    hook = true; heading = NAN; liftTop = false; barEndSw = false;
+    tap(B_START);
+    int winchMs = 0;
+    for (int t = 0; t < cfg::AUTO_SEAT_MS + cfg::AUTO_LIFT_MS + 600; t += cfg::LOOP_MS) {
+      run(pad(), cfg::LOOP_MS);
+      if (servoS[S_WINCH] > 0) winchMs += cfg::LOOP_MS;
+    }
+    CHECK(winchMs == cfg::AUTO_LIFT_MS && climb::phase() != climb::LIFT);
+    run(pad(), 40); hook = false;
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+#endif
+  }
+
   printf(fails ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", fails);
   return fails ? 1 : 0;
 }

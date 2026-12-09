@@ -201,6 +201,12 @@ constexpr uint8_t  LINE_EXP_PIN[2]       = {0, 1}; // expander pins P0 = left, P
 constexpr float    WINCH_UP        = 1.0f;   // never driven down: ratchet holds
 constexpr float    TRAVERSE_SPEED  = 0.8f;
 constexpr uint16_t LIFT_LOCKOUT_MS = 400;    // winch time until wheels leave floor
+// Lift time: measure on the real robot. Hook on the bar, battery full, hold D-pad UP and time
+// from the winch starting until the hook carriage reaches the top stop (T_TOP; video or a
+// stopwatch, best of 3). Without the top switch: AUTO_LIFT_MS = T_TOP (shorter leaves the robot
+// a little lower, longer stalls the winch at the top). With HAS_LIFT_LIMIT: T_TOP + 500 (only
+// the limit if the switch fails). MANUAL_LIFT_CAP_MS follows (+ 1000). Placeholder: 2500, the
+// same T_TOP as the simulator (150 mm at 60 mm/s).
 constexpr uint16_t AUTO_LIFT_MS    = 2500;   // auto-climb: winch time (with HAS_LIFT_LIMIT: the limit if the switch never closes)
 constexpr uint16_t AUTO_TRAVERSE_MS = 3000;  // auto-climb: traverse time (pauses are not counted; HAS_TRAVERSE_END may end it sooner)
 // Auto-climb sensors: SEAT -> LIFT -> SETTLE -> TRAVERSE (see features/climb/climb.h).
