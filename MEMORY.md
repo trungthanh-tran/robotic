@@ -66,7 +66,7 @@ Ideas from the 2026-12-09 ball-handling pass, ranked by value. Count check, `BAL
 - Rejected: auto-collect (drive to balls with a camera or extra sensors) — too much for the hardware and the rules on autonomy are unclear; a second colour sensor at the hopper — the beam already fixes counting for one IR part.
 
 ## Proposals (test and diagnostics pass, 2026-12-09; not built)
-- Real-library compile: `firmware/test/compile_boards.sh` checks against stand-in headers only. `arduino-cli compile` for `arduino:avr:mega` and `esp32:esp32:esp32c3` (optional, when arduino-cli is installed) would catch library API mismatches and the Mega's 8 KB RAM budget.
+- Real-library compile: `firmware/test/compile_boards.sh` checks against stand-in headers only. `arduino-cli compile` for `arduino:avr:mega` and `esp32:esp32:esp32c3` would catch library API mismatches and the Mega's 8 KB RAM budget. arduino-cli was not installed on the dev machine (2026-12-09), so no run_all.sh step was added (nothing downloaded); the manual procedure is in firmware/README.md ("Biên dịch với thư viện thật"). Add an optional `--arduino` step to run_all.sh once a machine has arduino-cli with the cores and libraries, and record flash/RAM per release.
 - firmware/README.md structure list is stale in the HAL lines ("hal.h ... 13 hàm", drivers list without OLED / PCF8574 / EEPROM): left for the HAL docs pass.
 
 ## Proposals (climb, boards, robot output; not built)
