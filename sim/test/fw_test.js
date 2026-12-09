@@ -949,4 +949,30 @@ console.log('(separator)');
   run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
 }
 
+// ---- climb switch logs after a restart tests ----
+{
+  console.log('climb switch logs after a restart');
+  const C = fw.cfg, up = pad(0,0,0,B.UP), right = pad(0,0,0,B.RIGHT), none = pad();
+  const n = s => logs.filter(m => m.indexOf(s) >= 0).length;
+  restart(0); run(none, 400); run(pad(0,0,0,B.SELECT|B.START), 2100); run(none, 400); run(pad(0, 1), 500); tap(B.L2|B.R2);
+  hook = true; heading = NaN; liftTop = false; barEndSw = false; logs = [];
+  run(up, C.LIFT_LOCKOUT_MS + 200); liftTop = true; run(up, 40);
+  check(sS[3] === 0 && n('climb: top of the lift, winch stopped') === 1, 'switch logs: the top switch stops a running winch, logged');
+  run(none, 40); liftTop = true; logs = [];
+  restart(C.RESUME_GAP_MS); run(none, 400);     // brown-out while hanging at the top
+  check(st().lifted && fw.climb.atTop() && st().liftTop && n('still hanging after a restart') === 1 && n('top of the lift') === 0,
+    'switch logs: restart at the top, switch closed, no "winch stopped" (the winch was not running)');
+  run(up, 200); check(sS[3] === 0 && n('top of the lift') === 0, 'switch logs: UP at the top stays stopped, nothing logged');
+  liftTop = false; run(up, 100); check(sS[3] === C.WINCH_UP, 'switch logs: slipped below the top, UP lifts');
+  liftTop = true; run(up, 40); check(sS[3] === 0 && n('climb: top of the lift, winch stopped') === 1, 'switch logs: ... and the switch stopping it is logged');
+  run(none, 40); run(right, 200); barEndSw = true; run(right, 40);
+  check(sS[4] === 0 && n('climb: end of the bar, traverse stopped') === 1, 'switch logs: the bar-end switch stops a running traverse, logged');
+  run(none, 40); logs = [];
+  restart(C.RESUME_GAP_MS); run(none, 400);     // brown-out at the bar end
+  check(fw.climb.atEnd() && st().barEnd && n('end of the bar') === 0, 'switch logs: restart at the bar end, no "traverse stopped"');
+  run(right, 200); check(sS[4] === 0 && n('end of the bar') === 0, 'switch logs: RIGHT at the end stays stopped, nothing logged');
+  run(none, 40); liftTop = false; barEndSw = false; hook = false;
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(none, 400);
+}
+
 console.log(fails ? fails + ' FAILED' : 'all checks passed'); process.exit(fails ? 1 : 0);

@@ -214,9 +214,13 @@ module.exports = {
       E.check('auto-climb continued and done, robot in Water', s.status.climbPhase === 5 && s.score.climbTxt === 'vùng Nước', s.score.climbTxt);
       E.waitUntil(170);
       const bar = E.st().robot.barS;
+      const fromBo = E.logs().length;
       E.click('btnBrownout'); E.wait(0.6);
       s = E.st();
       E.check('brown-out while hanging: still hanging, climb mode on, drive locked', s.status.lifted && s.status.climbMode && E.logged('climb: still hanging after a restart').length === 1);
+      E.wait(0.5);
+      E.check('brown-out at the top: no "winch stopped" log (the winch was not running)', E.st().status.liftTop && !E.logged('top of the lift', fromBo).length && !E.logged('end of the bar', fromBo).length,
+        E.logs().slice(fromBo).join(' | '));
       E.stick(0.8, 0.8, 0); E.wait(1); E.stick(0, 0, 0);
       E.check('stick after the brown-out does not move the robot on the bar', E.st().robot.barS === bar && E.st().robot.out.motors.every(m => m === 0));
       E.waitUntil(185);

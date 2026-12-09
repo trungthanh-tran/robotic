@@ -54,11 +54,11 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 | `auto-climb: started` | Bấm START trong chế độ leo | — |
 | `auto-climb: hook not on the bar` | Tự leo bị huỷ vì móc không vào thanh trong `AUTO_SEAT_TIMEOUT_MS` (kèm rung mạnh) | Căn lại vị trí, thử lại. Nếu móc đã chạm mà vẫn báo: kiểm tra công tắc móc. |
 | `auto-climb: hook seated, lifting` | Công tắc móc đóng đủ lâu, bắt đầu kéo tời | — |
-| `climb: top of the lift, winch stopped` | Công tắc đỉnh đóng (`HAS_LIFT_LIMIT`): tời dừng, kể cả khi đang giữ ↑ | — |
+| `climb: top of the lift, winch stopped` | Công tắc đỉnh đóng (`HAS_LIFT_LIMIT`) **khi tời đang chạy**: tời dừng, kể cả khi đang giữ ↑. Công tắc đã đóng sẵn khi tời không chạy (ví dụ board khởi động lại lúc robot treo ở đỉnh) thì không log gì, màn hình vẫn hiện `top` | — |
 | `climb: lift time cap, winch stopped (no top switch); press UP again for a short burst` | Không có công tắc đỉnh: tời đã chạy đủ `MANUAL_LIFT_CAP_MS` trong trận, giữ ↑ không kéo nữa (log một lần mỗi trận) | Nhả ↑ rồi bấm lại: mỗi lần kéo thêm `MANUAL_LIFT_BURST_MS`. Nếu robot thật chưa tới đỉnh khi thấy log này: tăng `MANUAL_LIFT_CAP_MS`. |
 | `auto-climb: top switch, lift done` | Tự leo: công tắc đỉnh đóng, xong bước kéo | — |
 | `auto-climb: top switch not reached, lift stopped by time` | Tự leo: kéo đủ `AUTO_LIFT_MS` mà công tắc đỉnh không đóng | Sau trận: kiểm tra công tắc đỉnh và dây (trên Mega chân 37; ThingBot chân P2 của PCF8574). Nếu robot thật sự chưa tới đỉnh: tăng `AUTO_LIFT_MS`. |
-| `climb: end of the bar, traverse stopped` | Công tắc cuối thanh đóng (`HAS_TRAVERSE_END`): trượt → dừng, ← vẫn chạy | — |
+| `climb: end of the bar, traverse stopped` | Công tắc cuối thanh đóng (`HAS_TRAVERSE_END`) **khi đang trượt về phía cuối**: trượt → dừng, ← vẫn chạy. Đã đóng sẵn khi không trượt (ví dụ sau khi khởi động lại ở cuối thanh): không log, màn hình hiện `end` | — |
 | `auto-climb: done, end of the bar` | Tự leo: tới cuối thanh trước khi hết `AUTO_TRAVERSE_MS` (kèm rung ngắn) | — |
 | `climb: bar-end switch closed on the floor, ignored (check it)` | Công tắc cuối thanh đóng khi bánh còn trên sàn: kẹt, cần gạt bị cong, hoặc đấu sai. Bị bỏ qua đến khi mở lại; tự leo trượt theo thời gian | Kiểm tra công tắc (thường mở, nối xuống GND; Mega chân 38, ThingBot chân P3 của PCF8574) |
 | `climb: top switch closed on the floor, ignored (check it)` | Công tắc đỉnh đóng khi bánh còn trên sàn: kẹt hoặc đấu sai. Bị bỏ qua đến khi nó mở lại; tời chạy theo thời gian như khi không có công tắc | Kiểm tra công tắc (phải là loại thường mở, nối xuống GND) |

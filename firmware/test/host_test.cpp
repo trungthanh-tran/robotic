@@ -1775,6 +1775,43 @@ int main() {
     run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
   }
 
+  // ---- climb switch logs after a restart tests ----
+  {
+    puts("switch logs: a switch already closed after a restart logs nothing (nothing was stopped)");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // fresh match
+    run(pad(0, 1), 500); tap(B_L2 | B_R2);
+    hook = true; liftTop = false; barEndSw = false; logClear();
+    run(pad(0, 0, 0, B_UP), cfg::LIFT_LOCKOUT_MS + 200);
+    CHECK(robot_status().lifted);
+#if HAS_LIFT_LIMIT
+    liftTop = true; run(pad(0, 0, 0, B_UP), 40);
+    CHECK(servoS[S_WINCH] == 0 && logCount("climb: top of the lift, winch stopped") == 1);   // it stopped a running winch
+    run(pad(), 40); logClear();
+    now_ms += cfg::RESUME_GAP_MS; robot_begin(); run(pad(), 400);                      // brown-out at the top
+    CHECK(robot_status().lifted && climb::atTop() && robot_status().liftTop);
+    CHECK(logHas("still hanging after a restart") && !logHas("top of the lift"));
+    run(pad(0, 0, 0, B_UP), 200);
+    CHECK(servoS[S_WINCH] == 0 && !logHas("top of the lift"));                         // UP at the top: stopped, quiet
+    liftTop = false; run(pad(0, 0, 0, B_UP), 100);
+    CHECK(servoS[S_WINCH] == cfg::WINCH_UP);                                            // slipped: lifts again
+    liftTop = true; run(pad(0, 0, 0, B_UP), 40);
+    CHECK(servoS[S_WINCH] == 0 && logCount("climb: top of the lift, winch stopped") == 1);
+    run(pad(), 40);
+#endif
+#if HAS_TRAVERSE_END
+    run(pad(0, 0, 0, B_RIGHT), 200); barEndSw = true; run(pad(0, 0, 0, B_RIGHT), 40);
+    CHECK(servoS[S_TRAVERSE] == 0 && logCount("climb: end of the bar, traverse stopped") == 1);
+    run(pad(), 40); logClear();
+    now_ms += cfg::RESUME_GAP_MS; robot_begin(); run(pad(), 400);                      // brown-out at the bar end
+    CHECK(climb::atEnd() && robot_status().barEnd && !logHas("end of the bar"));
+    run(pad(0, 0, 0, B_RIGHT), 200);
+    CHECK(servoS[S_TRAVERSE] == 0 && !logHas("end of the bar"));
+    run(pad(), 40);
+#endif
+    liftTop = false; barEndSw = false; hook = false;
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  }
+
   printf(fails ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", fails);
   return fails ? 1 : 0;
 }

@@ -692,6 +692,7 @@ const climb = {
     this.savedHang = false;
     this.top = false; this.topStuck = false; this.barEnd = false; this.endStuck = false;
     this.upHeld = false; this.burstOk = false; this.burstMs = 0; this.capLogged = false;   // manual soft cap
+    this.winchOn = false; this.travOn = false;   // winch up / traverse towards the bar end last tick (the switch logs)
   },
   lifted() { return this.winchMs >= cfg.LIFT_LOCKOUT_MS; },
   atTop() { return this.top; },
@@ -734,6 +735,7 @@ const climb = {
   },
   stop() {
     hal_servoSpeed(S_WINCH, 0); hal_servoSpeed(S_TRAVERSE, 0);    // ratchet holds
+    this.winchOn = false; this.travOn = false;
     if (this.running()) { this.phase = CLIMB_IDLE; hal_log('auto-climb: stopped'); }   // failsafe / match over
   },
   go(next) { this.phase = next; this.phaseMs = 0; this.stillMs = 0; },
@@ -793,16 +795,17 @@ const climb = {
     const haveRate = !isNaN(deg) && !isNaN(this.lastDeg) && t.dt > 0;
     const rate = haveRate ? d / t.dt : 0;                          // yaw rate, deg/s
     this.lastDeg = deg;
-    // top of the lift (HAS_LIFT_LIMIT): the winch never drives into the top stop (a stalled MG996R browns the board out)
+    // top of the lift (HAS_LIFT_LIMIT): the winch never drives into the top stop (a stalled MG996R browns the board out).
+    // Logged only when the switch stops a running winch: after a restart at the top it is simply closed.
     const wasTop = this.top;
     this.top = !!cfg.HAS_LIFT_LIMIT && this.mode &&
       this.limitClosed(hal_liftLimit(), 'topStuck', 'climb: top switch closed on the floor, ignored (check it)');
-    if (this.top && !wasTop) hal_log('climb: top of the lift, winch stopped');
-    // end of the bar (HAS_TRAVERSE_END): never traverse further towards it
+    if (this.top && !wasTop && this.winchOn) hal_log('climb: top of the lift, winch stopped');
+    // end of the bar (HAS_TRAVERSE_END): never traverse further towards it (same logging rule)
     const wasEnd = this.barEnd;
     this.barEnd = !!cfg.HAS_TRAVERSE_END && this.mode &&
       this.limitClosed(hal_traverseEnd(), 'endStuck', 'climb: bar-end switch closed on the floor, ignored (check it)');
-    if (this.barEnd && !wasEnd) hal_log('climb: end of the bar, traverse stopped');
+    if (this.barEnd && !wasEnd && this.travOn) hal_log('climb: end of the bar, traverse stopped');
     if (c.winchUp && !this.upHeld) { this.burstOk = this.capped(); this.burstMs = 0; }   // a new UP press: one burst if past the cap
     this.upHeld = !!c.winchUp;
     let winch = 0, trav = 0;
@@ -823,6 +826,7 @@ const climb = {
     if (this.barEnd && trav > 0) trav = 0;         // ... and at the bar end (backing off is allowed)
     if (winch > 0) this.winchMs += dtMs;
     if (!this.savedHang && this.lifted()) this.saveHang();   // once per match: survives a brown-out
+    this.winchOn = winch > 0; this.travOn = trav > 0;
     hal_servoSpeed(S_WINCH, winch);
     hal_servoSpeed(S_TRAVERSE, trav);
   },
