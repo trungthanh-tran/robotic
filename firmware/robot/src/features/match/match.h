@@ -22,5 +22,5 @@ State state();
 float secondsLeft(uint32_t now);
 uint8_t profile();
 const cfg::Profile& currentProfile();
-uint8_t rumble(uint32_t now, bool hopperFull);
+uint8_t rumble(uint32_t now, bool hopperFull, bool battLow);   // battLow: filtered battery below BATT_WARN_V (robot.cpp)
 }

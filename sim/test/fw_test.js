@@ -503,14 +503,41 @@ console.log('(separator)');
   restart(0); run(pad(), 400); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
   check(st().battVolts < 0 && !st().battLow, 'battery: not measured');
   batt = 8.1; run(pad(), 100); check(Math.abs(st().battVolts - 8.1) < 0.01 && !st().battLow, 'battery: measured');
-  batt = fw.cfg.BATT_WARN_V - 0.2; run(pad(), 100); check(st().battLow, 'battery: low');
+  batt = fw.cfg.BATT_WARN_V - 0.2; run(pad(), 4 * fw.cfg.BATT_FILTER_MS); check(st().battLow, 'battery: low');
   run(pad(), 400); check(screen[1].includes('6.8V!'), 'battery: low on screen ' + screen[1]);
   run(pad(0, 1), 500);
   let buzz = 0; for (let t = 0; t < 10000; t += 20) { run(pad(0, 1), 20); if (rumbleV === 160) buzz++; }
   check(buzz >= 150 / 20 && buzz <= 250 / 20, 'battery: low rumble every 10 s (' + buzz + ')');
-  batt = 8.0; buzz = 0; for (let t = 0; t < 10000; t += 20) { run(pad(0, 1), 20); if (rumbleV === 160) buzz++; }
+  batt = 8.0; run(pad(0, 1), 4 * fw.cfg.BATT_FILTER_MS); buzz = 0; for (let t = 0; t < 10000; t += 20) { run(pad(0, 1), 20); if (rumbleV === 160) buzz++; }
   check(buzz === 0, 'battery: no rumble when fine');
   batt = -1; run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+}
+
+// ---- battery smoothing tests ----
+{
+  console.log('battery smoothing');
+  const C = fw.cfg;
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+  batt = -1; run(pad(), 40); check(st().battVolts < 0 && !st().battLow, 'battery: not measured at once');
+  batt = 7.6; run(pad(), 40); check(Math.abs(st().battVolts - 7.6) < 0.01, 'battery: first reading, no ramp');
+  let lo = 99, hi = 0, low = false;
+  for (let t = 0; t < 10000; t += 20) {
+    batt = (t % 1000) < 300 ? 6.4 : 7.6; run(pad(), 20);
+    const v = st().battVolts; if (t >= 5000) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    low = low || st().battLow;
+  }
+  check(!low && lo > 7.1 && hi - lo < 0.15, 'battery: load sags smoothed (' + lo.toFixed(2) + '..' + hi.toFixed(2) + ')');
+  batt = 6.6; run(pad(), C.BATT_FILTER_MS / 2); check(!st().battLow, 'battery: a drop is not low at once');
+  run(pad(), 4 * C.BATT_FILTER_MS); check(st().battLow && Math.abs(st().battVolts - 6.6) < 0.05, 'battery: real drop reported');
+  batt = C.BATT_WARN_V + C.BATT_HYST_V / 2; run(pad(), 6 * C.BATT_FILTER_MS); check(st().battLow, 'battery: hysteresis keeps low');
+  let flips = 0, was = st().battLow;
+  for (let t = 0; t < 10000; t += 20) {
+    batt = C.BATT_WARN_V + (Math.floor(t / 200) % 2 ? 0.06 : -0.04); run(pad(), 20);
+    if (st().battLow !== was) { flips++; was = st().battLow; }
+  }
+  check(flips === 0, 'battery: no flicker around the threshold');
+  batt = C.BATT_WARN_V + 3 * C.BATT_HYST_V; run(pad(), 6 * C.BATT_FILTER_MS); check(!st().battLow, 'battery: recovered');
+  batt = -1; run(pad(), 40); check(st().battVolts < 0 && !st().battLow, 'battery: unplugged divider');
 }
 
 // ---- settings menu tests (board button, before the match) ----

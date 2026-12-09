@@ -23,6 +23,7 @@ static uint32_t lastPadOk, lastTick, bootMs;
 static bool     booted;
 static uint32_t lastDisplay;
 static uint8_t  displayRow;
+static uint32_t battMs;                     // last battery reading
 static void step(const Pad& pad, bool padOk, uint32_t now);
 
 static void stopAll() {
@@ -49,8 +50,20 @@ static void updateStatus(uint32_t now) {
   for (uint8_t i = 0; i < 4; i++) st.wheel[i] = drive::wheel(i);
   st.fieldOriented = heading::fieldOriented(); st.headingHold = heading::holding(); st.imuOk = heading::ok();
   st.menuItem = menu::item();
-  st.battVolts = hal_batteryVolts();
-  st.battLow = st.battVolts > 0 && st.battVolts < cfg::BATT_WARN_V;
+}
+
+// Battery voltage, once per tick (also in the failsafe): the raw reading sags under
+// load, so it is low-passed (BATT_FILTER_MS) and "low" has a hysteresis (BATT_HYST_V).
+// Status.battVolts < 0: not measured.
+static void batteryStep(uint32_t now) {
+  float v = hal_batteryVolts();
+  uint32_t dtMs = now - battMs;
+  battMs = now;
+  if (!(v > 0)) st.battVolts = -1;                               // no divider / board without an input
+  else if (!(st.battVolts > 0)) st.battVolts = v;                // first reading: start there
+  else st.battVolts += (v - st.battVolts) * dtMs / (float)(cfg::BATT_FILTER_MS + dtMs);
+  bool measured = st.battVolts > 0;
+  st.battLow = measured && st.battVolts < cfg::BATT_WARN_V + (st.battLow ? cfg::BATT_HYST_V : 0);
 }
 
 void robot_reset() {
@@ -137,6 +150,7 @@ static void showStatus(uint32_t now) {
 }
 
 void robot_step(const Pad& pad, bool padOk, uint32_t now) {
+  batteryStep(now);
   step(pad, padOk, now);
   showStatus(now);
 }
@@ -179,7 +193,7 @@ static void step(const Pad& pad, bool padOk, uint32_t now) {
       if (FEATURES[i].assist) FEATURES[i].assist(c, t);
     for (uint8_t i = 0; i < FEATURE_COUNT; i++) FEATURES[i].update(c, t);
   }
-  uint8_t buzz = match::rumble(now, intake::total() >= cfg::HOPPER_CAP && !intake::on());
+  uint8_t buzz = match::rumble(now, intake::total() >= cfg::HOPPER_CAP && !intake::on(), st.battLow);
   uint8_t done = approach::rumble(now);                       // macro finished
   if (done > buzz) buzz = done;
   done = climb::rumble(now);                                  // auto-climb done / aborted

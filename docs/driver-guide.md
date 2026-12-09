@@ -89,7 +89,7 @@ Bốn dòng, làm mới khoảng 0.4 s một lần. Trình mô phỏng hiện y 
 | Dòng | Ví dụ | Ý nghĩa |
 |---|---|---|
 | 1 | `2:31 RUN  P0 OR sort` | Thời gian còn lại; `WAIT` chưa bắt đầu / `RUN` đang thi / `OVER` hết giờ / `FAIL` mất tay cầm; profile; màu mục tiêu (`OR` cam, `GR` xanh); `sort` lọc màu khi hút, `all` gom hết |
-| 2 | `hop 5 or3 gr2 7.4V` | Số bóng robot **nghĩ** là đang có trong phễu (tổng, cam, xanh); điện áp pin nếu robot đo được (Mega có cầu phân áp, `HAS_BATTERY_SENSE 1`). `6.8V!` = pin dưới `BATT_WARN_V` (7.0 V): thay pin sau trận. Không đo được (ThingBot, chưa lắp cầu phân áp) thì không hiện. |
+| 2 | `hop 5 or3 gr2 7.4V` | Số bóng robot **nghĩ** là đang có trong phễu (tổng, cam, xanh); điện áp pin nếu robot đo được (Mega có cầu phân áp, `HAS_BATTERY_SENSE 1`). Số đã được làm mượt (khoảng 3 s), nên khi chạy mạnh số không nhảy. `6.8V!` = pin dưới `BATT_WARN_V` (7.0 V): thay pin sau trận. Không đo được (ThingBot, chưa lắp cầu phân áp) thì không hiện. |
 | 3 | `climb ON SETTLE hang` | Chế độ leo bật/tắt; bước tự leo (`SEAT` chờ móc, `LIFT` kéo, `SETTLE` chờ hết lắc, `TRAV` trượt, `DONE` xong, `-` không chạy); `hang` = đã treo, bánh bị khoá; `top` = đã treo và tời ở đỉnh (công tắc đỉnh đóng); `end` = ở cuối thanh (công tắc cuối thanh đóng) |
 | 4 | `imu ok FO H ap HOLD` | IMU chạy (`ok`) hay không (`--`); `FO` lái theo sân đang bật; `H` đang giữ hướng; bước tự tới núi (`GO`, `HOLD`, `REL` đang nhả, `DONE`) |
 | 4 (menu đang mở) | `> P1 fire runner` / `> target GR` / `> sort ON` | Mục đang chọn của **menu cài đặt** và giá trị hiện tại (mục 1e) |

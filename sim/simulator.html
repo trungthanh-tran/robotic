@@ -205,6 +205,7 @@ const cfg = {
   // match
   MATCH_S: 180, WARN_CLIMB_S: 150, WARN_END_S: 175, RESET_HOLD_MS: 2000,
   BATT_WARN_V: 7.0,                      // measured battery below this: rumble every 10 s, "!" on the screen (the simulator board measures it)
+  BATT_FILTER_MS: 3000, BATT_HYST_V: 0.1,  // battery reading low-passed (sags under load); "low" clears above BATT_WARN_V + BATT_HYST_V
   // the match timer survives a board restart (saved to EEPROM once per second)
   RESUME_MATCH_AFTER_RESET: true, RESUME_GAP_MS: 1500, NV_MATCH_ADDR: 0,
   NV_CLIMB_ADDR: 3,                      // "robot hangs" record (written once when lifted, erased with the timer)
@@ -901,15 +902,14 @@ const match = {
     return now - this.resetHeldSince >= cfg.RESET_HOLD_MS;
   },
   secondsLeft(now) { return this.state === 'run' ? cfg.MATCH_S - (now - this.start) / 1000 : (this.state === 'wait' ? cfg.MATCH_S : 0); },
-  rumble(now, hopperFull) {
+  rumble(now, hopperFull, battLow) {
     if (this.state !== 'run') return 0;
     if (this.resumed && now - this.resumeMs < 1500) return (now - this.resumeMs) % 500 < 250 ? 255 : 0;   // 3 pulses: resumed
     const s = Math.floor((now - this.start) / 1000), ms = (now - this.start) % 1000;
     if (s === cfg.WARN_CLIMB_S) return 200;                         // 0:30 left: go climb
     if (s >= cfg.WARN_END_S) return ms < 300 ? 255 : 0;             // last 5 s
     if (hopperFull && ms < 150) return 120;
-    const v = hal_batteryVolts();
-    if (v > 0 && v < cfg.BATT_WARN_V && (s % 10) === 0 && ms < 200) return 160;
+    if (battLow && (s % 10) === 0 && ms < 200) return 160;           // battery low (filtered, robot)
     return 0;
   },
 };
@@ -964,7 +964,17 @@ function updateStatus(now) {
   st.liftTop = climb.atTop();
   st.barEnd = climb.atEnd();
   st.menuItem = menu.item;
-  st.battVolts = hal_batteryVolts(); st.battLow = st.battVolts > 0 && st.battVolts < cfg.BATT_WARN_V;
+}
+// battery voltage, once per tick (also in the failsafe): low-passed (BATT_FILTER_MS), "low" with
+// a hysteresis (BATT_HYST_V). st.battVolts < 0: not measured.
+let battMs = 0;
+function batteryStep(now) {
+  const v = hal_batteryVolts(), dtMs = now - battMs;
+  battMs = now;
+  if (!(v > 0)) st.battVolts = -1;                                // no divider / board without an input
+  else if (!(st.battVolts > 0)) st.battVolts = v;                 // first reading: start there
+  else st.battVolts += (v - st.battVolts) * dtMs / (cfg.BATT_FILTER_MS + dtMs);
+  st.battLow = st.battVolts > 0 && st.battVolts < cfg.BATT_WARN_V + (st.battLow ? cfg.BATT_HYST_V : 0);
 }
 function robot_reset() {
   const pf = match.current();
@@ -1025,6 +1035,7 @@ function showStatus(now) {
   displayRow = (displayRow + 1) & 3;
 }
 function robot_step(pad, padOk, now) {
+  batteryStep(now);
   step(pad, padOk, now);
   showStatus(now);
 }
@@ -1053,7 +1064,7 @@ function step(pad, padOk, now) {
     for (const f of FEATURES) if (f.assist) f.assist(c, t);   // driver aids first
     for (const f of FEATURES) f.update(c, t);
   }
-  const buzz = match.rumble(now, intake.total() >= cfg.HOPPER_CAP && !intake.on);
+  const buzz = match.rumble(now, intake.total() >= cfg.HOPPER_CAP && !intake.on, st.battLow);
   const done = Math.max(approach.rumble(now), climb.rumble(now));   // macro finished, auto-climb done / aborted
   hal_rumble(buzz > done ? buzz : done);
   updateStatus(now);

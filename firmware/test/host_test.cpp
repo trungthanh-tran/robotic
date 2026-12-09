@@ -953,7 +953,7 @@ int main() {
     CHECK(robot_status().battVolts < 0 && !robot_status().battLow);
     battV = 8.1f; run(pad(), 100);
     CHECK(fabsf(robot_status().battVolts - 8.1f) < 0.01f && !robot_status().battLow);
-    battV = cfg::BATT_WARN_V - 0.2f; run(pad(), 100);
+    battV = cfg::BATT_WARN_V - 0.2f; run(pad(), 4 * cfg::BATT_FILTER_MS);   // low-passed: takes a few seconds
     CHECK(robot_status().battLow);
 #if HAS_DISPLAY
     run(pad(), 4 * cfg::DISPLAY_MS);
@@ -964,11 +964,46 @@ int main() {
     int buzz = 0;
     for (int t = 0; t < 10000; t += cfg::LOOP_MS) { run(pad(0, 1), cfg::LOOP_MS); if (rumbleV == 160) buzz++; }
     CHECK(buzz >= 150 / cfg::LOOP_MS && buzz <= 250 / cfg::LOOP_MS);
-    battV = 8.0f; buzz = 0;
+    battV = 8.0f; run(pad(0, 1), 4 * cfg::BATT_FILTER_MS); buzz = 0;
     for (int t = 0; t < 10000; t += cfg::LOOP_MS) { run(pad(0, 1), cfg::LOOP_MS); if (rumbleV == 160) buzz++; }
     CHECK(buzz == 0);
     battV = -1;
     run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  }
+
+  // ---- battery smoothing tests ----
+  {
+    puts("battery: load sags are smoothed: no low warning, steady screen value");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+    battV = -1; run(pad(), 40);
+    CHECK(robot_status().battVolts < 0 && !robot_status().battLow);   // not measured: shown as nothing at once
+    battV = 7.6f; run(pad(), 40);
+    CHECK(fabsf(robot_status().battVolts - 7.6f) < 0.01f);             // first reading: no ramp from 0
+    float lo = 99, hi = 0; bool low = false;
+    for (int t = 0; t < 10000; t += cfg::LOOP_MS) {                   // 300 ms sag to 6.4 V every second (motors + winch)
+      battV = (t % 1000) < 300 ? 6.4f : 7.6f; run(pad(), cfg::LOOP_MS);
+      float v = robot_status().battVolts;
+      if (t >= 5000) { if (v < lo) lo = v; if (v > hi) hi = v; }     // ripple once settled (raw: 1.2 V)
+      low = low || robot_status().battLow;
+    }
+    CHECK(!low && lo > 7.1f && hi - lo < 0.15f);
+    puts("battery: a real drop is reported after a few seconds; low clears only above BATT_WARN_V + BATT_HYST_V");
+    battV = 6.6f; run(pad(), cfg::BATT_FILTER_MS / 2);
+    CHECK(!robot_status().battLow);
+    run(pad(), 4 * cfg::BATT_FILTER_MS);
+    CHECK(robot_status().battLow && fabsf(robot_status().battVolts - 6.6f) < 0.05f);
+    battV = cfg::BATT_WARN_V + cfg::BATT_HYST_V / 2; run(pad(), 6 * cfg::BATT_FILTER_MS);
+    CHECK(robot_status().battLow);                                       // inside the hysteresis band: stays low
+    int flips = 0; bool was = robot_status().battLow;
+    for (int t = 0; t < 10000; t += cfg::LOOP_MS) {                   // noise around the threshold
+      battV = cfg::BATT_WARN_V + ((t / 200) % 2 ? 0.06f : -0.04f); run(pad(), cfg::LOOP_MS);
+      if (robot_status().battLow != was) { flips++; was = robot_status().battLow; }
+    }
+    CHECK(flips == 0);
+    battV = cfg::BATT_WARN_V + 3 * cfg::BATT_HYST_V; run(pad(), 6 * cfg::BATT_FILTER_MS);
+    CHECK(!robot_status().battLow);
+    battV = -1; run(pad(), 40);
+    CHECK(robot_status().battVolts < 0 && !robot_status().battLow);
   }
 
   // ---- settings menu tests (board button, before the match) ----

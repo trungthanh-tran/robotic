@@ -150,7 +150,9 @@ Công tắc móc (`HAS_HOOK_SWITCH`) xác nhận móc đã vào thanh và huỷ 
 
 | Cài đặt | Mặc định | Ý nghĩa |
 |---|---|---|
-| `BATT_WARN_V` | 7.0 | Ngưỡng pin yếu (chỉ khi đo được pin): rung mỗi 10 s trong trận và `!` sau số vôn trên màn. Pack 2S: 8.4 V đầy, dưới 7.0 V là gần cạn. |
+| `BATT_WARN_V` | 7.0 | Ngưỡng pin yếu (so với số đã làm mượt) (chỉ khi đo được pin): rung mỗi 10 s trong trận và `!` sau số vôn trên màn. Pack 2S: 8.4 V đầy, dưới 7.0 V là gần cạn. |
+| `BATT_FILTER_MS` | 3000 | Số vôn được làm mượt (lọc thông thấp, hằng số thời gian 3 s): pin sụt nhất thời khi động cơ, tời kéo mạnh không làm số trên màn nhảy hay báo pin yếu oan. Pin yếu thật được báo sau vài giây. Báo chậm quá: giảm (1500); số vẫn nhảy: tăng (5000). |
+| `BATT_HYST_V` | 0.1 | Đã báo yếu thì chỉ hết báo khi pin lên trên `BATT_WARN_V` + 0.1 V, để `!` không nhấp nháy quanh ngưỡng. |
 | `DISPLAY_MS` | 100 | Mỗi lần gửi **một** dòng (4 dòng làm mới mỗi 0.4 s). Không gửi cả màn một lúc để vòng lặp 50 Hz không bị chậm. Dòng không đổi thì không gửi. |
 | `DISPLAY_ADDR` | 0x3C | Địa chỉ I²C của màn. Một số màn là 0x3D (xem chữ in sau màn). |
 | `DISPLAY_COL_OFFSET` | 0 | 0 = SSD1306 (0.96"). Màn 1.3" (SH1106) thì đặt 2, nếu không chữ bị lệch / có cột rác. |

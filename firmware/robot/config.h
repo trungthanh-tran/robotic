@@ -240,5 +240,10 @@ constexpr Profile PROFILES[4] = {
 // Measured only with a divider (Mega + HAS_BATTERY_SENSE). Below BATT_WARN_V: a rumble
 // every 10 s during the match and "!" after the voltage on the status screen (row 1).
 constexpr float BATT_WARN_V = 7.0f;
+// The reading drops by up to a volt while the motors and servos pull hard. The robot
+// uses a low-passed value (time constant BATT_FILTER_MS) so the screen and the warning
+// do not flicker; "low" clears only above BATT_WARN_V + BATT_HYST_V.
+constexpr uint16_t BATT_FILTER_MS = 3000;
+constexpr float    BATT_HYST_V    = 0.1f;
 
 } // namespace cfg
