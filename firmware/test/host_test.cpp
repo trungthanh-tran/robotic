@@ -295,7 +295,7 @@ int main() {
   run(pad(0, 1), 1500);                              // past the real 3:00
   CHECK(robot_status().matchOver && motor[M_FL] == 0);
   CHECK(nv[cfg::NV_MATCH_ADDR] == 0);                // record erased at the end
-  CHECK(nvWrites <= 2 * cfg::MATCH_S + 12);          // 2 changed bytes per second, + settings record written and erased once
+  CHECK(nvWrites <= 2 * cfg::MATCH_S + 16);          // 2 changed bytes per second, + settings and hopper records written and erased once
 
   puts("restart after the match: nothing to resume");
   robot_begin(); run(pad(), 400);
@@ -1773,6 +1773,129 @@ int main() {
     run(pad(), 40);
     hook = false;
     run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  }
+
+  // ---- hopper count across a restart tests ----
+  {
+    const uint16_t A = cfg::NV_HOPPER_ADDR;
+    const int FULL_MS = cfg::HOPPER_CAP * cfg::RELEASE_MS_PER_BALL;   // timed release with no count
+    (void)FULL_MS;
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // new match
+    run(pad(0, 0, 0, B_START), 40); run(pad(0, 0, 0, B_START | B_TRI), 40); run(pad(), 40);   // profile 0: target orange
+    mechOn = false; hook = false; ball = BALL_NONE; qn = 0; colourHealthy = true;
+    puts("hopper restart: not saved before the match, written when it starts");
+    CHECK(nv[A] == 0 && !robot_status().matchRunning);
+    memset(nvCalls, 0, sizeof nvCalls);
+    tap(B_LEFT);                                     // match starts; sort at intake off: collect all
+    CHECK(robot_status().matchRunning && nv[A] == 0x69 && nv[A + 1] == 0 && nv[A + 2] == 0 && nv[A + 3] == 0);
+    CHECK(nvCalls[A] == 1);
+    tap(B_R1);                                       // intake on
+    puts("hopper restart: written when the count changes, at most every HOPPER_SAVE_MS");
+#if HAS_COLOUR_SENSOR && HAS_HOPPER_BEAM
+    ballIn(BALL_ORANGE); ballIn(BALL_GREEN); ballIn(BALL_GREEN);
+    const uint8_t O = 1, G = 2;
+#elif HAS_COLOUR_SENSOR
+    const Ball IN[3] = {BALL_ORANGE, BALL_GREEN, BALL_GREEN};
+    for (int i = 0; i < 3; i++) { ball = IN[i]; run(pad(), 60); ball = BALL_NONE; run(pad(), 60); }
+    const uint8_t O = 1, G = 2;
+#elif HAS_HOPPER_BEAM
+    for (int i = 0; i < 3; i++) { beam = true; beamMs = 60; run(pad(), 120); }
+    const uint8_t O = 3, G = 0;                      // no sensor: the beam total, counted as orange
+#else
+    const uint8_t O = 0, G = 0;                      // nothing counts: the record says "unknown"
+#endif
+    const uint8_t T = (HAS_COLOUR_SENSOR || HAS_HOPPER_BEAM) ? 3 : 0;
+    run(pad(), 400);
+    CHECK(robot_status().hopper == T && robot_status().nOrange == O && robot_status().nGreen == G);
+    CHECK(nv[A + 1] == O && nv[A + 2] == G && nv[A + 3] == T);
+    CHECK(nv[A + 4] == ((HAS_COLOUR_SENSOR || HAS_HOPPER_BEAM) ? 1 : 3));   // intake on (+ count unknown)
+    CHECK(nv[A + 5] == (uint8_t)(nv[A] ^ nv[A + 1] ^ nv[A + 2] ^ nv[A + 3] ^ nv[A + 4] ^ 0xFF));
+    CHECK(nvCalls[A] >= 2 && nvCalls[A] <= 2 + 2 * T);   // start, R1, per ball (sensor count and beam total on different ticks)
+    int calls = nvCalls[A];
+    run(pad(), 2000);
+    CHECK(nvCalls[A] == calls);                      // nothing changed: no write
+
+    puts("hopper restart: restored after a restart mid-match, intake still on");
+    qn = 0; queue[qn++] = BALL_GREEN; queue[qn++] = BALL_ORANGE; queue[qn++] = BALL_GREEN;   // what is really on board
+    now_ms += cfg::RESUME_GAP_MS; logClear();
+    robot_begin(); run(pad(), 400);
+    CHECK(robot_status().resumed && robot_status().hopper == T && robot_status().nOrange == O && robot_status().nGreen == G);
+    CHECK(servoS[S_INTAKE] == cfg::INTAKE_IN);       // the roller runs as before the restart
+    CHECK(nvCalls[A] == calls);                      // no write back
+#if HAS_COLOUR_SENSOR || HAS_HOPPER_BEAM
+    CHECK(!robot_status().countUnknown);
+    {
+      char want[56];
+      snprintf(want, sizeof want, "hopper restored: %u balls (or%u gr%u), intake on", (unsigned)T, (unsigned)O, (unsigned)G);
+      CHECK(logHas(want) && !logHas("hopper count lost"));
+    }
+#else
+    CHECK(robot_status().countUnknown && logHas("hopper count lost at the restart"));
+#endif
+    tap(B_R1);                                       // intake off
+    mechOn = true; outOr = outGr = 0; logClear();
+#if HAS_COLOUR_SENSOR
+    puts("hopper restart: R2 releases the restored orange, the greens stay");
+    run(pad(0, 0, 0, B_R2), 3000);
+    CHECK(outOr == 1 && outGr == 0 && qn == 2 && robot_status().nOrange == 0 && robot_status().nGreen == 2);
+    run(pad(), 100);
+    puts("hopper restart: L2 purges the restored greens");
+    run(pad(0, 0, 0, B_L2), 3000);
+    CHECK(outGr == 2 && qn == 0 && robot_status().hopper == 0 && robot_status().countOff == 0);
+#else
+    puts("hopper restart: no sensor: R2 still pushes everything out");
+    run(pad(0, 0, 0, B_R2), FULL_MS + 500);
+    CHECK(outOr == 1 && outGr == 2 && qn == 0 && robot_status().hopper == 0 && logCount("timed release done") == 1);
+#endif
+    run(pad(), 100);
+
+    puts("hopper restart: a damaged record = count unknown (hop ?), START releases until the hopper is empty");
+    mechOn = false;
+#if HAS_COLOUR_SENSOR && HAS_HOPPER_BEAM
+    ballIn(BALL_ORANGE);                             // counted 1; the restart then loses the record
+#elif HAS_COLOUR_SENSOR
+    ball = BALL_ORANGE; tap(B_R1); run(pad(), 60); ball = BALL_NONE; run(pad(), 60); tap(B_R1);
+#endif
+    run(pad(), 400);
+    nv[A + 5] ^= 0x5A;                               // the brown-out hit the write
+    qn = 0; queue[qn++] = BALL_ORANGE; queue[qn++] = BALL_GREEN; queue[qn++] = BALL_ORANGE;
+    now_ms += cfg::RESUME_GAP_MS; logClear();
+    robot_begin(); run(pad(), 400);
+    CHECK(robot_status().resumed && robot_status().countUnknown && robot_status().hopper == 0);
+    CHECK(logCount("hopper count lost at the restart: releases run until the hopper is empty") == 1 && !logHas("hopper restored"));
+    CHECK(servoS[S_INTAKE] == 0);                    // no record: the roller stays off
+    CHECK(nv[A + 4] & 2);                            // written back as "unknown" (a second restart stays unknown)
+#if HAS_DISPLAY
+    run(pad(), 4 * cfg::DISPLAY_MS);
+    CHECK(strncmp(screen[1], "hop ?", 5) == 0);
+#endif
+    mechOn = true; outOr = outGr = 0; logClear();
+    tap(B_START);                                    // START no longer does nothing on a count of 0
+    CHECK(servoA[S_GATE] == cfg::GATE_OPEN);
+#if HAS_COLOUR_SENSOR
+    run(pad(), 2000);
+    CHECK(outOr == 2 && outGr == 0 && qn == 1);      // both oranges out, the green kept, no early end on "0 left"
+    run(pad(), (cfg::HOPPER_CAP + 2) * (cfg::KEEP_MS + 200));   // keeps the green HOPPER_CAP + 1 times, then stops
+    CHECK(servoA[S_GATE] == cfg::GATE_CLOSED && qn == 1 && robot_status().countUnknown);   // not proven empty: still unknown
+    puts("hopper restart: L2 empties the hopper: the count is known again");
+    run(pad(0, 0, 0, B_L2), 3000);
+    CHECK(outGr == 1 && qn == 0 && logCount("release: hopper empty") == 1 && logCount("count was") == 0);
+#else
+    run(pad(), FULL_MS + 500);                       // full-hopper timer, also with the beam
+    CHECK(outOr == 2 && outGr == 1 && qn == 0 && logCount("timed release done") == 1);
+#endif
+    CHECK(robot_status().countUnknown == (!HAS_COLOUR_SENSOR && !HAS_HOPPER_BEAM) && robot_status().hopper == 0);
+    run(pad(), 400);
+    CHECK(((nv[A + 4] & 2) == 0) == (HAS_COLOUR_SENSOR || HAS_HOPPER_BEAM));   // saved as known again
+
+    puts("hopper restart: erased at a reset, a normal boot restores nothing");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+    CHECK(nv[A] == 0 && nv[A + 5] == 0);
+    now_ms += cfg::RESUME_GAP_MS; logClear();
+    robot_begin(); run(pad(), 400);
+    CHECK(!robot_status().resumed && !logHas("hopper") && robot_status().hopper == 0 && servoS[S_INTAKE] == 0);
+    CHECK(robot_status().countUnknown == (!HAS_COLOUR_SENSOR && !HAS_HOPPER_BEAM));
+    mechOn = false; qn = 0;
   }
 
   printf(fails ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", fails);

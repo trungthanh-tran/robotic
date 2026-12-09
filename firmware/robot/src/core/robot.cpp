@@ -1,8 +1,8 @@
 // core/robot.cpp - runs every feature in core/features.cpp once per tick, and
 // owns the safety rules that apply to all of them:
 //   soft start, PS2 failsafe, match-over stop, drive lockout while hanging
-//   (also after a restart mid-match: timer, "hanging" and the driver's settings are
-//   restored from EEPROM).
+//   (also after a restart mid-match: timer, "hanging", the driver's settings and the
+//   hopper count are restored from EEPROM).
 // It also writes the status screen (HAS_DISPLAY) at a low rate.
 #include "robot.h"
 #include "feature.h"
@@ -27,6 +27,9 @@ static uint32_t lastDisplay;
 static uint8_t  displayRow;
 static uint32_t battMs;                     // last battery reading
 static int16_t  savedSettings = -1;         // settings bits last saved (-1: not yet this match), see saveSettings()
+static uint8_t  savedHop[6];                // hopper record last saved, see saveHopper()
+static bool     hopSaved;                   // ... valid (false: not yet this match)
+static uint32_t hopSavedAt;
 static void step(const Pad& pad, bool padOk, uint32_t now);
 
 static void stopAll() {
@@ -77,7 +80,7 @@ void robot_reset() {
   for (uint8_t i = 0; i < FEATURE_COUNT; i++) FEATURES[i].reset(pf);
   match::reset();
   menu::reset();
-  savedSettings = -1;
+  savedSettings = -1; hopSaved = false;
 }
 
 // Profile chosen before the match (PS2 quick config or settings menu): the
@@ -122,6 +125,52 @@ static void restoreSettings() {
   hal_log(buf);
 }
 
+// The hopper count survives a restart mid-match too: without it a brown-out with balls on
+// board left the robot counting 0, so R2 / R3 ended at once and START did nothing (e2e sower:
+// 3 greens stayed on board at the next mountain). Record {HOP_MAGIC, orange, green, total,
+// flags, check} at NV_HOPPER_ADDR, flags bit 0 = intake on, bit 1 = count unknown. Written
+// while the match runs when it changes, at most every HOPPER_SAVE_MS (a ball counted in
+// that window is lost; the release's own count corrections catch it); match::forget()
+// erases it. When the match resumes: restored, or with no usable record (damaged, a
+// brown-out in the middle of the write) the count is unknown ("hop ?") and a release
+// runs until the hopper is found empty, never ending early on a count of 0.
+static const uint8_t HOP_MAGIC = 0x69;
+static void hopperRecord(uint8_t* r) {
+  r[0] = HOP_MAGIC; r[1] = intake::nOrange(); r[2] = intake::nGreen(); r[3] = intake::total();
+  r[4] = (uint8_t)((intake::on() ? 1 : 0) | (intake::countKnown() ? 0 : 2));
+  r[5] = (uint8_t)(r[0] ^ r[1] ^ r[2] ^ r[3] ^ r[4] ^ 0xFF);
+}
+static void saveHopper(uint32_t now) {
+#if RESUME_MATCH_AFTER_RESET
+  if (match::state() != match::RUN) return;
+  uint8_t r[6];
+  hopperRecord(r);
+  if (hopSaved && (memcmp(r, savedHop, 6) == 0 || now - hopSavedAt < cfg::HOPPER_SAVE_MS)) return;
+  hal_nvWrite(cfg::NV_HOPPER_ADDR, r, 6);
+  memcpy(savedHop, r, 6); hopSaved = true; hopSavedAt = now;
+#else
+  (void)now;
+#endif
+}
+static void restoreHopper(uint32_t now) {
+  uint8_t r[6];
+  bool ok = hal_nvRead(cfg::NV_HOPPER_ADDR, r, 6) && r[0] == HOP_MAGIC &&
+            r[5] == (uint8_t)(r[0] ^ r[1] ^ r[2] ^ r[3] ^ r[4] ^ 0xFF) && r[4] <= 3 &&
+            r[3] <= 2 * cfg::HOPPER_CAP && r[1] + r[2] <= 2 * cfg::HOPPER_CAP;   // sane numbers
+  if (ok) {
+    intake::restoreCount(r[1], r[2], r[3], r[4] & 1);
+    memcpy(savedHop, r, 6); hopSaved = true; hopSavedAt = now;   // already in EEPROM: no write back
+  }                                         // else: written back as "unknown" at the first save
+  if (!ok || (r[4] & 2)) {
+    intake::forgetCount();
+    hal_log("hopper count lost at the restart: releases run until the hopper is empty");
+    return;
+  }
+  char buf[56];
+  snprintf(buf, sizeof buf, "hopper restored: %u balls (or%u gr%u), intake %s", (unsigned)r[3], (unsigned)r[1], (unsigned)r[2], (r[4] & 1) ? "on" : "off");
+  hal_log(buf);
+}
+
 // Settings menu on the board's own button (features/menu): before the match only,
 // and it also works with no controller connected (nothing moves, values only).
 static void menuStep(uint32_t now) {
@@ -140,7 +189,8 @@ void robot_begin() {
   bootMs = lastTick = lastPadOk = hal_millis();
   match::begin(bootMs);                     // resume the timer after a mid-match restart
   if (match::resumed()) {
-    restoreSettings();                      // ... the driver's profile, target colour and sorting
+    restoreSettings();                      // ... the driver's profile, target colour and sorting (resets intake)
+    restoreHopper(bootMs);                  // ... then the hopper count and the roller
     climb::resume();                        // ... and "hanging": the drive stays locked on the bar
   }
   booted = true;
@@ -249,6 +299,7 @@ static void step(const Pad& pad, bool padOk, uint32_t now) {
       if (FEATURES[i].assist) FEATURES[i].assist(c, t);
     for (uint8_t i = 0; i < FEATURE_COUNT; i++) FEATURES[i].update(c, t);
     saveSettings();                                  // profile / target / sorting: survive a restart
+    saveHopper(now);                                 // hopper count and roller: survive a restart
   }
   uint8_t buzz = match::rumble(now, intake::total() >= cfg::HOPPER_CAP && !intake::on(), st.battLow);
   uint8_t done = approach::rumble(now);                       // macro finished

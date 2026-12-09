@@ -20,10 +20,11 @@ let colourOk = true;            // colour sensor healthy (false: lost at run tim
 let queue = [], mechOn = false, throatMs = 0, outOr = 0, outGr = 0;
 const names = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_hopperBeam','hal_batteryVolts','hal_headingDeg','hal_distanceMm','hal_log','hal_display','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH','S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN','hal_lineSensors','hal_menuButton','hal_colourRaw','hal_liftLimit','hal_traverseEnd','hal_colourOk'];
 const nv = new Uint8Array(64); let nvWrites = 0;      // fake EEPROM: survives a restart
+const nvCalls = new Array(64).fill(0);                  // hal_nvWrite calls per start address
 const boot = () => new Function(...names, '"use strict";\n' + fwSrc + '\nreturn {begin:robot_begin, step:robot_step, status:robot_status, cfg, FEATURES, drive, controls, approach, climb, statusLine};')(
   () => now, (i, p) => { motor[i] = p; }, (s, d) => { sA[s] = d; }, (s, v) => { sS[s] = v; }, () => ball, () => hook, () => false, () => batt, () => heading, () => dist,
   m => logs.push(m), (r, t) => { if (r >= 0 && r < 4) { screen[r] = String(t); screenWrites++; } }, v => { rumbleV = v; }, (a, n) => Array.from(nv.slice(a, a + n)),
-  (a, b) => b.forEach((v, i) => { if (nv[a + i] !== v) { nv[a + i] = v; nvWrites++; } }),
+  (a, b) => { nvCalls[a]++; b.forEach((v, i) => { if (nv[a + i] !== v) { nv[a + i] = v; nvWrites++; } }); },
   B, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3, () => lineBits, () => menuBtn, () => raw, () => liftTop, () => barEndSw, () => colourOk);
 let fw = boot();
 function mech() {
@@ -86,7 +87,7 @@ check(st().matchState === 'run' && st().resumed, 'resumed');
 check(Math.abs(st().secondsLeft - (180 - 52.4)) < 1.2, 'seconds left after resume');
 run(pad(0, 1), 127000); check(st().matchState === 'run', 'still running before real end');
 run(pad(0, 1), 1500); check(st().matchState === 'over' && motor[0] === 0 && nv[0] === 0, 'stops at real 3:00, record erased');
-check(nvWrites <= 2 * 180 + 12, 'EEPROM writes per match (+ settings record written and erased once)');
+check(nvWrites <= 2 * 180 + 16, 'EEPROM writes per match (+ settings and hopper records written and erased once)');
 restart(0); run(pad(), 400); check(st().matchState === 'wait', 'nothing to resume after the match');
 console.log('SELECT+START mid-match resets and erases the saved timer');
 run(pad(0, 1), 5000); check(nv[0] === 0xA5, 'saved'); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 100);
@@ -947,6 +948,87 @@ console.log('(separator)');
   check(sS[3] === C.WINCH_UP && !fw.climb.capped() && !st().liftCap && n('lift time cap') === 0, 'cap: not used with the top switch');
   run(none, 40); hook = false;
   run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+}
+
+// ---- hopper count across a restart tests ----
+{
+  console.log('hopper count across a restart');
+  const n = s => logs.filter(m => m.includes(s)).length, A = fw.cfg.NV_HOPPER_ADDR;
+  const ik = () => fw.FEATURES.find(f => f.countCheck);
+  const rec = () => Array.from(nv.slice(A, A + 6)), chk = r => (r[0] ^ r[1] ^ r[2] ^ r[3] ^ r[4] ^ 0xFF) & 0xFF;
+  const feedIn = (col, k) => { for (let i = 0; i < k; i++) { ball = col; run(pad(), 60); ball = 0; run(pad(), 60); } };
+  const fresh = () => { restart(0); run(pad(), 400); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+    run(pad(0,0,0,B.START), 40); run(pad(0,0,0,B.START|B.TRI), 40); run(pad(), 40); };   // profile 0: target orange
+  mechOn = false; hook = false; ball = 0; queue = []; colourOk = true;
+  fresh();
+  check(A === 9 && fw.cfg.HOPPER_SAVE_MS === 0 && nv[A] === 0 && st().matchState === 'wait', 'hopper restart: settings as config.h, no record before the match');
+  let w = nvCalls[A];
+  tap(B.LEFT);                                     // match starts; sort off: collect all
+  check(st().matchState === 'run' && rec().join() === [0x69, 0, 0, 0, 0, chk([0x69, 0, 0, 0, 0])].join(), 'hopper restart: written when the match starts: ' + rec());
+  tap(B.R1); feedIn(1, 1); feedIn(2, 2); run(pad(), 400);
+  check(st().hopper === 3 && st().nOrange === 1 && st().nGreen === 2, 'hopper restart: 1 orange 2 greens counted');
+  check(rec().join() === [0x69, 1, 2, 3, 1, chk([0x69, 1, 2, 3, 1])].join(), 'hopper restart: record or1 gr2, total 3, intake on: ' + rec());
+  check(nvCalls[A] - w >= 2 && nvCalls[A] - w <= 5, 'hopper restart: written at the start, R1, at most once per ball (' + (nvCalls[A] - w) + ')');
+  w = nvCalls[A]; run(pad(), 2000); check(nvCalls[A] === w, 'hopper restart: nothing changed, nothing written');
+  // HOPPER_SAVE_MS raised: two changes inside it give one write after the window
+  { fw.cfg.HOPPER_SAVE_MS = 250; run(pad(), 300); const t = ik(); t.nOr = 2; run(pad(), 20); const r1 = rec()[1]; t.nOr = 3; run(pad(), 20); const r2 = rec()[1]; run(pad(), 300);
+    check(r1 === 2 && r2 === 2 && rec()[1] === 3, 'hopper restart: at most one write per HOPPER_SAVE_MS, the last change written after it: ' + [r1, r2, rec()[1]]);
+    t.nOr = 1; run(pad(), 400); fw.cfg.HOPPER_SAVE_MS = 0; }
+
+  queue = [2, 1, 2]; logs = [];
+  restart(fw.cfg.RESUME_GAP_MS); w = nvCalls[A]; run(pad(), 400);
+  check(st().resumed && st().hopper === 3 && st().nOrange === 1 && st().nGreen === 2 && !st().countUnknown, 'hopper restart: counts restored');
+  check(sS[1] === fw.cfg.INTAKE_IN, 'hopper restart: intake still on');
+  check(n('hopper restored: 3 balls (or1 gr2), intake on') === 1 && n('hopper count lost') === 0 && nvCalls[A] === w, 'hopper restart: logged, no write back: ' + logs.join(' | '));
+  tap(B.R1); mechOn = true; outOr = outGr = 0;
+  run(pad(0,0,0,B.R2), 3000);
+  check(outOr === 1 && outGr === 0 && queue.length === 2 && st().nOrange === 0 && st().nGreen === 2, 'hopper restart: R2 releases the restored orange only');
+  run(pad(), 100); run(pad(0,0,0,B.L2), 3000);
+  check(outGr === 2 && queue.length === 0 && st().hopper === 0 && st().countOff === 0, 'hopper restart: L2 purges the restored greens');
+  run(pad(), 100);
+
+  // damaged record: count unknown
+  mechOn = false; tap(B.R1); feedIn(1, 1); tap(B.R1); run(pad(), 400);
+  nv[A + 5] ^= 0x5A; queue = [1, 2, 1]; logs = [];
+  restart(fw.cfg.RESUME_GAP_MS); run(pad(), 400 + 4 * fw.cfg.DISPLAY_MS);
+  check(st().resumed && st().countUnknown && st().hopper === 0 && screen[1].startsWith('hop ?'), 'hopper restart: damaged record: hop ? ' + screen[1]);
+  check(n('hopper count lost at the restart: releases run until the hopper is empty') === 1 && n('hopper restored') === 0, 'hopper restart: lost logged');
+  check(sS[1] === 0 && (nv[A + 4] & 2) === 2, 'hopper restart: roller off, written back as unknown');
+  mechOn = true; outOr = outGr = 0; logs = [];
+  tap(B.START); check(sA[2] === fw.cfg.GATE_OPEN, 'hopper restart: START releases with the count unknown');
+  run(pad(), 2000); check(outOr === 2 && outGr === 0 && queue.length === 1, 'hopper restart: both oranges out, no early end');
+  run(pad(), (fw.cfg.HOPPER_CAP + 2) * (fw.cfg.KEEP_MS + 200));
+  check(sA[2] === fw.cfg.GATE_CLOSED && queue.length === 1 && st().countUnknown, 'hopper restart: stops after a full hopper kept, still unknown');
+  run(pad(0,0,0,B.L2), 3000);
+  check(outGr === 1 && queue.length === 0 && n('release: hopper empty') === 1 && n('count was') === 0 && !st().countUnknown && st().hopper === 0, 'hopper restart: L2 empties it, known again');
+  run(pad(), 400); check((nv[A + 4] & 2) === 0, 'hopper restart: saved as known again');
+  run(pad(), 100); mechOn = false;
+
+  // beam fitted (driven by hand: the test board has no beam): the total comes back; unknown = full-hopper timer
+  const beamOn = () => { fw.cfg.HAS_HOPPER_BEAM = true; Object.assign(ik(), { beamSeen: true, beamFailed: false }); };
+  fresh(); beamOn(); tap(B.LEFT); Object.assign(ik(), { nOr: 2, nGr: 2, inHopper: 4 }); run(pad(), 400);
+  check(rec().join() === [0x69, 2, 2, 4, 0, chk([0x69, 2, 2, 4, 0])].join(), 'hopper restart, beam: record with the beam total: ' + rec());
+  logs = []; restart(fw.cfg.RESUME_GAP_MS); beamOn(); run(pad(), 400);
+  check(st().hopper === 4 && st().nOrange === 2 && st().nGreen === 2 && !st().countUnknown && sS[1] === 0, 'hopper restart, beam: total restored, intake off');
+  check(n('hopper restored: 4 balls (or2 gr2), intake off') === 1, 'hopper restart, beam: logged');
+  nv[A] = 0; logs = []; fw.cfg.HAS_COLOUR_SENSOR = false;
+  restart(fw.cfg.RESUME_GAP_MS); beamOn(); fw.cfg.HAS_COLOUR_SENSOR = false; run(pad(), 400);
+  check(st().countUnknown && n('hopper count lost') === 1, 'hopper restart, beam, no sensor: no record: unknown');
+  queue = [1, 2]; mechOn = true; outOr = outGr = 0; logs = [];
+  const FULL_MS = fw.cfg.HOPPER_CAP * fw.cfg.RELEASE_MS_PER_BALL;
+  run(pad(0,0,0,B.R2), FULL_MS - 300);
+  check(sA[2] === fw.cfg.GATE_OPEN && outOr === 1 && outGr === 1, 'hopper restart, beam, no sensor: beam 0 is not trusted, the full-hopper timer runs');
+  run(pad(0,0,0,B.R2), 500);
+  check(sA[2] === fw.cfg.GATE_CLOSED && n('timed release done') === 1 && !st().countUnknown && st().hopper === 0, 'hopper restart, beam, no sensor: done, known again');
+  run(pad(), 100); mechOn = false;
+
+  // erased at a reset; a normal boot restores nothing
+  fw.cfg.HAS_HOPPER_BEAM = false; fw.cfg.HAS_COLOUR_SENSOR = true;
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+  check(nv[A] === 0 && nv[A + 5] === 0, 'hopper restart: erased at a reset');
+  logs = []; restart(fw.cfg.RESUME_GAP_MS); run(pad(), 400);
+  check(!st().resumed && n('hopper') === 0 && st().hopper === 0 && !st().countUnknown && sS[1] === 0, 'hopper restart: a normal boot restores nothing');
+  restart(0); run(pad(), 400);
 }
 
 console.log(fails ? fails + ' FAILED' : 'all checks passed'); process.exit(fails ? 1 : 0);

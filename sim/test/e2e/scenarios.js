@@ -100,7 +100,7 @@ module.exports = {
         const s = E.st(), left = s.robot.hopper.filter(c => c === 'gr').length;
         const info = 'had ' + realGr + ' greens, counted ' + countedGr + ', left ' + left + ' (hopper ' + s.robot.hopper.join('') + ')';
         E.check(what + ': every counted green released', left <= Math.max(0, realGr - countedGr), info);
-        E.known(what + ': greens the count missed stay in the hopper (count drift / count lost at a restart)', left === 0, info);
+        E.known(what + ': greens the count missed stay in the hopper (count drift)', left === 0, info);
       };
       const greens = () => E.st().robot.hopper.filter(c => c === 'gr').length;
       E.tap('R1');
@@ -127,15 +127,17 @@ module.exports = {
       // trip 2, brown-out with balls on board
       E.collect({ colour: 'any', count: 7, until: 95, area: upper });
       s = E.st();
-      const real = s.robot.hopper.slice();
+      const real = s.robot.hopper.slice(), before = s.status, rollerBefore = s.robot.out.roller;
       E.click('btnBrownout'); E.wait(0.6);
       s = E.st();
       E.check('brown-out: timer resumed', s.status.resumed && s.status.matchState === 'run' && E.logged('match resumed after a restart').length === 1);
       E.check('brown-out: profile 2 (green, collect all) restored', s.status.profile === 2 && !s.status.targetOrange && !s.status.sortAtIntake && E.logged('settings restored: P2 target GR sort off').length === 1,
         'P' + s.status.profile + ' target ' + (s.status.targetOrange ? 'OR' : 'GR') + ' sort ' + s.status.sortAtIntake);
-      E.known('brown-out: the hopper count is lost (robot counts 0 with balls on board)', s.status.hopper === real.length, 'real ' + real.length + ', counted ' + s.status.hopper);
+      E.check('brown-out: hopper count restored (as counted before it)', s.status.hopper === before.hopper && s.status.nOrange === before.nOrange && s.status.nGreen === before.nGreen && !s.status.countUnknown && E.logged('hopper restored:').length === 1,
+        'before or' + before.nOrange + ' gr' + before.nGreen + ' (' + before.hopper + '), after or' + s.status.nOrange + ' gr' + s.status.nGreen + ' (' + s.status.hopper + '), real ' + real.length);
+      E.check('brown-out: intake roller as before', (s.robot.out.roller > 0.1) === (rollerBefore > 0.1), 'before ' + rollerBefore + ', after ' + s.robot.out.roller);
       E.note('after the brown-out: real hopper ' + real.join('') + ', robot believes or' + s.status.nOrange + ' gr' + s.status.nGreen + ', intake roller ' + s.robot.out.roller);
-      if (E.ensureIntake()) E.note('intake was off after the brown-out (reset): R1 pressed again');
+      if (E.ensureIntake()) E.note('intake was off after the brown-out: R1 pressed again');
       E.collect({ colour: 'any', count: 12, until: 118, area: upper });
       s = E.st();
       E.note('trip 2 hopper real ' + s.robot.hopper.join('') + ', counted or' + s.status.nOrange + ' gr' + s.status.nGreen);

@@ -28,4 +28,7 @@ uint8_t ejected();         // balls pushed out since the release started; 0 when
 int8_t  countOff();        // last count check (hopper found empty, or beam correction): counted - real; 0 = right or never checked
 bool    countKnown();      // the robot can count its balls (colour sensor working, or the beam)
 bool    colourKnown();     // the colour counts mean something (colour sensor fitted and not lost)
+// After a restart mid-match (core/robot.cpp, NV_HOPPER_ADDR record):
+void    restoreCount(uint8_t nOrange, uint8_t nGreen, uint8_t total, bool on);   // counts and roller as saved
+void    forgetCount();     // no usable record: count unknown ("hop ?") until a release finds the hopper empty
 }

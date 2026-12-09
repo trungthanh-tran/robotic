@@ -244,6 +244,15 @@ constexpr uint16_t NV_CLIMB_ADDR = 3;    // 3 bytes: magic, hanging, check
 // The driver's settings survive a restart too (profile, target colour, sort at intake):
 // written when the match starts and when one changes, restored when the match resumes.
 constexpr uint16_t NV_SETTINGS_ADDR = 6; // 3 bytes: magic, settings bits, check
+// The hopper count survives a restart too (orange, green, total, intake on, count unknown):
+// written while the match runs when it changes (a few dozen 2-byte writes per match, fewer
+// than the timer's 180), restored when the match resumes. A missing or damaged record:
+// count unknown ("hop ?") until a release finds the hopper empty.
+constexpr uint16_t NV_HOPPER_ADDR = 9;   // 6 bytes: magic, orange, green, total, flags, check
+// At most one hopper write per HOPPER_SAVE_MS. 0 = at every change: a ball counted just
+// before a brown-out is kept (the e2e sower match lost one with 250). Raise it only if the
+// EEPROM writes slow the loop down.
+constexpr uint16_t HOPPER_SAVE_MS = 0;
 
 // ---- Status display (HAS_DISPLAY) ------------------------------------------------
 // Four text rows: time left + match state + profile + target, hopper count, climb,
