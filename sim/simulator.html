@@ -203,6 +203,7 @@ const cfg = {
   // climb
   WINCH_UP: 1.0, TRAVERSE_SPEED: 0.8, LIFT_LOCKOUT_MS: 400,
   AUTO_LIFT_MS: 2500, AUTO_TRAVERSE_MS: 3000,
+  MANUAL_LIFT_CAP_MS: 3500, MANUAL_LIFT_BURST_MS: 300,   // no top switch: UP stops after this much winch time, then one burst per press
   // auto-climb sensors: hook switch seats / aborts, IMU yaw rate = swing settled (see features/climb)
   AUTO_SEAT_MS: 150, AUTO_SEAT_TIMEOUT_MS: 1500, AUTO_HOOK_LOST_MS: 250,
   AUTO_SETTLE_MS: 800, SETTLE_RATE_DPS: 20.0, SETTLE_STILL_MS: 300, AUTO_SETTLE_MAX_MS: 2000, TRAVERSE_PAUSE_DPS: 60.0,
@@ -647,6 +648,8 @@ const CLIMB_IDLE = 0, CLIMB_SEAT = 1, CLIMB_LIFT = 2, CLIMB_SETTLE = 3, CLIMB_TR
 // Top-of-lift switch (HAS_LIFT_LIMIT): the winch stops when it closes (by hand and auto LIFT,
 // which then ends on it; AUTO_LIFT_MS stays the limit). Read only in climb mode; closed while
 // still on the floor = stuck: logged once, ignored until it opens.
+// No top switch: manual soft cap. D-pad UP stops once the winch has run MANUAL_LIFT_CAP_MS in this
+// match (auto-climb included); after that each new press winches one MANUAL_LIFT_BURST_MS burst. Logged once.
 // Bar-end switch (HAS_TRAVERSE_END): closes at the far (Water) end of the bar; traversing towards
 // it (RIGHT, +) stops there, auto TRAVERSE ends there (done); LEFT still backs off. Same rules.
 const HANG_MAGIC = 0x5A;
@@ -656,10 +659,19 @@ const climb = {
     this.hookClosedMs = 0; this.hookOpenMs = 0; this.stillMs = 0; this.lastDeg = NaN; this.endMs = 0; this.aborted = false;
     this.savedHang = false;
     this.top = false; this.topStuck = false; this.barEnd = false; this.endStuck = false;
+    this.upHeld = false; this.burstOk = false; this.burstMs = 0; this.capLogged = false;   // manual soft cap
   },
   lifted() { return this.winchMs >= cfg.LIFT_LOCKOUT_MS; },
   atTop() { return this.top; },
   atEnd() { return this.barEnd; },
+  capped() { return !cfg.HAS_LIFT_LIMIT && this.winchMs >= cfg.MANUAL_LIFT_CAP_MS; },   // no top switch: UP in bursts only
+  // Manual soft cap, only without a top switch: past MANUAL_LIFT_CAP_MS of winch time D-pad UP stops
+  // (surely at the top stop, where the MG996R would stall); each new press then gets one MANUAL_LIFT_BURST_MS burst.
+  softCapped() {
+    if (!this.capped() || (this.burstOk && this.burstMs < cfg.MANUAL_LIFT_BURST_MS)) return false;
+    if (!this.capLogged) { this.capLogged = true; hal_log('climb: lift time cap, winch stopped (no top switch); press UP again for a short burst'); }
+    return true;
+  },
   // a limit switch closed while the wheels are still on the floor is stuck: log once, ignore until it opens
   limitClosed(closed, stuckKey, why) {
     if (!closed) { this[stuckKey] = false; return false; }
@@ -759,6 +771,8 @@ const climb = {
     this.barEnd = !!cfg.HAS_TRAVERSE_END && this.mode &&
       this.limitClosed(hal_traverseEnd(), 'endStuck', 'climb: bar-end switch closed on the floor, ignored (check it)');
     if (this.barEnd && !wasEnd) hal_log('climb: end of the bar, traverse stopped');
+    if (c.winchUp && !this.upHeld) { this.burstOk = this.capped(); this.burstMs = 0; }   // a new UP press: one burst if past the cap
+    this.upHeld = !!c.winchUp;
     let winch = 0, trav = 0;
     if (this.mode) {
       if (c.autoClimb) {
@@ -768,10 +782,11 @@ const climb = {
       if ((c.winchUp || c.traverse) && this.running()) { this.phase = CLIMB_IDLE; hal_log('auto-climb: cancelled, manual input'); }
       if (this.running()) { const o = this.autoStep(hook, rate, haveRate, t); winch = o.winch; trav = o.trav; }
       else {
-        if (c.winchUp && (hook || this.lifted())) winch = cfg.WINCH_UP;
+        if (c.winchUp && (hook || this.lifted()) && !this.softCapped()) winch = cfg.WINCH_UP;
         trav = c.traverse * cfg.TRAVERSE_SPEED;
       }
     }
+    if (winch > 0 && this.burstOk) this.burstMs = Math.min(60000, this.burstMs + dtMs);
     if (this.top) winch = 0;                       // manual and auto: stop at the top
     if (this.barEnd && trav > 0) trav = 0;         // ... and at the bar end (backing off is allowed)
     if (winch > 0) this.winchMs += dtMs;
@@ -1038,6 +1053,7 @@ function updateStatus(now) {
   st.climbPhase = climb.phase;
   st.liftTop = climb.atTop();
   st.barEnd = climb.atEnd();
+  st.liftCap = climb.capped();
   st.menuItem = menu.item;
 }
 // battery voltage, once per tick (also in the failsafe): low-passed (BATT_FILTER_MS), "low" with
@@ -1079,7 +1095,7 @@ function robot_begin() {
   if (match.resumed) climb.resume();                // ... and "hanging": the drive stays locked on the bar
 }
 // Status screen text, one row (at most 21 characters):
-//   0 "2:31 RUN  P0 OR sort"  1 "hop 5 or3 gr2 7.4V +1" (battery if measured, "!" = low; last count check if off and it fits)  2 "climb ON SETTLE hang" ("top": top switch, "end": bar end)  3 "imu ok FO H ap HOLD"
+//   0 "2:31 RUN  P0 OR sort"  1 "hop 5 or3 gr2 7.4V +1" (battery if measured, "!" = low; last count check if off and it fits)  2 "climb ON SETTLE hang" ("top": top switch, "end": bar end, "cap": manual lift time cap, no top switch)  3 "imu ok FO H ap HOLD"
 //   (row 3 while the settings menu is open: "> P1 fire runner" / "> target GR" / "> sort ON")
 function statusLine(s, row) {
   const CLIMB = ['-', 'SEAT', 'LIFT', 'SETTLE', 'TRAV', 'DONE'], APPR = ['-', 'GO', 'HOLD', 'REL', 'DONE'];
@@ -1094,7 +1110,7 @@ function statusLine(s, row) {
     if (s.battVolts > 0) { const dv = Math.floor(s.battVolts * 10 + 0.5); t += ' ' + Math.floor(dv / 10) + '.' + (dv % 10) + 'V' + (s.battLow ? '!' : ''); }
     if (s.countOff) { const o = ' ' + (s.countOff > 0 ? '+' : '') + s.countOff; if (t.length + o.length <= 21) t += o; }   // count error last, only if it fits whole
   }
-  else if (row === 2) t = 'climb ' + (s.climbMode ? 'ON' : 'off') + ' ' + (CLIMB[s.climbPhase] || '?') + (s.barEnd ? ' end' : (s.liftTop ? ' top' : (s.lifted ? ' hang' : '')));
+  else if (row === 2) t = 'climb ' + (s.climbMode ? 'ON' : 'off') + ' ' + (CLIMB[s.climbPhase] || '?') + (s.barEnd ? ' end' : (s.liftTop ? ' top' : (s.liftCap ? ' cap' : (s.lifted ? ' hang' : ''))));
   else if (s.menuItem === MENU_PROFILE) t = '> P' + s.profile + ' ' + (cfg.PROFILES[s.profile] ? cfg.PROFILES[s.profile].name : '?');
   else if (s.menuItem === MENU_TARGET) t = '> target ' + (s.targetOrange ? 'OR' : 'GR');
   else if (s.menuItem === MENU_SORT) t = '> sort ' + (s.sortAtIntake ? 'ON' : 'off');

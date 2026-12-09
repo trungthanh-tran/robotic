@@ -1585,6 +1585,56 @@ int main() {
     run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
   }
 
+  // ---- manual lift soft cap (no top switch) ----
+  {
+    puts("status screen: row 2 shows cap at the manual lift cap");
+    Status s = {};
+    s.climbMode = true; s.lifted = true; s.liftCap = true;
+    char l[22];
+    statusLine(s, 2, l, sizeof l); CHECK(strcmp(l, "climb ON - cap") == 0);
+    s.liftTop = true; statusLine(s, 2, l, sizeof l); CHECK(strcmp(l, "climb ON - top") == 0);
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // fresh match
+    run(pad(0, 1), 500); tap(B_L2 | B_R2);
+    hook = true; heading = NAN; liftTop = false; barEndSw = false; logClear();
+#if !HAS_LIFT_LIMIT
+    puts("lift cap: UP held stops after MANUAL_LIFT_CAP_MS of winch time, logged once");
+    run(pad(0, 0, 0, B_UP), cfg::MANUAL_LIFT_CAP_MS - 100);
+    CHECK(servoS[S_WINCH] == cfg::WINCH_UP && !climb::capped() && !robot_status().liftCap);
+    run(pad(0, 0, 0, B_UP), 200);
+    CHECK(servoS[S_WINCH] == 0 && climb::capped() && robot_status().liftCap && logCount("lift time cap") == 1);
+    run(pad(0, 0, 0, B_UP), 1000);
+    CHECK(servoS[S_WINCH] == 0);                                         // still held: stays stopped
+    puts("lift cap: each new press gives one MANUAL_LIFT_BURST_MS burst");
+    run(pad(), 40); run(pad(0, 0, 0, B_UP), cfg::MANUAL_LIFT_BURST_MS - 60);
+    CHECK(servoS[S_WINCH] == cfg::WINCH_UP);
+    run(pad(0, 0, 0, B_UP), 100);
+    CHECK(servoS[S_WINCH] == 0);
+    run(pad(), 40); run(pad(0, 0, 0, B_UP), 40);
+    CHECK(servoS[S_WINCH] == cfg::WINCH_UP && logCount("lift time cap") == 1);   // logged once per match
+    run(pad(), 40);
+    run(pad(0, 0, 0, B_RIGHT), 40);
+    CHECK(servoS[S_TRAVERSE] == cfg::TRAVERSE_SPEED && robot_status().lifted);  // traverse not affected
+    run(pad(), 40);
+    puts("lift cap: a reset clears it; auto-climb time counts towards it");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+    CHECK(!climb::capped());
+    run(pad(0, 1), 500); tap(B_L2 | B_R2); logClear();
+    tap(B_START); run(pad(), cfg::AUTO_SEAT_MS + cfg::AUTO_LIFT_MS + cfg::AUTO_SETTLE_MS + cfg::AUTO_TRAVERSE_MS + 600);
+    CHECK(climb::phase() == climb::DONE && !climb::capped());
+    run(pad(0, 0, 0, B_UP), cfg::MANUAL_LIFT_CAP_MS - cfg::AUTO_LIFT_MS - 100);
+    CHECK(servoS[S_WINCH] == cfg::WINCH_UP);
+    run(pad(0, 0, 0, B_UP), 200);
+    CHECK(servoS[S_WINCH] == 0 && climb::capped() && logCount("lift time cap") == 1);
+#else
+    puts("lift cap: not used with the top switch fitted");
+    run(pad(0, 0, 0, B_UP), cfg::MANUAL_LIFT_CAP_MS + 1000);
+    CHECK(servoS[S_WINCH] == cfg::WINCH_UP && !climb::capped() && !robot_status().liftCap && !logHas("lift time cap"));
+#endif
+    run(pad(), 40);
+    hook = false;
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  }
+
   printf(fails ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", fails);
   return fails ? 1 : 0;
 }

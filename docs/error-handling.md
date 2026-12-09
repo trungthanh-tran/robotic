@@ -53,6 +53,7 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 | `auto-climb: hook not on the bar` | Tự leo bị huỷ vì móc không vào thanh trong `AUTO_SEAT_TIMEOUT_MS` (kèm rung mạnh) | Căn lại vị trí, thử lại. Nếu móc đã chạm mà vẫn báo: kiểm tra công tắc móc. |
 | `auto-climb: hook seated, lifting` | Công tắc móc đóng đủ lâu, bắt đầu kéo tời | — |
 | `climb: top of the lift, winch stopped` | Công tắc đỉnh đóng (`HAS_LIFT_LIMIT`): tời dừng, kể cả khi đang giữ ↑ | — |
+| `climb: lift time cap, winch stopped (no top switch); press UP again for a short burst` | Không có công tắc đỉnh: tời đã chạy đủ `MANUAL_LIFT_CAP_MS` trong trận, giữ ↑ không kéo nữa (log một lần mỗi trận) | Nhả ↑ rồi bấm lại: mỗi lần kéo thêm `MANUAL_LIFT_BURST_MS`. Nếu robot thật chưa tới đỉnh khi thấy log này: tăng `MANUAL_LIFT_CAP_MS`. |
 | `auto-climb: top switch, lift done` | Tự leo: công tắc đỉnh đóng, xong bước kéo | — |
 | `auto-climb: top switch not reached, lift stopped by time` | Tự leo: kéo đủ `AUTO_LIFT_MS` mà công tắc đỉnh không đóng | Sau trận: kiểm tra công tắc đỉnh và dây (trên Mega chân 37; ThingBot chân P2 của PCF8574). Nếu robot thật sự chưa tới đỉnh: tăng `AUTO_LIFT_MS`. |
 | `climb: end of the bar, traverse stopped` | Công tắc cuối thanh đóng (`HAS_TRAVERSE_END`): trượt → dừng, ← vẫn chạy | — |

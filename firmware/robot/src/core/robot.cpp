@@ -49,6 +49,7 @@ static void updateStatus(uint32_t now) {
   st.climbPhase = climb::phase();
   st.liftTop = climb::atTop();
   st.barEnd = climb::atEnd();
+  st.liftCap = climb::capped();
   for (uint8_t i = 0; i < 4; i++) st.wheel[i] = drive::wheel(i);
   st.fieldOriented = heading::fieldOriented(); st.headingHold = heading::holding(); st.imuOk = heading::ok();
   st.menuItem = menu::item();
@@ -108,7 +109,8 @@ void robot_begin() {
 //   1  "hop 5 or3 gr2 7.4V +1"  what the robot believes is in the hopper; battery if measured
 //                               ("6.8V!" = below BATT_WARN_V); last count check if it was
 //                               off (counted - real, intake::countOff()) and still fits
-//   2  "climb ON SETTLE hang"   climb mode, auto-climb phase, hanging ("top": at the top switch, "end": at the bar end)
+//   2  "climb ON SETTLE hang"   climb mode, auto-climb phase, hanging ("top": at the top switch, "end": at the bar end,
+//                               "cap": no top switch and the manual lift time cap is reached, UP in bursts)
 //   3  "imu ok FO H ap HOLD"    IMU, field-oriented, heading hold, approach phase
 //      "> P1 fire runner"       ... or, while the settings menu is open, its item:
 //      "> target GR" / "> sort ON"   (long press changes it)
@@ -133,7 +135,7 @@ void statusLine(const Status& s, uint8_t row, char* out, uint8_t size) {
     }
   } else if (row == 2) {
     snprintf(out, size, "climb %s %s%s", s.climbMode ? "ON" : "off", s.climbPhase < 6 ? CLIMB[s.climbPhase] : "?",
-             s.barEnd ? " end" : (s.liftTop ? " top" : (s.lifted ? " hang" : "")));
+             s.barEnd ? " end" : (s.liftTop ? " top" : (s.liftCap ? " cap" : (s.lifted ? " hang" : ""))));
   } else if (s.menuItem == menu::PROFILE) {
     snprintf(out, size, "> P%u %s", s.profile, s.profile < sizeof cfg::PROFILES / sizeof cfg::PROFILES[0] ? cfg::PROFILES[s.profile].name : "?");
   } else if (s.menuItem == menu::TARGET) {

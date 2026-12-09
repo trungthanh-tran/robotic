@@ -831,4 +831,34 @@ console.log('(separator)');
   run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
 }
 
+// ---- manual lift soft cap tests (no top switch) ----
+{
+  console.log('manual lift soft cap');
+  const C = fw.cfg, ph = () => fw.climb.phase, none = pad(), up = pad(0,0,0,B.UP);
+  const n = s => logs.filter(m => m.indexOf(s) >= 0).length;
+  check(C.MANUAL_LIFT_CAP_MS === C.AUTO_LIFT_MS + 1000 && C.MANUAL_LIFT_BURST_MS === 300, 'cap: settings as config.h');
+  check(fw.statusLine({ climbMode: true, climbPhase: 0, lifted: true, liftCap: true }, 2) === 'climb ON - cap', 'cap: screen row 2');
+  check(fw.statusLine({ climbMode: true, climbPhase: 0, lifted: true, liftCap: true, liftTop: true }, 2) === 'climb ON - top', 'cap: top wins on the screen');
+  const fresh = () => { restart(0); run(pad(), 400); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400); run(pad(0, 1), 500); tap(B.L2|B.R2); };
+  fresh(); fw.cfg.HAS_LIFT_LIMIT = false; hook = true; heading = NaN; liftTop = false; barEndSw = false; logs = [];
+  run(up, C.MANUAL_LIFT_CAP_MS - 100); check(sS[3] === C.WINCH_UP && !fw.climb.capped() && !st().liftCap, 'cap: winches up to the cap');
+  run(up, 200); check(sS[3] === 0 && fw.climb.capped() && st().liftCap && n('lift time cap') === 1, 'cap: UP held stops at the cap, logged');
+  run(up, 1000); check(sS[3] === 0, 'cap: still held, stays stopped');
+  run(none, 40); run(up, C.MANUAL_LIFT_BURST_MS - 60); check(sS[3] === C.WINCH_UP, 'cap: new press, burst runs');
+  run(up, 100); check(sS[3] === 0, 'cap: burst ends after MANUAL_LIFT_BURST_MS');
+  run(none, 40); run(up, 40); check(sS[3] === C.WINCH_UP && n('lift time cap') === 1, 'cap: another press, another burst; logged once');
+  run(none, 40); run(pad(0,0,0,B.RIGHT), 40); check(sS[4] === C.TRAVERSE_SPEED && st().lifted, 'cap: traverse not affected'); run(none, 40);
+  fresh(); fw.cfg.HAS_LIFT_LIMIT = false; logs = [];
+  check(!fw.climb.capped(), 'cap: a reset clears it');
+  tap(B.START); run(none, C.AUTO_SEAT_MS + C.AUTO_LIFT_MS + C.AUTO_SETTLE_MS + C.AUTO_TRAVERSE_MS + 600);
+  check(ph() === 5 && !fw.climb.capped(), 'cap: auto-climb done below the cap');
+  run(up, C.MANUAL_LIFT_CAP_MS - C.AUTO_LIFT_MS - 100); check(sS[3] === C.WINCH_UP, 'cap: auto time counts, the rest by hand');
+  run(up, 200); check(sS[3] === 0 && fw.climb.capped() && n('lift time cap') === 1, 'cap: then stops');
+  fresh(); fw.cfg.HAS_LIFT_LIMIT = true; liftTop = false; logs = [];
+  run(up, C.MANUAL_LIFT_CAP_MS + 1000);
+  check(sS[3] === C.WINCH_UP && !fw.climb.capped() && !st().liftCap && n('lift time cap') === 0, 'cap: not used with the top switch');
+  run(none, 40); hook = false;
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+}
+
 console.log(fails ? fails + ' FAILED' : 'all checks passed'); process.exit(fails ? 1 : 0);

@@ -24,6 +24,11 @@
 // closes, by hand (D-pad UP) and in auto LIFT, so it never stalls against the
 // top stop. Read only in climb mode; closed while the robot is still on the
 // floor = stuck switch: logged once and ignored until it opens.
+// No top switch (HAS_LIFT_LIMIT 0): manual soft cap. D-pad UP stops once the winch
+// has run MANUAL_LIFT_CAP_MS in this match (auto-climb included: the robot is surely
+// at the top stop, where the MG996R would stall); after that each new press of UP
+// winches one MANUAL_LIFT_BURST_MS burst. Logged once. Auto-climb is not affected
+// (AUTO_LIFT_MS already ends its lift).
 // Bar-end switch (HAS_TRAVERSE_END, hal_traverseEnd()): a lever ahead of the
 // traverse wheel that closes at the far (Water) end of the bar. Traversing
 // towards the end (RIGHT, +) stops while it is closed, by hand and in auto
@@ -49,6 +54,7 @@ bool lifted();                  // wheels have left the floor: drive must stay o
 uint8_t phase();                // auto-climb Phase (IDLE when not running)
 bool atTop();                   // top-of-lift switch closed (HAS_LIFT_LIMIT), last tick
 bool atEnd();                   // bar-end switch closed (HAS_TRAVERSE_END), last tick
+bool capped();                  // no top switch: MANUAL_LIFT_CAP_MS of winch time reached (UP in bursts only)
 bool running();                 // SEAT, LIFT, SETTLE or TRAVERSE
 uint8_t rumble(uint32_t now);   // short buzz when auto-climb is done, long one when it aborts
 bool resume();                  // at boot, match resumed: restore "hanging" if it was saved; true if so
