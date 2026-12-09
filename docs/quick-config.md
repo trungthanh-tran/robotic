@@ -42,6 +42,17 @@ File: `firmware/robot/config.h`. Sửa, lưu, nạp lại. Trình mô phỏng c�
 | `LOG_BALL_PASS` | 0 | (Nằm ở phần Intake.) Đặt 1 chỉ khi đo `BALL_PASS_MS` trong Pit (mục 4). Để 0 khi thi. |
 | `LOG_COLOUR_RAW` | 0 | (Nằm ở phần Colour classification.) Đặt 1 chỉ khi hiệu chỉnh cảm biến màu (mục 3): in số đo thô mỗi `COLOUR_LOG_MS` (500 ms). Để 0 khi thi. |
 
+### Cảm biến màu hỏng giữa trận (phần Colour classification)
+
+Khi cảm biến màu mất (log `colour sensor lost`), robot tự chuyển sang nhả hết theo thời gian như `HAS_COLOUR_SENSOR 0`, không cần nạp lại. Xem [error-handling.md](error-handling.md).
+
+| Cài đặt | Mặc định | Ý nghĩa |
+|---|---|---|
+| `COLOUR_CHECK_MS` | 100 | (Driver TCS34725.) Mỗi chừng này mili giây hỏi chip có trả lời I²C không. |
+| `COLOUR_FAIL_N` | 3 | (Driver.) Số lần liên tiếp không trả lời / đọc lỗi thì coi là mất. |
+| `COLOUR_STUCK_MS` | 2000 | (Driver.) Số đo thô giống hệt nhau lâu chừng này = cảm biến treo. Báo mất nhầm khi bóng nằm yên trước cảm biến: tăng (3000–5000). |
+| `COLOUR_RECOVER_MS` | 2000 | (Intake.) Cảm biến phải tốt liên tục chừng này, và phễu chắc chắn rỗng, mới bật lọc màu lại. Trình mô phỏng có trong `cfg`. |
+
 ### Các giá trị hay chỉnh
 
 | Triệu chứng | Chỉnh | Hướng |

@@ -61,6 +61,7 @@ public:
   void nvWrite(uint16_t a, const uint8_t* b, uint8_t n) override { store.write(a, b, n); }
   // Ball ballColour() override { ... }  bool hookSwitch() override { ... }
   // bool colourRaw(ColourRaw& o) override { ... }   // r, g, b, clear behind ballColour(): LOG_COLOUR_RAW calibration
+  // bool colourOk() override { ... }   // false = colour sensor lost (I2C errors, frozen values): intake uses the timed release
   // bool hopperBeam() override { ... }  float batteryVolts() override { ... }
   // uint8_t lineSensors() override { ... }   // bit0 = left front IR sensor sees a line, bit1 = right
   // bool menuButton() override { ... }       // on-board push button held: settings menu before the match

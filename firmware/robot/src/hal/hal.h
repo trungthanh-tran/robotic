@@ -33,6 +33,7 @@ void     hal_servoAngle(ServoCh s, float deg);   // 180-degree servo
 void     hal_servoSpeed(ServoCh s, float speed); // 360-degree servo, -1..1
 Ball     hal_ballColour();                // what the intake sensor sees now
 bool     hal_colourRaw(ColourRaw& out);   // raw values behind the last hal_ballColour(); false if the board has none (calibration)
+bool     hal_colourOk();                  // colour sensor answering and giving live readings; true if the board cannot tell
 bool     hal_hookSwitch();                // true = hook seated on the bar
 bool     hal_hopperBeam();                // true = a ball is breaking the hopper-entrance beam
 float    hal_batteryVolts();              // < 0 if not measured

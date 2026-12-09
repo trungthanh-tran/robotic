@@ -36,6 +36,7 @@ public:
   void     servoSpeed(ServoCh s, float v) override { servos[s].speed(v); }
   Ball     ballColour() override { return colour.read(); }
   bool     colourRaw(ColourRaw& o) override { return colour.raw(o); }
+  bool     colourOk() override { return colour.healthy(); }
   bool     hookSwitch() override;
   bool     hopperBeam() override;
   float    batteryVolts() override;

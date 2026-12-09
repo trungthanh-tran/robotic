@@ -14,14 +14,15 @@ let lineBits = 0;               // front line sensors: bit0 left, bit1 right
 let batt = -1, rumbleV = 0;     // battery volts (-1 = not measured), last rumble strength
 let menuBtn = false;            // the board's settings button held
 let raw = null;                 // colour sensor raw counts {r, g, b, c} (null: the board has none)
+let colourOk = true;            // colour sensor healthy (false: lost at run time)
 let queue = [], mechOn = false, throatMs = 0, outOr = 0, outGr = 0;
-const names = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_hopperBeam','hal_batteryVolts','hal_headingDeg','hal_distanceMm','hal_log','hal_display','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH','S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN','hal_lineSensors','hal_menuButton','hal_colourRaw'];
+const names = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_hopperBeam','hal_batteryVolts','hal_headingDeg','hal_distanceMm','hal_log','hal_display','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH','S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN','hal_lineSensors','hal_menuButton','hal_colourRaw','hal_colourOk'];
 const nv = new Uint8Array(64); let nvWrites = 0;      // fake EEPROM: survives a restart
 const boot = () => new Function(...names, '"use strict";\n' + fwSrc + '\nreturn {begin:robot_begin, step:robot_step, status:robot_status, cfg, FEATURES, drive, controls, approach, climb, statusLine};')(
   () => now, (i, p) => { motor[i] = p; }, (s, d) => { sA[s] = d; }, (s, v) => { sS[s] = v; }, () => ball, () => hook, () => false, () => batt, () => heading, () => dist,
   m => logs.push(m), (r, t) => { if (r >= 0 && r < 4) { screen[r] = String(t); screenWrites++; } }, v => { rumbleV = v; }, (a, n) => Array.from(nv.slice(a, a + n)),
   (a, b) => b.forEach((v, i) => { if (nv[a + i] !== v) { nv[a + i] = v; nvWrites++; } }),
-  B, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3, () => lineBits, () => menuBtn, () => raw);
+  B, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3, () => lineBits, () => menuBtn, () => raw, () => colourOk);
 let fw = boot();
 function mech() {
   if (!mechOn) return;
@@ -728,6 +729,47 @@ console.log('(separator)');
   run(pad(0,0,0,B.SELECT), 40); check(st().matchState === 'run', 'reset combo: SELECT first starts the timer');
   run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 100);
   check(st().matchState === 'wait' && n('reset') === 1 && st().targetOrange === tgt, 'reset combo: then the held combo resets');
+}
+
+// ---- colour sensor lost tests (hal_colourOk: timed release, hysteresis) ----
+{
+  console.log('colour sensor lost');
+  const C = fw.cfg, FULL_MS = C.HOPPER_CAP * C.RELEASE_MS_PER_BALL, GOOD_MS = C.COLOUR_RECOVER_MS, n = s => logs.filter(m => m.includes(s)).length;
+  check(C.COLOUR_RECOVER_MS === 2000, 'colour lost: COLOUR_RECOVER_MS as config.h');
+  colourOk = true; run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);   // new match
+  mechOn = false; logs = []; tap(B.LEFT); tap(B.R1);                           // collect all, intake on
+  ball = 1; run(pad(), 60); ball = 0; run(pad(), 60); ball = 2; run(pad(), 60); ball = 0; run(pad(), 60);
+  check(st().hopper === 2 && st().nOrange === 1 && st().nGreen === 1, 'colour lost: 2 counted before');
+  colourOk = false; run(pad(), 100);
+  check(n('colour sensor lost: no sorting, timed release of everything') === 1, 'colour lost: one log line');
+  tap(B.LEFT); check(st().sortAtIntake, 'colour lost: sorting asked for');
+  ball = 2; run(pad(), 100); check(sS[1] === C.INTAKE_IN, 'colour lost: nothing read, green not spat');
+  run(pad(), C.JAM_MS + 200); check(sS[1] === C.INTAKE_IN && n('intake jam') === 0, 'colour lost: no jam detection');
+  ball = 0; run(pad(), 60);
+  check(st().hopper === 2 && st().nOrange + st().nGreen === 2, 'colour lost: not counted, old counts kept');
+  tap(B.R1);
+  for (let i = 0; i < 3; i++) { colourOk = true; run(pad(), GOOD_MS + 200); colourOk = false; run(pad(), 40); }
+  colourOk = true; run(pad(), GOOD_MS + 200);
+  check(n('colour sensor lost') === 1 && n('colour sensor back') === 0, 'colour lost: flicker does not switch back while balls are in');
+  colourOk = false; queue = [1, 2]; outOr = outGr = 0; mechOn = true;
+  run(pad(0,0,0,B.R2), 100); check(sA[2] === C.GATE_OPEN && sS[1] === C.INTAKE_RELEASE, 'colour lost: R2 timed release');
+  run(pad(0,0,0,B.R2), FULL_MS);
+  check(outOr === 1 && outGr === 1 && queue.length === 0 && sA[2] === C.GATE_CLOSED && n('release: timed release done (no colour sensor)') === 1 && st().hopper === 0,
+    'colour lost: timed release of everything done');
+  run(pad(), 100); mechOn = false;
+  colourOk = true; run(pad(), GOOD_MS - 200); check(n('colour sensor back') === 0, 'colour lost: not back before COLOUR_RECOVER_MS');
+  run(pad(), 400); check(n('colour sensor back: sorting on') === 1, 'colour lost: back after COLOUR_RECOVER_MS with the hopper empty');
+  tap(B.R1); ball = 2; run(pad(), 60); check(sS[1] === C.INTAKE_REJECT, 'colour lost: sorting again');
+  ball = 0; run(pad(), 400); tap(B.R1);
+  colourOk = false; run(pad(), 100); check(n('colour sensor lost') === 2, 'colour lost: lost again');
+  tap(B.R1); run(pad(), 200); tap(B.R1);
+  colourOk = true; run(pad(), GOOD_MS + 500); check(n('colour sensor back') === 1, 'colour lost: a ball pulled in blocks the return');
+  run(pad(0,0,0,B.R2), FULL_MS + 200); run(pad(), 100); check(n('colour sensor back') === 2, 'colour lost: back after the next timed release');
+  colourOk = false; run(pad(), 100); tap(B.R1); run(pad(), 200); tap(B.R1);
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+  check(n('colour sensor lost') === 3 && n('colour sensor back') === 2, 'colour lost: kept across a reset');
+  colourOk = true; run(pad(), GOOD_MS + 100); check(n('colour sensor back') === 3, 'colour lost: a reset counts as an empty hopper');
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
 }
 
 console.log(fails ? fails + ' FAILED' : 'all checks passed'); process.exit(fails ? 1 : 0);

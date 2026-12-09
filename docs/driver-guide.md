@@ -25,6 +25,8 @@ Có hai chế độ: **bình thường** và **leo** (bật/tắt bằng L2 + R2
 
 Không lắp cảm biến màu (`HAS_COLOUR_SENSOR 0`): robot gom hết mọi bóng; SELECT và D-pad ← không có tác dụng; R2, L2, START và R3 đều nhả **mọi** bóng (theo thời gian, khoảng 3 s, hoặc tới khi cảm biến tia đếm hết), nên chỉ nhả ở chỗ nhận được mọi màu.
 
+Cảm biến màu hỏng giữa trận (log `colour sensor lost`, màn hình `hop ?`): robot tự làm y như trên, không cần nạp lại. Lọc màu tự bật lại khi cảm biến chạy tốt 2 s **và** phễu đã nhả hết (R2 / L2 / START xong một lần, hoặc đặt lại trận) mà chưa hút thêm (log `colour sensor back`).
+
 Rung tay cầm:
 - 1 lần rung dài lúc **còn 0:30**: đi leo ngay.
 - Rung ngắt quãng **5 giây cuối**.

@@ -97,6 +97,7 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
         <button class="b" id="btnPause">Tạm dừng</button>
         <button class="b" id="btnUnplug" aria-pressed="false">Rút tay PS2</button>
         <button class="b" id="btnBrownout" title="Board khởi động lại giữa trận, như khi pin bị sụt áp">Sụt áp</button>
+        <button class="b" id="btnColour" aria-pressed="false" title="Cảm biến màu ngừng trả lời giữa trận (lỏng dây I²C). Robot chuyển sang nhả hết theo thời gian">Hỏng cảm biến màu</button>
         <button class="b" id="btnMenu" title="Nút SW trên board: menu cài đặt trước trận. Nhấn nhanh = mục tiếp theo, giữ 0.7 s = đổi giá trị">Nút SW (menu)</button>
       </div>
       <div class="score"><b id="score">0</b><span class="phase">điểm trận <span id="formula"></span></span></div>
@@ -172,7 +173,8 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
 //   approach = src/features/approach    menu     = src/features/menu (settings menu, board button)
 // HAL: hal_millis(), hal_motor(M_FL..M_RR, -1..1), hal_servoAngle(S_ARM|S_GATE, deg),
 // hal_servoSpeed(S_INTAKE|S_WINCH|S_TRAVERSE, -1..1), hal_hopperBeam(), hal_ballColour() -> BALL_NONE|
-// BALL_ORANGE|BALL_GREEN|BALL_UNKNOWN, hal_colourRaw() -> {r, g, b, c} raw colour counts or null, hal_hookSwitch(), hal_batteryVolts(),
+// BALL_ORANGE|BALL_GREEN|BALL_UNKNOWN, hal_colourRaw() -> {r, g, b, c} raw colour counts or null,
+// hal_colourOk() -> colour sensor answering (false = lost: timed release), hal_hookSwitch(), hal_batteryVolts(),
 // hal_rumble(0..255), hal_log(text), hal_display(row 0..3, text) (status screen), hal_nvRead(addr, n) -> bytes, hal_nvWrite(addr, bytes) (EEPROM),
 // hal_lineSensors() -> bit0 left / bit1 right front sensor sees a line (0 if none),
 // hal_menuButton() -> the board's own button held (settings menu; ThingBot SW). Buttons: B.SELECT B.START B.UP B.RIGHT B.DOWN
@@ -196,6 +198,9 @@ const cfg = {
   // colour calibration: log raw r g b c, r/g, g/r and the result every COLOUR_LOG_MS (BALL_MIN_CLEAR,
   // ORANGE_R_OVER_G, GREEN_G_OVER_R are board-driver settings: the simulator's sensor classifies by itself)
   LOG_COLOUR_RAW: false, COLOUR_LOG_MS: 500,
+  // colour sensor lost at run time (hal_colourOk() false): sorting comes back after it has worked COLOUR_RECOVER_MS
+  // in a row with the hopper known empty (COLOUR_CHECK_MS, COLOUR_FAIL_N, COLOUR_STUCK_MS are board-driver settings)
+  COLOUR_RECOVER_MS: 2000,
   // heading: field-oriented drive + heading hold (HAS_IMU; IMU_CAL_MS / IMU_INVERT are board-driver only)
   FIELD_ORIENTED_AT_START: false, HEADING_HOLD: true, HOLD_KP: 0.02, HOLD_KD: 0.001, HOLD_MAX_W: 0.35,
   HOLD_DEADBAND_DEG: 1.0, HOLD_SETTLE_MS: 300,
@@ -411,21 +416,45 @@ const drive = {
 // is collected, counted by the beam if fitted, and a release pushes out everything on a
 // timer: until the beam count is 0 (plus one ball time), or with no count for
 // HOPPER_CAP x RELEASE_MS_PER_BALL (a full hopper).
+// Colour sensor lost at run time (hal_colourOk() false): the same as no sensor from that tick on,
+// one log line. Hysteresis: sorting comes back only when the sensor has been OK COLOUR_RECOVER_MS
+// in a row AND the hopper is known empty (a timed release finished, or a reset) with no ball pulled
+// in since, while no release runs. colourLost and okMs are kept across resets.
 const intake = {
+  colourLost: false, okMs: 0,
   reset(pf) {   // target colour and sorting from the profile
     Object.assign(this, { on: false, targetOrange: pf.targetOrange, sortAtIntake: pf.sortAtIntake, releasingAll: false, nOr: 0, nGr: 0,
       rejectUntil: 0, releaseAcc: 0, ballSince: 0, jamUntil: 0, phaseSince: 0,
       lastBall: BALL_NONE, ejectCol: BALL_NONE, lastSeen: BALL_ORANGE, relPhase: 'feed', keepStreak: 0, relDone: false,
       lastRoller: 0, inHopper: 0, beamWas: false, beamSeen: false, beamFailed: false, beamDir: 0,
       sensorEntries: 0, idleSince: 0, beamSince: 0, visMs: 0, splitN: 0, nOut: 0,
-      relStarted: false, relOr: 0, relGr: 0, ejOr: 0, ejGr: 0, lastOff: 0 });   // count check
+      relStarted: false, relOr: 0, relGr: 0, ejOr: 0, ejGr: 0, lastOff: 0,   // count check
+      emptied: true });                                        // new match: hopper empty (colourLost and okMs are kept)
   },
   stop() { hal_servoSpeed(S_INTAKE, 0); },
   toggleTarget() { this.targetOrange = !this.targetOrange; },   // SELECT, settings menu
   toggleSort() { this.sortAtIntake = !this.sortAtIntake; hal_log(this.sortAtIntake ? 'sort at intake ON' : 'sort at intake OFF: collect all'); },   // D-pad LEFT, settings menu
   useBeam() { return cfg.HAS_HOPPER_BEAM && !this.beamFailed; },
   total() { return this.useBeam() ? this.inHopper : this.nOr + this.nGr; },
-  countKnown() { return cfg.HAS_COLOUR_SENSOR || this.useBeam(); },   // colour counting, or the beam
+  useColour() { return cfg.HAS_COLOUR_SENSOR && !this.colourLost; },
+  countKnown() { return this.useColour() || this.useBeam(); },   // colour counting, or the beam
+  colourKnown() { return this.useColour(); },                   // the colour counts mean something
+  colourHealth(idle, dtMs) {                                 // lost -> timed release of everything; back only with hysteresis
+    if (!cfg.HAS_COLOUR_SENSOR) return;
+    const ok = hal_colourOk();
+    if (!this.colourLost) {
+      if (ok) return;
+      Object.assign(this, { colourLost: true, okMs: 0, emptied: this.total() === 0, lastBall: BALL_NONE, ballSince: 0, splitN: 0,
+        relPhase: 'feed', phaseSince: 0, keepStreak: 0, relStarted: false });   // a running release goes on timed
+      hal_log('colour sensor lost: no sorting, timed release of everything');
+      return;
+    }
+    this.okMs = ok ? Math.min(60000, this.okMs + dtMs) : 0;
+    if (this.okMs >= cfg.COLOUR_RECOVER_MS && this.emptied && idle) {
+      this.colourLost = false; this.nOr = this.nGr = 0;
+      hal_log('colour sensor back: sorting on');
+    }
+  },
   ejected() { return this.nOut; },                           // balls pushed out since the release started
   countOff() { return this.lastOff; },                       // last count check: counted - real (0 = right or never checked)
   // Measuring BALL_PASS_MS (LOG_BALL_PASS): how long each lone ball is seen at the sensor while the
@@ -503,9 +532,10 @@ const intake = {
     if (c.targetToggle) this.toggleTarget();
     if (c.intakeToggle) this.on = !this.on;
     if (c.sortToggle) this.toggleSort();
+    this.colourHealth(!c.release && !c.purge && !c.releaseAll && !this.releasingAll, dtMs);
     if (c.releaseAll && (this.total() > 0 || !this.countKnown())) this.releasingAll = true;
 
-    const b = cfg.HAS_COLOUR_SENSOR ? hal_ballColour() : BALL_NONE, last = this.lastBall;   // not fitted: never trust the board
+    const b = this.useColour() ? hal_ballColour() : BALL_NONE, last = this.lastBall;   // not fitted or lost: never trust the board
     if (cfg.LOG_COLOUR_RAW) this.rawLog(b, now);
     const colourChange = b !== BALL_NONE && last !== BALL_NONE && b !== last && b !== BALL_UNKNOWN && last !== BALL_UNKNOWN;
     const newBall = (b !== BALL_NONE && last === BALL_NONE) || colourChange;
@@ -515,7 +545,7 @@ const intake = {
     this.beamUpdate(now);
     // error: a ball sitting in the throat too long = jam -> reverse pulse
     if (b === BALL_NONE) this.ballSince = 0; else if (!this.ballSince || colourChange) this.ballSince = now;
-    if (cfg.HAS_COLOUR_SENSOR && this.ballSince && now - this.ballSince > cfg.JAM_MS && this.relPhase !== 'keep') {
+    if (this.useColour() && this.ballSince && now - this.ballSince > cfg.JAM_MS && this.relPhase !== 'keep') {
       this.jamUntil = now + 400; this.ballSince = now; hal_log('intake jam: reversing');
       if (this.splitN) hal_log('intake jam: split balls not counted');
       while (this.splitN) { this.countDown(b); this.splitN--; }  // it was one stuck ball, not a row of touching balls
@@ -528,8 +558,8 @@ const intake = {
       roller = cfg.INTAKE_REJECT;
     } else if (want && this.relDone) {
       // finished: hold closed until the button is released
-    } else if (want && !cfg.HAS_COLOUR_SENSOR) {
-      gate = cfg.GATE_OPEN; roller = cfg.INTAKE_RELEASE;          // no sensor: timed release of everything
+    } else if (want && !this.useColour()) {
+      gate = cfg.GATE_OPEN; roller = cfg.INTAKE_RELEASE;          // no sensor (or lost): timed release of everything
       this.releaseAcc += dtMs;
       while (this.releaseAcc >= cfg.RELEASE_MS_PER_BALL) { this.releaseAcc -= cfg.RELEASE_MS_PER_BALL; this.countDown(BALL_UNKNOWN); this.nOut++; }
       let empty;
@@ -538,7 +568,7 @@ const intake = {
         empty = !!this.phaseSince && now - this.phaseSince >= cfg.RELEASE_MS_PER_BALL;
       } else empty = this.nOut >= cfg.HOPPER_CAP;                  // no count: long enough to empty a full hopper
       if (empty) {
-        this.nOr = this.nGr = 0; this.releasingAll = false; this.relDone = true;
+        this.nOr = this.nGr = 0; this.releasingAll = false; this.relDone = true; this.emptied = true;
         gate = cfg.GATE_CLOSED; roller = 0;
         hal_log('release: timed release done (no colour sensor)');
       }
@@ -605,6 +635,7 @@ const intake = {
     this.reconcile(now, !want && b === BALL_NONE && !this.beamWas);
     this.lastBall = b;
     this.lastRoller = roller;
+    if (roller > 0.1) this.emptied = false;                      // a ball may have come in
     hal_servoSpeed(S_INTAKE, roller);
     hal_servoAngle(S_GATE, gate);
   },
@@ -1141,7 +1172,7 @@ function seedBalls() {
 // ===================== firmware (flashed program) =====================
 const HAL_NAMES = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_hopperBeam',
   'hal_batteryVolts','hal_headingDeg','hal_distanceMm','hal_log','hal_display','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH',
-  'S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN', 'hal_lineSensors', 'hal_menuButton', 'hal_colourRaw'];
+  'S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN', 'hal_lineSensors', 'hal_menuButton', 'hal_colourRaw', 'hal_colourOk'];
 const BTN = {SELECT:1,START:2,UP:4,RIGHT:8,DOWN:16,LEFT:32,L2:64,R2:128,L1:256,R1:512,TRI:1024,CIR:2048,CRO:4096,SQU:8192,L3:16384,R3:32768};
 const nvMem = new Uint8Array(64);     // the board's EEPROM: survives restarts and flashing
 let fw = null, fwCrashed = false, fwPrev = null, flashing = null;
@@ -1150,8 +1181,9 @@ const hal = {
   hal_motor: (i, p) => { S.r.motors[i] = Math.max(-1, Math.min(1, +p || 0)); },
   hal_servoAngle: (s, d) => { if (s === 0) S.r.armDeg = +d; if (s === 2) S.r.gate = +d; },
   hal_servoSpeed: (s, v) => { v = Math.max(-1, Math.min(1, +v || 0)); if (s === 1) S.r.roller = v; if (s === 3) S.r.winch = v; if (s === 4) S.r.trav = v; },
-  hal_ballColour: () => S.r.throat ? (S.r.throat === 'or' ? 1 : 2) : 0,
-  hal_colourRaw: () => colourRaw(),
+  hal_ballColour: () => colourBroken ? 0 : (S.r.throat ? (S.r.throat === 'or' ? 1 : 2) : 0),   // a dead sensor sees nothing
+  hal_colourRaw: () => colourBroken ? null : colourRaw(),
+  hal_colourOk: () => !colourBroken,                         // "Hỏng cảm biến màu" button: the sensor stops answering
   hal_hookSwitch: () => hookContact() !== null,
   hal_hopperBeam: () => S.r.beamT > 0 || S.r.ejectT > 0.09,   // blocked while a ball crosses into or out of the hopper
   hal_batteryVolts: () => batteryVolts(),   // the simulator board has a divider (like HAS_BATTERY_SENSE 1)
@@ -1167,7 +1199,8 @@ const hal = {
 };
 const HAL_VALUES = [hal.hal_millis, hal.hal_motor, hal.hal_servoAngle, hal.hal_servoSpeed, hal.hal_ballColour,
   hal.hal_hookSwitch, hal.hal_hopperBeam, hal.hal_batteryVolts, hal.hal_headingDeg, hal.hal_distanceMm, hal.hal_log, hal.hal_display, hal.hal_rumble, hal.hal_nvRead, hal.hal_nvWrite, BTN, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3,
-  hal.hal_lineSensors, hal.hal_menuButton, hal.hal_colourRaw];
+  hal.hal_lineSensors, hal.hal_menuButton, hal.hal_colourRaw, hal.hal_colourOk];
+let colourBroken = false;            // debug: colour sensor lost (I2C unplugged)
 let rumble = 0;
 const oled = ['', '', '', ''];       // status screen rows (hal_display)
 window.__fwLoad = factory => { flashing = factory; };
@@ -1663,11 +1696,13 @@ $('btnBrownout').onclick = brownout;
   mb.addEventListener('pointerdown', e => { e.preventDefault(); menuHeld = true; });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => mb.addEventListener(ev, () => { menuHeld = false; })); }
 $('btnStart').onclick = startMatch; $('btnReset').onclick = resetField; $('btnPause').onclick = togglePause;
+$('btnColour').onclick = () => { colourBroken = !colourBroken; $('btnColour').setAttribute('aria-pressed', colourBroken); $('btnColour').textContent = colourBroken ? 'Sửa cảm biến màu' : 'Hỏng cảm biến màu'; };
 $('btnUnplug').onclick = () => { unplugged = !unplugged; $('btnUnplug').setAttribute('aria-pressed', unplugged); $('btnUnplug').textContent = unplugged ? 'Cắm lại tay PS2' : 'Rút tay PS2'; };
 
 const API = 'HAL (JavaScript names, identical to hal.h): hal_millis(), hal_motor(M_FL|M_FR|M_RL|M_RR, -1..1), hal_servoAngle(S_ARM|S_GATE, deg), ' +
   'hal_servoSpeed(S_INTAKE|S_WINCH|S_TRAVERSE, -1..1), hal_ballColour() returns BALL_NONE|BALL_ORANGE|BALL_GREEN|BALL_UNKNOWN, ' +
-  'hal_colourRaw() returns {r, g, b, c} (raw TCS34725 counts behind hal_ballColour, for calibration) or null, hal_hookSwitch(), ' +
+  'hal_colourRaw() returns {r, g, b, c} (raw TCS34725 counts behind hal_ballColour, for calibration) or null, ' +
+  'hal_colourOk() (false = colour sensor lost: no sorting, timed release), hal_hookSwitch(), ' +
   'hal_batteryVolts(), hal_headingDeg() (yaw degrees, + = clockwise, NaN if no IMU), hal_distanceMm() (front distance, -1 if no sensor), hal_rumble(0..255), hal_log(text), ' +
   'hal_menuButton() (the board button held: settings menu before the match). ' +
   'Buttons bitmask B.SELECT B.START B.UP B.RIGHT B.DOWN B.LEFT B.L2 B.R2 B.L1 B.R1 B.TRI B.CIR B.CRO B.SQU B.L3 B.R3. ' +

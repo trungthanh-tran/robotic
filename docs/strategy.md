@@ -75,7 +75,7 @@ Nguyên tắc: **còn chạy được thì không bỏ cuộc, và không bao gi
 | Một bánh không quay | Robot chạy lệch, xoay vòng | Dùng L1 (chậm 30 %) để còn điều khiển được | Chuyển sang leo sớm hoặc đứng chắn ở vị trí có ích |
 | Bóng kẹt cổ hút | Log `intake jam`, roller quay ngược lặp lại | Giữ □ để nhổ hết, rồi hút lại | — |
 | Phễu toàn bóng sai màu | Chip màu, bóng không ra khi giữ R2 | Chạy về khu xuất phát, giữ L2 xả | — |
-| Cảm biến màu chết (`TCS34725 not found`) | Không lọc, không đếm | Mục tiêu bằng mắt: chỉ hút ở chỗ toàn một màu, nhả bằng R2 (nhả theo thời gian) | Làm vai chạy Fire Zone hoặc chỉ leo |
+| Cảm biến màu chết (`TCS34725 not found` hoặc `colour sensor lost` giữa trận) | Không lọc, không đếm | Mục tiêu bằng mắt: chỉ hút ở chỗ toàn một màu, nhả bằng R2 (nhả theo thời gian) | Làm vai chạy Fire Zone hoặc chỉ leo |
 | Nhả nhầm bóng cam lên núi | −3 mỗi bóng | Bỏ qua nếu 1–2 quả. Lấy ra chỉ đáng khi ≥ 4 quả và còn > 1:00. | Kiểm tra màu mục tiêu trước mỗi lần nhả |
 | Cờ rơi | Cờ nằm trên sàn | **Đi vòng**, cán qua cờ bị cảnh cáo | Mất 20–40 điểm, dồn sức vào leo |
 | Kẹt trên mép núi | Robot nghiêng, bánh quay không đi | Lùi thẳng, chậm (L1). Không xoay tại chỗ. | — |
