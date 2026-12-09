@@ -36,11 +36,17 @@ Cột "Kiểm chứng":
 | Tình huống | Robot làm gì | Kiểm chứng |
 |---|---|---|
 | Bấm L2 + R2 lỡ tay | Chỉ vào chế độ leo, chưa chạy gì. Bấm lại L2 + R2 hoặc SELECT để thoát. | Test |
-| Bấm tự leo khi móc chưa chạm thanh | Không chạy tời, log "auto-climb: hook not on the bar". | Test |
+| Bấm tự leo khi móc chưa chạm thanh | Chờ tối đa 1.5 s cho móc vào (người lái được trượt để căn), tời không chạy. Không vào: huỷ, rung mạnh, log "auto-climb: hook not on the bar". | Test |
+| Công tắc móc rung (đóng/mở chớp nhoáng) khi căn móc | Đếm lại từ đầu: phải đóng liền 0.15 s mới kéo tời. | Test |
 | Kéo tời bằng tay khi móc chưa chạm | Tời không chạy (khoá theo công tắc móc). | Test |
 | Robot đã treo (tời chạy ≥ 0.4 s) | Khoá bánh xe để không tự quay khi treo. | Test |
 | Đang tự leo mà người lái bấm ↑ hoặc ← → | Huỷ tự leo, chuyển sang điều khiển tay. | Test |
-| Móc chạm thanh rồi trượt ra khi đang kéo | Sau 0.4 s kéo, khoá không còn dựa vào công tắc (để công tắc rung không làm robot rơi). Người lái phải dừng. | Chưa |
+| Móc chạm thanh rồi trượt ra khi đang kéo (tự leo) | Tời dừng ngay khi công tắc mở. Mở quá 0.25 s: huỷ tự leo, rung mạnh, log "auto-climb: hook slipped off the bar". | Test |
+| Móc chạm thanh rồi trượt ra khi kéo tay (↑) | Sau 0.4 s kéo, khoá không còn dựa vào công tắc (để công tắc rung không làm robot rơi). Người lái phải dừng. | Chưa |
+| Đang treo mà công tắc móc mở (tự leo) | Dừng trượt. Mở quá 0.25 s: huỷ, log "auto-climb: hook switch open while hanging". Trượt tay (← →) vẫn chạy. | Test |
+| Robot đung đưa / xoay lắc trên móc sau khi kéo | Có IMU: chờ hết xoay lắc (tối đa 2 s) rồi mới trượt; xoay mạnh khi đang trượt thì tạm dừng trượt. Không IMU: chờ cố định 0.8 s. IMU chỉ đo xoay quanh trục đứng, không đo lắc trước/sau. | Test, mô phỏng |
+| Mất tay cầm khi đang tự leo | Tời và trượt dừng, tự leo bị huỷ (không tự chạy tiếp khi có lại tín hiệu). Bấm START để tiếp. | Test |
+| Board khởi động lại khi đang treo | Code không biết robot đang treo (thời gian kéo tời bị xoá): bánh xe không bị khoá. Cóc vẫn giữ robot. Người lái đừng đẩy cần lái. | Chưa (xem MEMORY.md) |
 | Hết 3:00 khi đang treo | Tắt tời và động cơ trượt. Cóc cơ khí giữ robot. | Test (phần code) |
 
 ## Tự tới núi (giữ R3, `HAS_DISTANCE`)

@@ -32,6 +32,7 @@ struct Status {
   uint8_t hopper, nOrange, nGreen, profile;   // what the robot believes is in the hopper
   float armDeg, secondsLeft;
   uint8_t approachPhase;                      // approach::Phase (0 = idle)
+  uint8_t climbPhase;                         // climb::Phase: auto-climb (0 = idle)
   float wheel[4];
   bool  fieldOriented, headingHold;           // heading feature (IMU)
 };

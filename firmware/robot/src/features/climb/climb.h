@@ -1,13 +1,32 @@
 // features/climb - ladder climb: climb mode, hook-switch interlock on the
 // winch, manual and automatic climb, traverse along the bar. The winch is
 // never driven down: a mechanical ratchet holds the robot with power off.
+//
+// Auto-climb (START in climb mode) is closed-loop where sensors are fitted:
+//   SEAT      hook switch closed for AUTO_SEAT_MS in a row (the driver may still
+//             nudge the robot); not seated within AUTO_SEAT_TIMEOUT_MS -> abort.
+//             Skipped when the robot already hangs.
+//   LIFT      winch until AUTO_LIFT_MS of winch time. The winch pauses while the
+//             hook switch is open; open for AUTO_HOOK_LOST_MS -> abort.
+//   SETTLE    let the swing die down. IMU: yaw rate below SETTLE_RATE_DPS for
+//             SETTLE_STILL_MS (at most AUTO_SETTLE_MAX_MS). No IMU: AUTO_SETTLE_MS.
+//   TRAVERSE  AUTO_TRAVERSE_MS of traverse time. Pauses while the hook switch is
+//             open or (IMU) the robot twists faster than TRAVERSE_PAUSE_DPS.
+//   DONE      short rumble. An abort gives a long rumble and a log line.
+// Without hook switch and IMU this is the plain timed sequence.
+// Manual winch / traverse input, leaving climb mode, failsafe and the match
+// end cancel it; START again continues from where the robot is.
 #pragma once
 #include "../../core/feature.h"
 
 namespace climb {
+enum Phase : uint8_t { IDLE, SEAT, LIFT, SETTLE, TRAVERSE, DONE };
 void reset(const cfg::Profile& pf);
 void update(const Cmd& c, const Tick& t);
 void stop();
 bool mode();
-bool lifted();     // wheels have left the floor: drive must stay off
+bool lifted();                  // wheels have left the floor: drive must stay off
+uint8_t phase();                // auto-climb Phase (IDLE when not running)
+bool running();                 // SEAT, LIFT, SETTLE or TRAVERSE
+uint8_t rumble(uint32_t now);   // short buzz when auto-climb is done, long one when it aborts
 }

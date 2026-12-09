@@ -135,7 +135,18 @@ constexpr float    WINCH_UP        = 1.0f;   // never driven down: ratchet holds
 constexpr float    TRAVERSE_SPEED  = 0.8f;
 constexpr uint16_t LIFT_LOCKOUT_MS = 400;    // winch time until wheels leave floor
 constexpr uint16_t AUTO_LIFT_MS    = 2500;   // auto-climb: winch time
-constexpr uint16_t AUTO_TRAVERSE_MS = 3000;  // auto-climb: traverse time
+constexpr uint16_t AUTO_TRAVERSE_MS = 3000;  // auto-climb: traverse time (pauses are not counted)
+// Auto-climb sensors: SEAT -> LIFT -> SETTLE -> TRAVERSE (see features/climb/climb.h).
+// Hook switch (HAS_HOOK_SWITCH): confirms the hook is seated, aborts if it drops off.
+constexpr uint16_t AUTO_SEAT_MS         = 150;   // hook switch closed this long in a row = seated, lift starts
+constexpr uint16_t AUTO_SEAT_TIMEOUT_MS = 1500;  // not seated by then: abort ("hook not on the bar")
+constexpr uint16_t AUTO_HOOK_LOST_MS    = 250;   // switch open this long during the climb: abort (shorter: winch/traverse pause)
+// Swing (IMU yaw rate, HAS_IMU): traverse only once the robot hangs still.
+constexpr uint16_t AUTO_SETTLE_MS       = 800;   // no IMU: wait this long after the lift
+constexpr float    SETTLE_RATE_DPS      = 20.0f; // IMU: below this yaw rate the robot counts as still
+constexpr uint16_t SETTLE_STILL_MS      = 300;   // ... for this long in a row
+constexpr uint16_t AUTO_SETTLE_MAX_MS   = 2000;  // IMU: never wait longer than this (also the traverse pause limit)
+constexpr float    TRAVERSE_PAUSE_DPS   = 60.0f; // IMU: traverse pauses while the robot twists faster than this
 
 // ---- Match -------------------------------------------------------------------
 constexpr uint16_t MATCH_S      = 180;  // 3:00

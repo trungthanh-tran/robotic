@@ -53,6 +53,10 @@ File: `firmware/robot/config.h`. Sửa, lưu, nạp lại. Trình mô phỏng c�
 | Sau khi khởi động lại, robot dừng sớm hoặc muộn hơn 3:00 thật | `RESUME_GAP_MS` | Đặt bằng thời gian đo được từ lúc mất điện đến khi robot chạy lại (mặc định 1500 ms) |
 | Tự leo dừng trước khi qua vạch | `AUTO_TRAVERSE_MS` | Tăng |
 | Tự leo chưa nhấc bánh khỏi sàn | `AUTO_LIFT_MS`, `LIFT_LOCKOUT_MS` | Tăng |
+| Tự leo báo `hook not on the bar` dù móc đã vào | `AUTO_SEAT_TIMEOUT_MS`, `AUTO_SEAT_MS` | Tăng thời gian chờ; giảm `AUTO_SEAT_MS` nếu công tắc rung nhiều |
+| Tự leo huỷ vì công tắc móc chớp mở khi robot lắc | `AUTO_HOOK_LOST_MS` | Tăng (400) |
+| Tự leo trượt khi robot còn lắc (có IMU) | `SETTLE_RATE_DPS`, `SETTLE_STILL_MS` | Giảm tốc độ xoay coi là đứng yên / tăng thời gian đứng yên |
+| Tự leo chờ quá lâu trước khi trượt | `AUTO_SETTLE_MS` (không IMU), `AUTO_SETTLE_MAX_MS` (có IMU) | Giảm |
 | Tự tới núi: bóng rơi ra sàn, không lên núi | `APPROACH_TARGET_MM` | Giảm (robot đứng gần hơn). Đo khoảng cách cảm biến–thành núi khi đặt robot tay ở chỗ nhả tốt nhất. |
 | Tự tới núi: robot chạm/đẩy núi | `APPROACH_TARGET_MM`, `APPROACH_MAX` | Tăng khoảng cách, giảm tốc độ tối đa |
 | Tự tới núi: robot dừng hơi xa rồi nhích tới mãi | `APPROACH_MIN` | Tăng (0.18–0.22) đến khi robot nhích được với lực đó |
@@ -94,6 +98,23 @@ Macro không dùng tốc độ của profile và L1: luôn chạy theo các giá
 | `IMU_INVERT` | `false` | IMU lắp úp ngược | Xoay phải mà góc giảm (robot xoay càng lúc càng lệch thêm khi giữ hướng): đặt `true` |
 
 Kiểm tra nhanh sau khi lắp: Serial Monitor phải **không** có dòng `MPU6050 not found`. Bật lái theo sân (L3), xoay robot 90° rồi đẩy cần lên: robot phải chạy ra xa người lái.
+
+### Tự leo (START trong chế độ leo)
+
+Công tắc móc (`HAS_HOOK_SWITCH`) xác nhận móc đã vào thanh và huỷ khi móc tuột. IMU (`HAS_IMU`) cho biết robot đã hết xoay lắc trên móc. Thiếu cảm biến nào thì bước đó chạy theo thời gian.
+
+| Cài đặt | Mặc định | Ý nghĩa | Chỉnh khi |
+|---|---|---|---|
+| `AUTO_LIFT_MS` | 2500 | Thời gian kéo tời | Robot chưa đủ cao: tăng |
+| `AUTO_TRAVERSE_MS` | 3000 | Thời gian trượt (không tính lúc tạm dừng) | Dừng trước vạch vùng Nước: tăng |
+| `AUTO_SEAT_MS` | 150 | Công tắc móc phải đóng liền bấy nhiêu ms mới kéo | Công tắc rung, kéo quá sớm: tăng (250) |
+| `AUTO_SEAT_TIMEOUT_MS` | 1500 | Chờ móc vào tối đa | Cần thêm thời gian căn: tăng (2500) |
+| `AUTO_HOOK_LOST_MS` | 250 | Công tắc mở lâu hơn: huỷ (ngắn hơn: chỉ tạm dừng) | Huỷ oan khi robot lắc: tăng (400) |
+| `AUTO_SETTLE_MS` | 800 | Không IMU: chờ cố định sau khi kéo | Robot còn lắc khi bắt đầu trượt: tăng |
+| `SETTLE_RATE_DPS` | 20 | Có IMU: xoay chậm hơn mức này coi là đứng yên | Chờ mãi không trượt: tăng (30) |
+| `SETTLE_STILL_MS` | 300 | ... trong bấy nhiêu ms liền | — |
+| `AUTO_SETTLE_MAX_MS` | 2000 | Có IMU: chờ tối đa (cũng là tổng thời gian tạm dừng khi trượt) | — |
+| `TRAVERSE_PAUSE_DPS` | 60 | Có IMU: xoay nhanh hơn mức này thì tạm dừng trượt | Trượt bị dừng liên tục: tăng (90) |
 
 ### Tạo profile riêng
 

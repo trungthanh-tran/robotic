@@ -30,7 +30,15 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 | `field-oriented drive: IMU was lost, press D-pad RIGHT to re-zero` | Bấm L3 sau khi IMU bị mất rồi chạy lại | Quay robot ra xa người lái, bấm D-pad →, rồi L3. |
 | `intake jam: reversing` | Bóng kẹt ở cổ hút > 1.5 s, roller tự quay ngược | Nếu lặp lại liên tục: kiểm tra khe hở cổ hút, bóng móp. |
 | `release: hopper empty` | Không còn bóng tới cảm biến | Bình thường khi phễu rỗng. Nếu phễu còn bóng: đáy phễu chưa đủ dốc, hoặc tăng `FEED_TIMEOUT_MS`. |
-| `auto-climb: hook not on the bar` | Tự leo bị huỷ vì móc chưa chạm thanh | Căn lại vị trí, thử lại. Nếu móc đã chạm mà vẫn báo: kiểm tra công tắc móc. |
+| `auto-climb: started` | Bấm START trong chế độ leo | — |
+| `auto-climb: hook not on the bar` | Tự leo bị huỷ vì móc không vào thanh trong `AUTO_SEAT_TIMEOUT_MS` (kèm rung mạnh) | Căn lại vị trí, thử lại. Nếu móc đã chạm mà vẫn báo: kiểm tra công tắc móc. |
+| `auto-climb: hook seated, lifting` | Công tắc móc đóng đủ lâu, bắt đầu kéo tời | — |
+| `auto-climb: hook slipped off the bar` | Công tắc móc mở > `AUTO_HOOK_LOST_MS` khi đang kéo, bánh còn trên sàn (kèm rung mạnh) | Căn lại móc, bấm START lại. Nếu lặp lại: móc quá nông, hoặc công tắc lỏng. |
+| `auto-climb: hook switch open while hanging` | Đã treo nhưng công tắc móc mở > `AUTO_HOOK_LOST_MS` (kèm rung mạnh) | Trượt tay (← →) sang vùng Nước. Sau trận kiểm tra công tắc / dây. |
+| `auto-climb: settled, traversing` | Hết đung đưa (hoặc hết thời gian chờ), bắt đầu trượt | — |
+| `auto-climb: done` | Trượt đủ `AUTO_TRAVERSE_MS` (kèm rung ngắn) | Kiểm tra bằng mắt robot đã qua vạch vùng Nước. |
+| `auto-climb: cancelled` / `auto-climb: cancelled, manual input` | Thoát chế độ leo, hoặc bấm ↑ / ← → khi đang tự leo | — |
+| `auto-climb: stopped` | Mất tay cầm (failsafe) hoặc hết giờ khi đang tự leo | Có lại tín hiệu: bấm START để tiếp. |
 | `match over: outputs stopped` | Hết 3:00 | — |
 | `match resumed after a restart, N s left` | Board khởi động lại giữa trận, đồng hồ đã khôi phục (kèm 3 nhịp rung) | Lái tiếp. Sau trận tìm nguyên nhân (thường là pin yếu). Nếu thấy log này trong Pit: giữ SELECT + START 2 s. |
 | `restart after the match end: outputs stopped` | Khởi động lại khi trận đã hết | — |

@@ -9,6 +9,7 @@
 #include "../robot/config.h"
 #include "../robot/src/core/feature.h"
 #include "../robot/src/features/approach/approach.h"
+#include "../robot/src/features/climb/climb.h"
 
 // ---- fake HAL ----------------------------------------------------------
 static uint32_t now_ms;
@@ -219,7 +220,7 @@ int main() {
   CHECK(robot_status().climbMode);
   hook = false;
   run(pad(0, 0, 0, B_UP), 500);
-  CHECK(servoS[S_WINCH] == 0);                        // not on the bar
+  CHECK(servoS[S_WINCH] == 0 || !HAS_HOOK_SWITCH);   // not on the bar (interlock needs the switch)
   hook = true;
   run(pad(0, 0, 0, B_UP), 600);
   CHECK(servoS[S_WINCH] == cfg::WINCH_UP && robot_status().lifted);
@@ -515,6 +516,114 @@ int main() {
   run(pad(), 100);
   dist = -1;
 #endif
+
+  // ---- climb tests (closed-loop auto-climb: hook switch, swing) ----
+  {
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // new match
+    heading = NAN; hook = false;
+    const Pad none = pad();
+    auto ph = []() { return climb::phase(); };
+    auto enterClimb = []() { run(pad(0, 0, 0, B_L2 | B_R2), 40); run(pad(), 40); };
+    enterClimb();
+    CHECK(robot_status().climbMode && robot_status().matchRunning);
+#if HAS_HOOK_SWITCH
+    puts("auto-climb: waits for the hook to seat, aborts if it never does");
+    tap(B_START);
+    CHECK(ph() == climb::SEAT && servoS[S_WINCH] == 0);
+    run(none, cfg::AUTO_SEAT_TIMEOUT_MS);
+    CHECK(ph() == climb::IDLE && servoS[S_WINCH] == 0 && !robot_status().lifted);
+    CHECK(climb::rumble(now_ms) == 255);                       // abort: long strong buzz
+    run(none, 700);
+    CHECK(climb::rumble(now_ms) == 0);
+
+    puts("auto-climb: the driver seats the hook, lift starts after AUTO_SEAT_MS");
+    tap(B_START); run(none, 200);
+    hook = true;
+    run(none, cfg::AUTO_SEAT_MS - 40);
+    CHECK(ph() == climb::SEAT && servoS[S_WINCH] == 0);
+    hook = false; run(none, 20); hook = true;                  // bounce: count again
+    run(none, cfg::AUTO_SEAT_MS - 40);
+    CHECK(ph() == climb::SEAT);
+    run(none, 60);
+    CHECK(ph() == climb::LIFT && servoS[S_WINCH] == cfg::WINCH_UP);
+
+    puts("auto-climb: hook slips off during the lift -> winch pauses, then abort");
+    run(none, 100);
+    hook = false; run(none, 40);
+    CHECK(ph() == climb::LIFT && servoS[S_WINCH] == 0);       // paused at once
+    hook = true; run(none, 40);
+    CHECK(ph() == climb::LIFT && servoS[S_WINCH] == cfg::WINCH_UP);   // short bounce: continues
+    hook = false; run(none, cfg::AUTO_HOOK_LOST_MS + 20);
+    CHECK(ph() == climb::IDLE && servoS[S_WINCH] == 0 && !robot_status().lifted);
+
+    puts("auto-climb: manual input cancels, failsafe stops");
+    hook = true; tap(B_START); run(none, 300);
+    CHECK(ph() == climb::LIFT);
+    run(pad(0, 0, 0, B_UP), 40);
+    CHECK(ph() == climb::IDLE && servoS[S_WINCH] == cfg::WINCH_UP);   // manual winch now
+    run(none, 40);
+    tap(B_START); run(none, 200);
+    run(none, 200, false);
+    CHECK(ph() == climb::IDLE && servoS[S_WINCH] == 0 && robot_status().failsafe);
+    run(none, 100);
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // new match: robot on the floor
+    enterClimb();
+    CHECK(!robot_status().lifted && robot_status().climbMode);
+#endif
+    puts("auto-climb: full run lift -> settle -> traverse -> done");
+    hook = true;
+    tap(B_START);
+    run(none, cfg::AUTO_LIFT_MS + cfg::AUTO_SEAT_MS + 40);
+    CHECK(robot_status().climbPhase == climb::SETTLE);            // status mirrors the phase
+    CHECK(robot_status().lifted && ph() == climb::SETTLE && servoS[S_WINCH] == 0 && servoS[S_TRAVERSE] == 0);
+    run(pad(0, 1), 100);
+    CHECK(motor[M_FL] == 0);                                   // drive locked while hanging
+#if HAS_IMU
+    // swinging: yaw rate far above SETTLE_RATE_DPS -> keep waiting
+    for (int i = 0; i < 40; i++) { heading = (i & 1) ? 5.0f : -5.0f; run(none, 20); }
+    CHECK(ph() == climb::SETTLE && servoS[S_TRAVERSE] == 0);
+    heading = 0; run(none, cfg::SETTLE_STILL_MS + 40);
+    CHECK(ph() == climb::TRAVERSE && servoS[S_TRAVERSE] == cfg::TRAVERSE_SPEED);
+    puts("auto-climb (IMU): twisting pauses the traverse");
+    for (int i = 0; i < 10; i++) { heading = (i & 1) ? 3.0f : -3.0f; run(none, 20); }
+    CHECK(ph() == climb::TRAVERSE && servoS[S_TRAVERSE] == 0);
+    heading = 0; run(none, 40);
+    CHECK(servoS[S_TRAVERSE] == cfg::TRAVERSE_SPEED);
+    run(none, cfg::AUTO_TRAVERSE_MS - 300);
+    CHECK(ph() == climb::TRAVERSE);
+    run(none, 400);
+#else
+    run(none, cfg::AUTO_SETTLE_MS - 400);
+    CHECK(ph() == climb::SETTLE && servoS[S_TRAVERSE] == 0);
+    run(none, 300);
+    CHECK(ph() == climb::TRAVERSE && servoS[S_TRAVERSE] == cfg::TRAVERSE_SPEED);
+#if HAS_HOOK_SWITCH
+    hook = false; run(none, 40);
+    CHECK(ph() == climb::TRAVERSE && servoS[S_TRAVERSE] == 0);  // hook switch open: pause
+    hook = true;
+#endif
+    run(none, cfg::AUTO_TRAVERSE_MS);
+#endif
+    CHECK(ph() == climb::DONE && servoS[S_TRAVERSE] == 0 && servoS[S_WINCH] == 0);
+    CHECK(climb::rumble(now_ms) == 200);                       // done: short buzz
+    CHECK(robot_status().lifted);
+#if HAS_HOOK_SWITCH
+    puts("auto-climb: START again while hanging skips the seat check; switch open while hanging aborts");
+    tap(B_START);
+    CHECK(ph() != climb::SEAT && ph() != climb::IDLE);
+    hook = false; run(none, cfg::AUTO_HOOK_LOST_MS + 40);
+    CHECK(ph() == climb::IDLE && servoS[S_TRAVERSE] == 0 && servoS[S_WINCH] == 0);
+    run(pad(0, 0, 0, B_RIGHT), 100);
+    CHECK(servoS[S_TRAVERSE] == cfg::TRAVERSE_SPEED);          // manual traverse still works
+    run(none, 40); hook = true;
+#endif
+    puts("auto-climb: match end stops it");
+    run(none, (int)((robot_status().secondsLeft - 1) * 1000)); tap(B_START);
+    run(none, 2000);
+    CHECK(robot_status().matchOver && !climb::running() && servoS[S_WINCH] == 0 && servoS[S_TRAVERSE] == 0);
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+    hook = false; heading = NAN;
+  }
 
   printf(fails ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", fails);
   return fails ? 1 : 0;

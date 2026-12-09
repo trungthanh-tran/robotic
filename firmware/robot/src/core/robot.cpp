@@ -34,6 +34,7 @@ static void updateStatus(uint32_t now) {
   st.hopper = intake::total(); st.nOrange = intake::nOrange(); st.nGreen = intake::nGreen();
   st.armDeg = arm::angle();
   st.approachPhase = approach::phase();
+  st.climbPhase = climb::phase();
   for (uint8_t i = 0; i < 4; i++) st.wheel[i] = drive::wheel(i);
   st.fieldOriented = heading::fieldOriented(); st.headingHold = heading::holding();
 }
@@ -90,6 +91,8 @@ void robot_step(const Pad& pad, bool padOk, uint32_t now) {
   }
   uint8_t buzz = match::rumble(now, intake::total() >= cfg::HOPPER_CAP && !intake::on());
   uint8_t done = approach::rumble(now);                       // macro finished
+  if (done > buzz) buzz = done;
+  done = climb::rumble(now);                                  // auto-climb done / aborted
   hal_rumble(buzz > done ? buzz : done);
 
   updateStatus(now);

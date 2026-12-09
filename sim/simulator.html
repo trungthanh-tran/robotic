@@ -191,6 +191,9 @@ const cfg = {
   // climb
   WINCH_UP: 1.0, TRAVERSE_SPEED: 0.8, LIFT_LOCKOUT_MS: 400,
   AUTO_LIFT_MS: 2500, AUTO_TRAVERSE_MS: 3000,
+  // auto-climb sensors: hook switch seats / aborts, IMU yaw rate = swing settled (see features/climb)
+  AUTO_SEAT_MS: 150, AUTO_SEAT_TIMEOUT_MS: 1500, AUTO_HOOK_LOST_MS: 250,
+  AUTO_SETTLE_MS: 800, SETTLE_RATE_DPS: 20.0, SETTLE_STILL_MS: 300, AUTO_SETTLE_MAX_MS: 2000, TRAVERSE_PAUSE_DPS: 60.0,
   // match
   MATCH_S: 180, WARN_CLIMB_S: 150, WARN_END_S: 175, RESET_HOLD_MS: 2000, BATT_WARN_V: 7.0,
   // the match timer survives a board restart (saved to EEPROM once per second)
@@ -495,25 +498,89 @@ const arm = {
 };
 
 // ===== src/features/climb: ladder climb =====
+// Auto-climb (START in climb mode), closed-loop where sensors are fitted:
+//   SEAT (hook switch closed AUTO_SEAT_MS) -> LIFT (winch, pauses while the switch is open)
+//   -> SETTLE (IMU: yaw rate low for SETTLE_STILL_MS; no IMU: AUTO_SETTLE_MS) -> TRAVERSE -> DONE.
+// Hook switch open for AUTO_HOOK_LOST_MS aborts. Manual input, failsafe and the match end cancel.
+const CLIMB_IDLE = 0, CLIMB_SEAT = 1, CLIMB_LIFT = 2, CLIMB_SETTLE = 3, CLIMB_TRAVERSE = 4, CLIMB_DONE = 5;
 const climb = {
-  reset(pf) { this.mode = false; this.auto = false; this.winchMs = 0; this.autoMs = 0; },
+  reset(pf) {
+    this.mode = false; this.phase = CLIMB_IDLE; this.winchMs = 0; this.phaseMs = 0; this.travMs = 0;
+    this.hookClosedMs = 0; this.hookOpenMs = 0; this.stillMs = 0; this.lastDeg = NaN; this.endMs = 0; this.aborted = false;
+  },
   lifted() { return this.winchMs >= cfg.LIFT_LOCKOUT_MS; },
-  stop() { hal_servoSpeed(S_WINCH, 0); hal_servoSpeed(S_TRAVERSE, 0); },   // ratchet holds
+  running() { return this.phase !== CLIMB_IDLE && this.phase !== CLIMB_DONE; },
+  rumble(now) {
+    if (!this.endMs) return 0;
+    const since = now - this.endMs;
+    if (this.aborted) return since < 600 ? 255 : 0;
+    return since < 300 ? 200 : 0;
+  },
+  stop() {
+    hal_servoSpeed(S_WINCH, 0); hal_servoSpeed(S_TRAVERSE, 0);    // ratchet holds
+    if (this.running()) { this.phase = CLIMB_IDLE; hal_log('auto-climb: stopped'); }   // failsafe / match over
+  },
+  go(next) { this.phase = next; this.phaseMs = 0; this.stillMs = 0; },
+  finish(ok, why, now) { this.phase = ok ? CLIMB_DONE : CLIMB_IDLE; this.aborted = !ok; this.endMs = now || 1; hal_log(why); },
+  // one auto-climb tick; returns {winch, trav}
+  autoStep(hook, rate, haveRate, t) {
+    const dtMs = t.dtMs, out = { winch: 0, trav: 0 };
+    this.phaseMs += dtMs;
+    this.hookClosedMs = hook ? Math.min(60000, this.hookClosedMs + dtMs) : 0;
+    this.hookOpenMs = hook ? 0 : Math.min(60000, this.hookOpenMs + dtMs);
+    this.stillMs = (haveRate && Math.abs(rate) < cfg.SETTLE_RATE_DPS) ? Math.min(60000, this.stillMs + dtMs) : 0;
+    if (this.phase === CLIMB_SEAT) {
+      if (this.lifted()) this.go(CLIMB_LIFT);                     // already hanging
+      else if (this.hookClosedMs >= cfg.AUTO_SEAT_MS) { this.go(CLIMB_LIFT); hal_log('auto-climb: hook seated, lifting'); }
+      else {
+        if (this.phaseMs >= cfg.AUTO_SEAT_TIMEOUT_MS) this.finish(false, 'auto-climb: hook not on the bar', t.now);
+        return out;
+      }
+    }
+    if (this.hookOpenMs >= cfg.AUTO_HOOK_LOST_MS) {
+      this.finish(false, this.lifted() ? 'auto-climb: hook switch open while hanging' : 'auto-climb: hook slipped off the bar', t.now);
+      return out;
+    }
+    if (this.phase === CLIMB_LIFT) {
+      if (this.winchMs < cfg.AUTO_LIFT_MS) { if (hook) out.winch = cfg.WINCH_UP; return out; }   // pauses while the switch is open
+      this.go(CLIMB_SETTLE);
+    }
+    if (this.phase === CLIMB_SETTLE) {
+      const settled = haveRate ? (this.stillMs >= cfg.SETTLE_STILL_MS || this.phaseMs >= cfg.AUTO_SETTLE_MAX_MS)
+                               : this.phaseMs >= cfg.AUTO_SETTLE_MS;   // no IMU (or lost): wait a fixed time
+      if (!settled) return out;
+      this.go(CLIMB_TRAVERSE); hal_log('auto-climb: settled, traversing');
+    }
+    if (this.phase === CLIMB_TRAVERSE) {
+      // twisting hard: wait, but never more than AUTO_SETTLE_MAX_MS of waiting in total
+      const twisting = haveRate && Math.abs(rate) > cfg.TRAVERSE_PAUSE_DPS && this.phaseMs < this.travMs + cfg.AUTO_SETTLE_MAX_MS;
+      if (hook && !twisting) { out.trav = cfg.TRAVERSE_SPEED; this.travMs += dtMs; }
+      if (this.travMs >= cfg.AUTO_TRAVERSE_MS) { out.trav = 0; this.finish(true, 'auto-climb: done', t.now); }
+    }
+    return out;
+  },
   update(c, t) {
     const dtMs = t.dtMs;
-    if (c.climbToggle) { this.mode = !this.mode; this.auto = false; }
+    if (c.climbToggle) {
+      this.mode = !this.mode;
+      if (this.running()) hal_log('auto-climb: cancelled');
+      this.phase = CLIMB_IDLE;
+    }
     const hook = cfg.HAS_HOOK_SWITCH ? hal_hookSwitch() : true;
+    const deg = cfg.HAS_IMU ? hal_headingDeg() : NaN;
+    let d = deg - this.lastDeg; while (d > 180) d -= 360; while (d < -180) d += 360;
+    const haveRate = !isNaN(deg) && !isNaN(this.lastDeg) && t.dt > 0;
+    const rate = haveRate ? d / t.dt : 0;                          // yaw rate, deg/s
+    this.lastDeg = deg;
     let winch = 0, trav = 0;
     if (this.mode) {
-      if (c.autoClimb) { this.auto = true; this.autoMs = 0; }
-      if (c.winchUp || c.traverse) this.auto = false;              // manual input cancels
-      if (this.auto) {
-        this.autoMs += dtMs;
-        if (!hook && !this.lifted()) { this.auto = false; hal_log('auto-climb: hook not on the bar'); }
-        else if (this.winchMs < cfg.AUTO_LIFT_MS) winch = cfg.WINCH_UP;
-        else if (this.autoMs < cfg.AUTO_LIFT_MS + cfg.AUTO_TRAVERSE_MS) trav = cfg.TRAVERSE_SPEED;
-        else this.auto = false;
-      } else {
+      if (c.autoClimb) {
+        this.go(CLIMB_SEAT); this.travMs = 0; this.hookClosedMs = 0; this.hookOpenMs = 0; this.endMs = 0;
+        hal_log('auto-climb: started');
+      }
+      if ((c.winchUp || c.traverse) && this.running()) { this.phase = CLIMB_IDLE; hal_log('auto-climb: cancelled, manual input'); }
+      if (this.running()) { const o = this.autoStep(hook, rate, haveRate, t); winch = o.winch; trav = o.trav; }
+      else {
         if (c.winchUp && (hook || this.lifted())) winch = cfg.WINCH_UP;
         trav = c.traverse * cfg.TRAVERSE_SPEED;
       }
@@ -678,6 +745,7 @@ function updateStatus(now) {
     resumed: match.resumed, secondsLeft: match.secondsLeft(now) });
   st.fieldOriented = heading.fieldOriented(); st.headingHold = heading.holding();
   st.approachPhase = approach.phase;
+  st.climbPhase = climb.phase;
 }
 function robot_reset() {
   const pf = match.current();
@@ -714,7 +782,7 @@ function robot_step(pad, padOk, now) {
     for (const f of FEATURES) f.update(c, t);
   }
   const buzz = match.rumble(now, intake.total() >= cfg.HOPPER_CAP && !intake.on);
-  const done = approach.rumble(now);                // macro finished
+  const done = Math.max(approach.rumble(now), climb.rumble(now));   // macro finished, auto-climb done / aborted
   hal_rumble(buzz > done ? buzz : done);
   updateStatus(now);
 }
@@ -749,7 +817,7 @@ function newState() {
   MTN.forEach(m => { m.slots = [[],[],[]]; m.flag = false; });
   return { phase:'ready', t:0, phaseT:0, balls:[], toRelease:[], paused:false,
     r:{x:850,y:F-RH-2,h:0,vf:0,vr:0,w:0, hopper:[], throat:null, throatT:0, ejectT:0, beamT:0, flag:'robot',
-       lift:0, barS:0, onBar:null, illegal:false, armDeg:90, roller:0, gate:0, winch:0, trav:0, motors:[0,0,0,0]},
+       lift:0, barS:0, onBar:null, swing:0, swingA:0, swingT:0, winchPrev:0, illegal:false, armDeg:90, roller:0, gate:0, winch:0, trav:0, motors:[0,0,0,0]},
     flagFloor:null, hpStock:{or:0,gr:0}, hpT:0, loadT:0, warn:[], clockMs:0, ranOver:false };
 }
 function seedBalls() {
@@ -776,7 +844,7 @@ const hal = {
   hal_hookSwitch: () => hookContact() !== null,
   hal_hopperBeam: () => S.r.beamT > 0 || S.r.ejectT > 0.09,   // blocked while a ball crosses into or out of the hopper
   hal_batteryVolts: () => -1,
-  hal_headingDeg: () => { const d = (S.r.h * 180 / Math.PI) % 360; return d > 180 ? d - 360 : (d < -180 ? d + 360 : d); },   // yaw, + = clockwise
+  hal_headingDeg: () => { const d = ((S.r.h + S.r.swing) * 180 / Math.PI) % 360; return d > 180 ? d - 360 : (d < -180 ? d + 360 : d); },   // yaw, + = clockwise
   hal_distanceMm: () => frontDistance(),
   hal_log: m => log(String(m)),
   hal_rumble: v => { rumble = v; },
@@ -898,8 +966,18 @@ function stepRobot(dt) {
   const hc = hookContact();
   if (r.winch > 0 && (hc || r.onBar)) {
     if (!r.onBar) { r.onBar = hc; r.illegal = hc.s > TAPE; }
+    const was = r.lift;
     r.lift = Math.min(150, r.lift + r.winch * 120 * dt);
+    if (was <= 20 && r.lift > 20) { r.swingA = 0.35; r.swingT = 0; }   // wheels leave the floor: the robot twists on the hook (rad)
   }
+  // twist on the hook: damped oscillation, period 1.2 s, the traverse kicks it a little
+  if (r.onBar && r.lift > 20) {
+    r.swingT += dt; r.swingA *= Math.exp(-dt / 0.9);
+    if (Math.abs(r.trav) > 0.05) r.swingA = Math.max(r.swingA, 0.02);
+    if (r.winchPrev > 0 && r.winch <= 0) r.swingA = Math.max(r.swingA, 0.15);   // winch stops, ratchet catches: a jerk
+    r.winchPrev = r.winch;
+    r.swing = r.swingA * Math.sin(r.swingT * 2 * Math.PI / 1.2);
+  } else { r.swing = 0; r.swingA = 0; }
   if (r.onBar && r.lift > 20) {
     const B = r.onBar.B;
     r.onBar.s = Math.max(30, Math.min(B.L - 30, r.onBar.s + r.trav * 150 * dt * (B.c === 'red' ? 1 : 1)));
@@ -1133,7 +1211,7 @@ function render() {
   if (S.flagFloor) drawFlag(S.flagFloor.x, S.flagFloor.y, 0.8);
   // robot
   const r = S.r;
-  cx.save(); cx.translate(r.x, r.y); cx.rotate(r.h);
+  cx.save(); cx.translate(r.x, r.y); cx.rotate(r.h + (r.swing || 0));
   if (r.lift > 0) { cx.fillStyle = '#0006'; roundRect(-RH + r.lift * .4, -RH + r.lift * .6, RH * 2, RH * 2, 24); cx.fill(); cx.translate(-r.lift * .1, -r.lift * .15); }
   cx.fillStyle = '#e53935'; roundRect(-RH, -RH, RH * 2, RH * 2, 24); cx.fill();
   cx.fillStyle = '#23262f'; roundRect(-RH + 22, -RH + 22, RH * 2 - 44, RH * 2 - 44, 14); cx.fill();
@@ -1188,7 +1266,8 @@ function hud() {
   $('tgt').innerHTML = (st.targetOrange === false ? '<i class="dot" style="background:var(--gr)"></i>Xanh' : '<i class="dot" style="background:var(--or)"></i>Cam') +
     (st.sortAtIntake === false ? ' · gom hết' : ' · lọc màu') + ' · P' + (st.profile ?? 0);
   $('arm').textContent = Math.round(S.r.armDeg) + '° · cờ ' + ({robot:'trên robot', planted:'đã cắm', dropped:'rơi'}[S.r.flag] || S.r.flag);
-  $('clb').textContent = (st.resumed ? 'đồng hồ khôi phục · ' : '') + (st.climbMode ? 'BẬT' : 'tắt') + (S.r.onBar ? ' · trên thanh ' + Math.round(S.r.lift) + ' mm' : (hookContact() ? ' · móc chạm thanh' : ''));
+  $('clb').textContent = (st.resumed ? 'đồng hồ khôi phục · ' : '') + (st.climbMode ? 'BẬT' : 'tắt') + (S.r.onBar ? ' · trên thanh ' + Math.round(S.r.lift) + ' mm' : (hookContact() ? ' · móc chạm thanh' : '')) +
+    (st.climbPhase ? ' · tự leo: ' + (['', 'chờ móc', 'kéo tời', 'chờ hết đung đưa', 'trượt', 'xong'][st.climbPhase] || st.climbPhase) : '');
   $('pad').textContent = unplugged ? 'ĐÃ RÚT (failsafe)' : (st.failsafe ? 'failsafe' : padName) + (st.fieldOriented ? ' · lái theo sân' : '') + (fwCrashed ? ' · chương trình lỗi' : '') +
     (st.approachPhase ? ' · tự tới núi: ' + (['', 'đang tới', 'căn khoảng cách', 'đang nhả', 'xong'][st.approachPhase] || st.approachPhase) : '');
   $('hp').textContent = S.hpStock.or + ' cam · ' + S.hpStock.gr + ' xanh';

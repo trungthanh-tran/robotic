@@ -12,7 +12,7 @@ let heading = NaN, dist = -1;   // IMU yaw (NaN = none), front distance mm (-1 =
 let queue = [], mechOn = false, throatMs = 0, outOr = 0, outGr = 0;
 const names = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_hopperBeam','hal_batteryVolts','hal_headingDeg','hal_distanceMm','hal_log','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH','S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN'];
 const nv = new Uint8Array(64); let nvWrites = 0;      // fake EEPROM: survives a restart
-const boot = () => new Function(...names, '"use strict";\n' + fwSrc + '\nreturn {begin:robot_begin, step:robot_step, status:robot_status, cfg, FEATURES, drive, controls, approach};')(
+const boot = () => new Function(...names, '"use strict";\n' + fwSrc + '\nreturn {begin:robot_begin, step:robot_step, status:robot_status, cfg, FEATURES, drive, controls, approach, climb};')(
   () => now, (i, p) => { motor[i] = p; }, (s, d) => { sA[s] = d; }, (s, v) => { sS[s] = v; }, () => ball, () => hook, () => false, () => -1, () => heading, () => dist,
   m => logs.push(m), () => {}, (a, n) => Array.from(nv.slice(a, a + n)),
   (a, b) => b.forEach((v, i) => { if (nv[a + i] !== v) { nv[a + i] = v; nvWrites++; } }),
@@ -222,6 +222,69 @@ console.log('(separator)');
   wall = 400; runD(r3, 500); check(ph() === 0 && Math.abs(motor[0]) < 0.02 && logged('arm is lowered'), 'approach: blocked with the arm lowered');
   runD(pad(), 100); tap(B.TRI); run(pad(), 2000);
   dist = -1;
+}
+
+// ---- climb tests (closed-loop auto-climb: hook switch, swing) ----
+{
+  console.log('auto-climb: closed loop');
+  restart(0); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);   // new match
+  const C = fw.cfg, ph = () => fw.climb.phase, none = pad();
+  const logged = s => logs.some(m => m.indexOf(s) >= 0);
+  const enterClimb = () => { run(pad(0,0,0,B.L2|B.R2), 40); run(pad(), 40); };
+  hook = false; heading = NaN; logs = [];
+  enterClimb(); check(st().climbMode && st().matchState === 'run', 'climb: mode on, match running');
+  tap(B.START); check(ph() === 1 && sS[3] === 0, 'auto-climb: waits for the hook (SEAT)');
+  run(none, C.AUTO_SEAT_TIMEOUT_MS);
+  check(ph() === 0 && sS[3] === 0 && !st().lifted && logged('hook not on the bar'), 'auto-climb: never seated -> abort');
+  check(fw.climb.rumble(now) === 255, 'auto-climb: abort rumble'); run(none, 700); check(fw.climb.rumble(now) === 0, 'abort rumble ends');
+  tap(B.START); run(none, 200); hook = true; run(none, C.AUTO_SEAT_MS - 40);
+  check(ph() === 1 && sS[3] === 0, 'auto-climb: seat not confirmed yet');
+  hook = false; run(none, 20); hook = true; run(none, C.AUTO_SEAT_MS - 40); check(ph() === 1, 'auto-climb: switch bounce restarts the seat count');
+  run(none, 60); check(ph() === 2 && sS[3] === C.WINCH_UP, 'auto-climb: seated -> LIFT');
+  run(none, 100); hook = false; run(none, 40); check(ph() === 2 && sS[3] === 0, 'auto-climb: winch pauses while the switch is open');
+  hook = true; run(none, 40); check(ph() === 2 && sS[3] === C.WINCH_UP, 'auto-climb: short bounce continues');
+  hook = false; run(none, C.AUTO_HOOK_LOST_MS + 20);
+  check(ph() === 0 && sS[3] === 0 && !st().lifted && logged('hook slipped off the bar'), 'auto-climb: hook slipped -> abort');
+  hook = true; tap(B.START); run(none, 300); check(ph() === 2, 'auto-climb: lifting again');
+  run(pad(0,0,0,B.UP), 40); check(ph() === 0 && sS[3] === C.WINCH_UP && logged('manual input'), 'auto-climb: manual input cancels');
+  run(none, 40); tap(B.START); run(none, 200); run(none, 200, false);
+  check(ph() === 0 && sS[3] === 0 && st().failsafe, 'auto-climb: failsafe stops it'); run(none, 100);
+
+  const fullRun = imu => {
+    restart(0); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);   // robot back on the floor
+    fw.cfg.HAS_IMU = imu; heading = imu ? 0 : NaN; hook = true;
+    enterClimb(); check(!st().lifted && st().climbMode, 'climb: on the floor');
+    tap(B.START); run(none, C.AUTO_LIFT_MS + C.AUTO_SEAT_MS + 40);
+    check(st().lifted && ph() === 3 && st().climbPhase === 3 && sS[3] === 0 && sS[4] === 0, 'auto-climb: lifted -> SETTLE (imu ' + imu + ')');
+    run(pad(0, 1), 100); check(motor[0] === 0, 'auto-climb: drive locked while hanging');
+    if (imu) {
+      for (let i = 0; i < 40; i++) { heading = (i & 1) ? 5 : -5; run(none, 20); }
+      check(ph() === 3 && sS[4] === 0, 'auto-climb (IMU): swinging -> keep waiting');
+      heading = 0; run(none, C.SETTLE_STILL_MS + 40);
+      check(ph() === 4 && sS[4] === C.TRAVERSE_SPEED, 'auto-climb (IMU): still -> TRAVERSE');
+      for (let i = 0; i < 10; i++) { heading = (i & 1) ? 3 : -3; run(none, 20); }
+      check(ph() === 4 && sS[4] === 0, 'auto-climb (IMU): twisting pauses the traverse');
+      heading = 0; run(none, 40); check(sS[4] === C.TRAVERSE_SPEED, 'auto-climb (IMU): traverse resumes');
+      run(none, C.AUTO_TRAVERSE_MS - 300); check(ph() === 4, 'auto-climb (IMU): pause not counted');
+      run(none, 400);
+    } else {
+      run(none, C.AUTO_SETTLE_MS - 400); check(ph() === 3 && sS[4] === 0, 'auto-climb: timed settle');
+      run(none, 300); check(ph() === 4 && sS[4] === C.TRAVERSE_SPEED, 'auto-climb: TRAVERSE');
+      hook = false; run(none, 40); check(ph() === 4 && sS[4] === 0, 'auto-climb: switch open pauses the traverse'); hook = true;
+      run(none, C.AUTO_TRAVERSE_MS);
+    }
+    check(ph() === 5 && sS[4] === 0 && sS[3] === 0 && logged('auto-climb: done'), 'auto-climb: DONE (imu ' + imu + ')');
+    check(fw.climb.rumble(now) === 200 && st().lifted, 'auto-climb: done rumble, still hanging');
+  };
+  fullRun(false);
+  tap(B.START); check(ph() !== 1 && ph() !== 0, 'auto-climb: START while hanging skips SEAT');
+  hook = false; run(none, C.AUTO_HOOK_LOST_MS + 40);
+  check(ph() === 0 && sS[4] === 0 && sS[3] === 0 && logged('open while hanging'), 'auto-climb: switch open while hanging -> abort');
+  run(pad(0,0,0,B.RIGHT), 100); check(sS[4] === C.TRAVERSE_SPEED, 'manual traverse after abort'); run(none, 40); hook = true;
+  run(none, Math.floor((st().secondsLeft - 1) * 1000)); tap(B.START); run(none, 2000);
+  check(st().matchState === 'over' && !fw.climb.running() && sS[3] === 0 && sS[4] === 0, 'auto-climb: match end stops it');
+  fullRun(true);
+  fw.cfg.HAS_IMU = false; heading = NaN; hook = false;
 }
 
 console.log(fails ? fails + ' FAILED' : 'all checks passed'); process.exit(fails ? 1 : 0);
