@@ -27,7 +27,7 @@ File: `firmware/robot/config.h`. Sửa, lưu, nạp lại. Trình mô phỏng c�
 
 | Cài đặt | Mặc định | Đặt 0 khi |
 |---|---|---|
-| `BOARD` | `BOARD_MEGA` | Đổi sang `BOARD_THINGBOT` hoặc `BOARD_CUSTOM` (xem firmware/README.md) |
+| `BOARD` | `BOARD_MEGA` | Đổi sang `BOARD_THINGBOT` (ESP32-C3, xem firmware/README.md: cài board esp32 và PS2X_lib cho ESP32) hoặc `BOARD_CUSTOM` |
 | `HAS_COLOUR_SENSOR` | 1 | Chưa lắp cảm biến màu. Khi đó nhả bóng theo thời gian (`RELEASE_MS_PER_BALL`) và không lọc màu được. |
 | `HAS_HOOK_SWITCH` | 1 | Chưa lắp công tắc trong móc. Khi đó tời chạy mà không cần biết móc đã chạm thanh chưa: cẩn thận. |
 | `HAS_DISTANCE` | 0 | Đặt **1** khi đã lắp cảm biến khoảng cách VL53L0X ở mặt trước (xem [layout.md](layout.md)) và cài thư viện **VL53L0X** (Pololu). Bật macro tự tới núi (giữ R3). Trình mô phỏng để sẵn `true`. |

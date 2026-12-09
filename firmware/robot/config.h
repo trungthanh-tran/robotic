@@ -16,7 +16,7 @@
 #define FW_VERSION "0.3.0"   // keep in step with /VERSION and CHANGELOG.md
 
 #define BOARD_MEGA     1   // Arduino Mega 2560 + 2x TB6612FNG + PS2 receiver
-#define BOARD_THINGBOT 2   // ThingBot (required at the National Final)
+#define BOARD_THINGBOT 2   // ThingBot: ESP32-C3 + PCA9685 (required at the National Final), see boards/thingbot.cpp
 #define BOARD_CUSTOM   3   // any board, through its own code (boards/custom.cpp)
 // your own boards: 10 and up, e.g.  #define BOARD_THINGBOT_V2 10
 
