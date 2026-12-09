@@ -38,6 +38,7 @@ File: `firmware/robot/config.h`. Sửa, lưu, nạp lại. Trình mô phỏng c�
 | `RESUME_MATCH_AFTER_RESET` | 1 | Không muốn robot nhớ đồng hồ trận qua lần khởi động lại (board không có EEPROM). Xem [edge-cases.md](edge-cases.md). |
 | `DEBUG_SERIAL` | 1 | In trạng thái mỗi 0.5 s ra Serial Monitor (115200). Để 1 khi tập, có thể để 1 cả khi thi. |
 | `LOG_BALL_PASS` | 0 | (Nằm ở phần Intake.) Đặt 1 chỉ khi đo `BALL_PASS_MS` trong Pit (mục 4). Để 0 khi thi. |
+| `LOG_COLOUR_RAW` | 0 | (Nằm ở phần Colour classification.) Đặt 1 chỉ khi hiệu chỉnh cảm biến màu (mục 3): in số đo thô mỗi `COLOUR_LOG_MS` (500 ms). Để 0 khi thi. |
 
 ### Các giá trị hay chỉnh
 
@@ -165,14 +166,34 @@ Sửa một dòng trong `PROFILES`, ví dụ:
 
 Ánh sáng sân khác nhau, nên làm lại khi đến địa điểm thi.
 
-1. Nạp code với `DEBUG_SERIAL 1`, mở Serial Monitor 115200.
-2. Tạm thêm dòng in số đo thô trong `hal_ballColour()` (`src/hal/hal_common.cpp`): `r, g, b, c`.
-3. Đo ba trường hợp, mỗi trường hợp 10 lần: không có bóng, bóng cam, bóng xanh.
-4. Đặt:
-   - `BALL_MIN_CLEAR`: giữa giá trị `c` lớn nhất khi **không có bóng** và nhỏ nhất khi **có bóng**.
-   - `ORANGE_R_OVER_G`: nhỏ hơn tỉ lệ r/g nhỏ nhất của bóng cam khoảng 10 %.
-   - `GREEN_G_OVER_R`: nhỏ hơn tỉ lệ g/r nhỏ nhất của bóng xanh khoảng 10 %.
-5. Xoá dòng in thô, nạp lại, thử 20 bóng: không được nhầm quả nào.
+Robot phân loại theo số đo thô của TCS34725: `c` (clear, độ sáng tổng) nhỏ hơn `BALL_MIN_CLEAR` = không có bóng; `r > g × ORANGE_R_OVER_G` = cam; `g > r × GREEN_G_OVER_R` = xanh; còn lại = `unknown`.
+
+1. Trong `config.h` đặt `#define LOG_COLOUR_RAW 1` (phần "Colour classification"), giữ `DEBUG_SERIAL 1`, nạp code, mở Serial Monitor 115200. Bật tay cầm (khi mất tay cầm robot dừng mọi phần, không in).
+2. Robot in mỗi 0.5 s (`COLOUR_LOG_MS`), có bóng hay không:
+   `colour r412 g203 b95 c702 r/g 2.02 g/r 0.49 orange`
+   = số đo thô đỏ / xanh lá / xanh dương / clear, hai tỉ lệ mà ngưỡng so sánh, và kết quả hiện tại (`none` / `orange` / `green` / `unknown`).
+3. Đặt robot ở chỗ thi (ánh sáng sân), để tay cầm yên, đo ba trường hợp, mỗi trường hợp ít nhất 10 dòng:
+   - **không có bóng** trong cổ hút;
+   - **bóng cam** giữ tay ở đúng chỗ bóng dừng trước cảm biến, xoay bóng vài hướng (vết bẩn, đường nối);
+   - **bóng xanh** như trên. Dùng bóng thật của sân, cả bóng cũ lẫn mới.
+4. Ghi vào bảng, ví dụ:
+
+   | Trường hợp | `c` nhỏ nhất – lớn nhất | `r/g` nhỏ nhất – lớn nhất | `g/r` nhỏ nhất – lớn nhất |
+   |---|---|---|---|
+   | không bóng | 80 – 95 | | |
+   | cam | 650 – 720 | 1.90 – 2.15 | |
+   | xanh | 520 – 580 | 0.52 – 0.60 | 1.65 – 1.90 |
+
+5. Đặt:
+   - `BALL_MIN_CLEAR`: giữa `c` lớn nhất khi **không có bóng** và `c` nhỏ nhất khi **có bóng** (ví dụ trên: (95 + 520) / 2 ≈ 300).
+   - `ORANGE_R_OVER_G`: nhỏ hơn `r/g` nhỏ nhất của bóng cam khoảng 10 % (1.90 → 1.70), và phải lớn hơn `r/g` lớn nhất của bóng xanh (0.60).
+   - `GREEN_G_OVER_R`: nhỏ hơn `g/r` nhỏ nhất của bóng xanh khoảng 10 % (1.65 → 1.50), và phải lớn hơn `g/r` lớn nhất của bóng cam.
+6. Nạp lại, xem cột kết quả: mỗi bóng phải ra đúng màu, không bóng phải ra `none`. Thử thêm 20 bóng hút thật (R1): không được nhầm quả nào.
+7. Đặt lại `LOG_COLOUR_RAW 0` khi thi (log tốn thời gian Serial và RAM). Chỉ báo cáo, không đổi cách robot chạy.
+
+Trình mô phỏng có cùng cài đặt: tab "Mã robot", đặt `LOG_COLOUR_RAW: true`, nạp lại; cảm biến mô phỏng trả số đo giả (cam ≈ r412 g203, xanh ≈ r148 g262, không bóng c ≈ 84, rung vài %) để tập đọc log. Các ngưỡng thật (`BALL_MIN_CLEAR`, `ORANGE_R_OVER_G`, `GREEN_G_OVER_R`) chỉ có trong `config.h`.
+
+Board tự viết (`BOARD_CUSTOM`): cài `colourRaw()` trong `boards/custom.cpp` thì mới có log này; không có thì robot im lặng.
 
 Nếu cảm biến hay trả về `UNKNOWN`: che chắn ánh sáng ngoài (ống che màu đen quanh cảm biến) và giữ khoảng cách cảm biến–bóng cố định 5–10 mm.
 

@@ -26,6 +26,8 @@ static bool beam;                  // hopper-entrance beam blocked
 static float heading = NAN;        // IMU yaw, degrees (NAN = no IMU)
 static int16_t dist = -1;          // front distance, mm (-1 = no sensor)
 static uint8_t lineBits;           // front line sensors: bit0 left, bit1 right
+static ColourRaw raw;              // colour sensor raw counts (LOG_COLOUR_RAW)
+static bool rawOk;                 // false: the board gives no raw values
 static void mech() {
   if (beamMs > 0) { beamMs -= cfg::LOOP_MS; beam = beamMs > 0; }
   if (!mechOn) return;
@@ -76,6 +78,7 @@ public:
   void     servoSpeed(ServoCh s, float v) override { servoS[s] = v; }
   void     log(const char* m) override { printf("    [log] %s\n", m); logKeep(m); }
   Ball     ballColour() override { return ball; }
+  bool     colourRaw(ColourRaw& o) override { if (!rawOk) return false; o = raw; return true; }
   bool     hookSwitch() override { return hook; }
   bool     hopperBeam() override { return beam; }
   float    headingDeg() override { return heading; }
@@ -958,6 +961,37 @@ int main() {
     run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
   }
 
-  printf(fails ?"\n%d check(s) FAILED\n" : "\nall checks passed\n", fails);
+  // ---- colour calibration tests (LOG_COLOUR_RAW, hal_colourRaw) ----
+  {
+    puts("colour raw: hal_colourRaw forwards to the board, false when it has none");
+    ColourRaw r = {1, 2, 3, 4};
+    rawOk = false; CHECK(!hal_colourRaw(r) && r.c == 4);
+    rawOk = true; raw = ColourRaw{412, 203, 95, 702};
+    CHECK(hal_colourRaw(r) && r.r == 412 && r.g == 203 && r.b == 95 && r.c == 702);
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // new match, intake off
+    mechOn = false; logClear();
+#if LOG_COLOUR_RAW
+    puts("colour raw: raw values, ratios and result every COLOUR_LOG_MS");
+    ball = BALL_ORANGE; run(pad(), 1000);
+    CHECK(logCount("colour r412 g203 b95 c702 r/g 2.02 g/r 0.49 orange") == 1000 / cfg::COLOUR_LOG_MS);
+    logClear(); raw = ColourRaw{148, 262, 131, 548}; ball = BALL_GREEN; run(pad(), 500);
+    CHECK(logCount("colour r148 g262 b131 c548 r/g 0.56 g/r 1.77 green") == 1);
+    logClear(); raw = ColourRaw{31, 28, 22, 84}; ball = BALL_NONE; run(pad(), 500);   // empty throat: logged too (BALL_MIN_CLEAR)
+    CHECK(logCount("colour r31 g28 b22 c84 r/g 1.10 g/r 0.90 none") == 1);
+    logClear(); raw = ColourRaw{0, 0, 0, 0}; run(pad(), 500);
+    CHECK(logCount("colour r0 g0 b0 c0 r/g 0.00 g/r 0.00 none") == 1);
+    puts("colour raw: board without raw values: nothing logged");
+    logClear(); rawOk = false; run(pad(), 1000);
+    CHECK(logCount("colour r") == 0);
+#else
+    puts("colour raw: nothing logged without LOG_COLOUR_RAW");
+    ball = BALL_ORANGE; run(pad(), 1000); ball = BALL_NONE; run(pad(), 600);
+    CHECK(logCount("colour r") == 0);
+#endif
+    rawOk = false; ball = BALL_NONE;
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  }
+
+  printf(fails ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", fails);
   return fails ? 1 : 0;
 }

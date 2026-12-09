@@ -13,6 +13,7 @@ void     hal_motor(Motor m, float p) {               // clamp, then MOTOR_INVERT
 void     hal_servoAngle(ServoCh s, float d) { board().servoAngle(s, d < 0 ? 0 : (d > 180 ? 180 : d)); }
 void     hal_servoSpeed(ServoCh s, float v) { board().servoSpeed(s, v < -1 ? -1 : (v > 1 ? 1 : v)); }
 Ball     hal_ballColour() { return board().ballColour(); }
+bool     hal_colourRaw(ColourRaw& o) { return board().colourRaw(o); }
 bool     hal_hookSwitch() { return board().hookSwitch(); }
 bool     hal_hopperBeam() { return board().hopperBeam(); }
 float    hal_batteryVolts() { return board().batteryVolts(); }

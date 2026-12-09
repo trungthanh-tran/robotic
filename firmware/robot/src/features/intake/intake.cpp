@@ -115,6 +115,29 @@ static void passLog(Ball b, Ball last, bool colourChange, bool pulling, uint32_t
 }
 #endif
 
+#if LOG_COLOUR_RAW
+// Colour calibration: the raw sensor values behind the classification, the
+// ratios the thresholds compare and the result, every COLOUR_LOG_MS.
+static uint32_t rawAt;
+static uint16_t ratio100(uint16_t a, uint16_t b) {           // a / b in hundredths, capped
+  uint32_t q = (uint32_t)a * 100u / (b ? b : 1u);
+  return q > 9999u ? 9999u : (uint16_t)q;
+}
+static void rawLog(Ball b, uint32_t now) {
+  if (rawAt && now - rawAt < cfg::COLOUR_LOG_MS) return;
+  ColourRaw r;
+  if (!hal_colourRaw(r)) return;
+  rawAt = now ? now : 1;
+  static const char* const NAME[] = {"none", "orange", "green", "unknown"};
+  uint16_t rg = ratio100(r.r, r.g), gr = ratio100(r.g, r.r);
+  char buf[72];
+  snprintf(buf, sizeof buf, "colour r%u g%u b%u c%u r/g %u.%02u g/r %u.%02u %s",
+           (unsigned)r.r, (unsigned)r.g, (unsigned)r.b, (unsigned)r.c,
+           (unsigned)(rg / 100), (unsigned)(rg % 100), (unsigned)(gr / 100), (unsigned)(gr % 100), b < 4 ? NAME[b] : "?");
+  hal_log(buf);
+}
+#endif
+
 void reset(const cfg::Profile& pf) {
   isOn = false; tgtOrange = pf.targetOrange; sortIn = pf.sortAtIntake; releasingAll = false;
   nOr = nGr = 0; rejectUntil = releaseAcc = ballSince = jamUntil = phaseSince = 0;
@@ -174,6 +197,9 @@ void update(const Cmd& c, const Tick& t) {
   if (c.releaseAll && total() > 0) releasingAll = true;
 
   Ball b = hal_ballColour();
+#if LOG_COLOUR_RAW
+  rawLog(b, now);
+#endif
   // a new ball: something appears, or the colour changes (two touching balls)
   bool colourChange = b != BALL_NONE && lastBall != BALL_NONE && b != lastBall &&
                       b != BALL_UNKNOWN && lastBall != BALL_UNKNOWN;

@@ -11,14 +11,15 @@ let now = 0, motor = [0,0,0,0], sA = [], sS = [], ball = 0, hook = false, logs =
 let screen = ['', '', '', ''], screenWrites = 0;   // status screen (hal_display)
 let heading = NaN, dist = -1;   // IMU yaw (NaN = none), front distance mm (-1 = none)
 let lineBits = 0;               // front line sensors: bit0 left, bit1 right
+let raw = null;                 // colour sensor raw counts {r, g, b, c} (null: the board has none)
 let queue = [], mechOn = false, throatMs = 0, outOr = 0, outGr = 0;
-const names = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_hopperBeam','hal_batteryVolts','hal_headingDeg','hal_distanceMm','hal_log','hal_display','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH','S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN','hal_lineSensors'];
+const names = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_hopperBeam','hal_batteryVolts','hal_headingDeg','hal_distanceMm','hal_log','hal_display','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH','S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN','hal_lineSensors','hal_colourRaw'];
 const nv = new Uint8Array(64); let nvWrites = 0;      // fake EEPROM: survives a restart
 const boot = () => new Function(...names, '"use strict";\n' + fwSrc + '\nreturn {begin:robot_begin, step:robot_step, status:robot_status, cfg, FEATURES, drive, controls, approach, climb, statusLine};')(
   () => now, (i, p) => { motor[i] = p; }, (s, d) => { sA[s] = d; }, (s, v) => { sS[s] = v; }, () => ball, () => hook, () => false, () => -1, () => heading, () => dist,
   m => logs.push(m), (r, t) => { if (r >= 0 && r < 4) { screen[r] = String(t); screenWrites++; } }, () => {}, (a, n) => Array.from(nv.slice(a, a + n)),
   (a, b) => b.forEach((v, i) => { if (nv[a + i] !== v) { nv[a + i] = v; nvWrites++; } }),
-  B, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3, () => lineBits);
+  B, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3, () => lineBits, () => raw);
 let fw = boot();
 function mech() {
   if (!mechOn) return;
@@ -521,6 +522,28 @@ console.log('(separator)');
   tap(B.R1); lone(1, 100); tap(B.R1);
   check(n('ball pass') === 0 && st().hopper === 7, 'ball pass: touching balls, spat ball, roller off: not logged');
   C.LOG_BALL_PASS = false; tap(B.R1);
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+}
+
+// ---- colour calibration tests (LOG_COLOUR_RAW, hal_colourRaw) ----
+{
+  console.log('colour raw');
+  const n = s => logs.filter(m => m.includes(s)).length, C = fw.cfg;
+  check(C.LOG_COLOUR_RAW === false && C.COLOUR_LOG_MS === 500, 'colour raw: off by default (as config.h)');
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);  // new match, intake off
+  mechOn = false; raw = { r: 412, g: 203, b: 95, c: 702 }; ball = 1; logs = []; run(pad(), 1000);
+  check(n('colour r') === 0, 'colour raw: nothing logged when off');
+  C.LOG_COLOUR_RAW = true; logs = []; run(pad(), 1000);
+  check(n('colour r412 g203 b95 c702 r/g 2.02 g/r 0.49 orange') === 1000 / C.COLOUR_LOG_MS, 'colour raw: orange every COLOUR_LOG_MS: ' + logs.join(' | '));
+  logs = []; raw = { r: 148, g: 262, b: 131, c: 548 }; ball = 2; run(pad(), 500);
+  check(n('colour r148 g262 b131 c548 r/g 0.56 g/r 1.77 green') === 1, 'colour raw: green');
+  logs = []; raw = { r: 31, g: 28, b: 22, c: 84 }; ball = 0; run(pad(), 500);
+  check(n('colour r31 g28 b22 c84 r/g 1.10 g/r 0.90 none') === 1, 'colour raw: empty throat logged too');
+  logs = []; raw = { r: 0, g: 0, b: 0, c: 0 }; run(pad(), 500);
+  check(n('colour r0 g0 b0 c0 r/g 0.00 g/r 0.00 none') === 1, 'colour raw: zero counts');
+  logs = []; raw = null; run(pad(), 1000);
+  check(n('colour r') === 0, 'colour raw: board without raw values: nothing logged');
+  C.LOG_COLOUR_RAW = false; ball = 0;
   run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
 }
 

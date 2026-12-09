@@ -124,6 +124,7 @@ public:
 
   void log(const char* msg) override { Serial.println(msg); }
   Ball ballColour() override { return colour.read(); }
+  bool colourRaw(ColourRaw& o) override { return colour.raw(o); }
   bool hookSwitch() override { return digitalRead(HOOK_PIN) == LOW; }
   bool hopperBeam() override {
 #if HAS_HOPPER_BEAM
