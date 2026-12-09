@@ -43,7 +43,7 @@ bóng bắn vào Fire Zone lúc chuẩn bị); "robot góp" là phần chênh so
 
 - Không có lỗi JavaScript, chương trình robot không bị "CRASH".
 - Sau 3:00 mọi đầu ra (bánh, con lăn, tời, trượt) đều tắt.
-- Bánh bị khoá khi robot đã treo (`lifted()`); tời không bao giờ quay xuống.
+- Bánh bị khoá khi robot đã treo (`lifted()`), và không có lệnh bánh nào khi trang mô phỏng đã nhấc bánh khỏi sàn (> 20 mm); tời không bao giờ quay xuống.
 - Rút tay cầm: sau 100 ms mọi đầu ra tắt.
 - Dòng 1 màn hình trạng thái khớp số bóng robot đếm; đồng hồ trên màn hình khớp đồng hồ robot.
 - Ghi chú (không làm hỏng trận): sai số đếm bóng lớn nhất so với phễu thật, chênh lệch

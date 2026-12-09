@@ -96,7 +96,7 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
         <button class="b" id="btnReset">Đặt lại sân</button>
         <button class="b" id="btnPause">Tạm dừng</button>
         <button class="b" id="btnUnplug" aria-pressed="false">Rút tay PS2</button>
-        <button class="b" id="btnBrownout" title="Board khởi động lại giữa trận, như khi pin bị sụt áp">Sụt áp</button>
+        <button class="b" id="btnBrownout" title="Board khởi động lại giữa trận, như khi pin bị sụt áp (board tắt 1 s rồi chạy lại)">Sụt áp</button>
         <button class="b" id="btnColour" aria-pressed="false" title="Cảm biến màu ngừng trả lời giữa trận (lỏng dây I²C). Robot chuyển sang nhả hết theo thời gian">Hỏng cảm biến màu</button>
         <button class="b" id="btnMenu" title="Nút SW trên board: menu cài đặt trước trận. Nhấn nhanh = mục tiếp theo, giữ 0.7 s = đổi giá trị">Nút SW (menu)</button>
       </div>
@@ -206,7 +206,7 @@ const cfg = {
   FIELD_ORIENTED_AT_START: false, HEADING_HOLD: true, HOLD_KP: 0.02, HOLD_KD: 0.001, HOLD_MAX_W: 0.35,
   HOLD_DEADBAND_DEG: 1.0, HOLD_SETTLE_MS: 300,
   // climb
-  WINCH_UP: 1.0, TRAVERSE_SPEED: 0.8, LIFT_LOCKOUT_MS: 400,
+  WINCH_UP: 1.0, TRAVERSE_SPEED: 0.8, LIFT_LOCKOUT_MS: 250,
   AUTO_LIFT_MS: 2500, AUTO_TRAVERSE_MS: 3000,
   MANUAL_LIFT_CAP_MS: 3500, MANUAL_LIFT_BURST_MS: 300,   // no top switch: UP stops after this much winch time, then one burst per press
   // auto-climb sensors: hook switch seats / aborts, IMU yaw rate = swing settled (see features/climb)
@@ -217,7 +217,7 @@ const cfg = {
   BATT_WARN_V: 7.0,                      // measured battery below this: rumble every 10 s, "!" on the screen (the simulator board measures it)
   BATT_FILTER_MS: 3000, BATT_HYST_V: 0.1,  // battery reading low-passed (sags under load); "low" clears above BATT_WARN_V + BATT_HYST_V
   // the match timer survives a board restart (saved to EEPROM once per second)
-  RESUME_MATCH_AFTER_RESET: true, RESUME_GAP_MS: 1500, NV_MATCH_ADDR: 0,
+  RESUME_MATCH_AFTER_RESET: true, RESUME_GAP_MS: 1000, NV_MATCH_ADDR: 0,
   NV_CLIMB_ADDR: 3,                      // "robot hangs" record (written once when lifted, erased with the timer)
   NV_SETTINGS_ADDR: 6,                   // profile / target / sorting record (written at the start and on change, restored after a restart)
   NV_HOPPER_ADDR: 9, HOPPER_SAVE_MS: 0,    // hopper count + intake on record (written on change, at most every HOPPER_SAVE_MS, 0 = every change; restored after a restart)
@@ -703,6 +703,7 @@ const climb = {
     this.savedHang = false;
     this.top = false; this.topStuck = false; this.barEnd = false; this.endStuck = false;
     this.upHeld = false; this.burstOk = false; this.burstMs = 0; this.capLogged = false;   // manual soft cap
+    this.winchOn = false; this.travOn = false;   // winch up / traverse towards the bar end last tick (the switch logs)
   },
   lifted() { return this.winchMs >= cfg.LIFT_LOCKOUT_MS; },
   atTop() { return this.top; },
@@ -745,6 +746,7 @@ const climb = {
   },
   stop() {
     hal_servoSpeed(S_WINCH, 0); hal_servoSpeed(S_TRAVERSE, 0);    // ratchet holds
+    this.winchOn = false; this.travOn = false;
     if (this.running()) { this.phase = CLIMB_IDLE; hal_log('auto-climb: stopped'); }   // failsafe / match over
   },
   go(next) { this.phase = next; this.phaseMs = 0; this.stillMs = 0; },
@@ -804,16 +806,17 @@ const climb = {
     const haveRate = !isNaN(deg) && !isNaN(this.lastDeg) && t.dt > 0;
     const rate = haveRate ? d / t.dt : 0;                          // yaw rate, deg/s
     this.lastDeg = deg;
-    // top of the lift (HAS_LIFT_LIMIT): the winch never drives into the top stop (a stalled MG996R browns the board out)
+    // top of the lift (HAS_LIFT_LIMIT): the winch never drives into the top stop (a stalled MG996R browns the board out).
+    // Logged only when the switch stops a running winch: after a restart at the top it is simply closed.
     const wasTop = this.top;
     this.top = !!cfg.HAS_LIFT_LIMIT && this.mode &&
       this.limitClosed(hal_liftLimit(), 'topStuck', 'climb: top switch closed on the floor, ignored (check it)');
-    if (this.top && !wasTop) hal_log('climb: top of the lift, winch stopped');
-    // end of the bar (HAS_TRAVERSE_END): never traverse further towards it
+    if (this.top && !wasTop && this.winchOn) hal_log('climb: top of the lift, winch stopped');
+    // end of the bar (HAS_TRAVERSE_END): never traverse further towards it (same logging rule)
     const wasEnd = this.barEnd;
     this.barEnd = !!cfg.HAS_TRAVERSE_END && this.mode &&
       this.limitClosed(hal_traverseEnd(), 'endStuck', 'climb: bar-end switch closed on the floor, ignored (check it)');
-    if (this.barEnd && !wasEnd) hal_log('climb: end of the bar, traverse stopped');
+    if (this.barEnd && !wasEnd && this.travOn) hal_log('climb: end of the bar, traverse stopped');
     if (c.winchUp && !this.upHeld) { this.burstOk = this.capped(); this.burstMs = 0; }   // a new UP press: one burst if past the cap
     this.upHeld = !!c.winchUp;
     let winch = 0, trav = 0;
@@ -834,6 +837,7 @@ const climb = {
     if (this.barEnd && trav > 0) trav = 0;         // ... and at the bar end (backing off is allowed)
     if (winch > 0) this.winchMs += dtMs;
     if (!this.savedHang && this.lifted()) this.saveHang();   // once per match: survives a brown-out
+    this.winchOn = winch > 0; this.travOn = trav > 0;
     hal_servoSpeed(S_WINCH, winch);
     hal_servoSpeed(S_TRAVERSE, trav);
   },
@@ -1002,7 +1006,9 @@ const match = {
     if (!cfg.RESUME_MATCH_AFTER_RESET) return;
     const rec = hal_nvRead(cfg.NV_MATCH_ADDR, 3);
     if (!rec || rec[0] !== MATCH_MAGIC || rec[2] !== ((MATCH_MAGIC ^ rec[1] ^ 0xFF) & 0xFF)) return;
-    const elapsed = rec[1] * 1000 + cfg.RESUME_GAP_MS;
+    // whole seconds are saved: up to 1 s since the last write is unknown, count all of it (never stop late),
+    // plus the time the board was off (RESUME_GAP_MS)
+    const elapsed = rec[1] * 1000 + 1000 + cfg.RESUME_GAP_MS;
     if (elapsed >= cfg.MATCH_S * 1000) { this.state = 'over'; this.forget(); hal_log('restart after the match end: outputs stopped'); return; }
     Object.assign(this, { state: 'run', start: now - elapsed, resumed: true, resumeMs: now, savedSec: rec[1] });
     hal_log('match resumed after a restart, ' + Math.floor(cfg.MATCH_S - elapsed / 1000) + ' s left');
@@ -1286,6 +1292,13 @@ const BARS = [{a:[0,897],b:[941,0],c:'red'},{a:[F,897],b:[F-941,0],c:'blue'}];
 BARS.forEach(B => { const dx=B.b[0]-B.a[0], dy=B.b[1]-B.a[1], L=Math.hypot(dx,dy); B.u=[dx/L,dy/L]; B.L=L; });
 const TAPE = 430, BAR_HIT = 50, DIST_MAX = 2000;
 const LIFT_TOP = 150;     // mm: the winch's top stop (the lift switch closes in the last 3 mm)         // DIST_MAX: distance sensor range (= DIST_MAX_MM)
+// Winch: MG996R 360 on a ~24 mm drum, loaded with the robot: about 48 rpm = 60 mm/s, so the top stop
+// is 2.5 s of winching from the hook (= AUTO_LIFT_MS, the time the team measures on the real robot;
+// MANUAL_LIFT_CAP_MS = AUTO_LIFT_MS + 1000). fw_test.js checks that these numbers stay consistent.
+const WINCH_MM_S = 60;
+// The wheels leave the floor at LIFT_OFF mm of lift (slack + tyres): 0.33 s of winching. The robot locks
+// its drive at LIFT_LOCKOUT_MS of winch time, which must come first (lock before lift-off, never after).
+const LIFT_OFF = 20;
 const MTN = [[850,850],[1550,850],[850,1550],[1550,1550]].map(([x,y]) => ({x, y, slots:[[],[],[]], flag:false}));
 const SLOT_CAP = [22, 12, 8], SLOT_PTS = [5, 10, 15];
 const START = {red:{x:500,y:2100,w:700,h:300}, blue:{x:1200,y:2100,w:700,h:300}};
@@ -1470,14 +1483,14 @@ function onMarking(x, y) {
 }
 function lineSensors() {
   const r = S.r;
-  if (r.lift > 20) return 0;
+  if (r.lift > LIFT_OFF) return 0;
   return (onMarking(...world(r, LINE_FWD, -LINE_SIDE)) ? 1 : 0) | (onMarking(...world(r, LINE_FWD, LINE_SIDE)) ? 2 : 0);
 }
 // top-of-lift microswitch: closed when the hook carriage is at the top stop
 function liftAtTop() { return !!S.r.onBar && S.r.lift >= LIFT_TOP - 3; }
 // bar-end lever switch ahead of the traverse wheel: closed in the last 8 mm before the end stop (Water end)
 const BAR_STOP = 30;      // mm: the traverse wheel stops this far from each bar end (support)
-function atBarEnd() { const r = S.r; return !!r.onBar && r.lift > 20 && r.onBar.s >= r.onBar.B.L - BAR_STOP - 8; }
+function atBarEnd() { const r = S.r; return !!r.onBar && r.lift > LIFT_OFF && r.onBar.s >= r.onBar.B.L - BAR_STOP - 8; }
 function mountainAt(x, y, pad) { return MTN.find(m => Math.abs(x - m.x) <= 200 + pad && Math.abs(y - m.y) <= 200 + pad); }
 // Where a released ball ends up on the stepped mountain. The outlet sits above Slot 3
 // and throws the ball LAND_REACH mm in front of the robot's front face, so the slot
@@ -1502,18 +1515,18 @@ function stepRobot(dt) {
   if (r.winch > 0 && (hc || r.onBar)) {
     if (!r.onBar) { r.onBar = hc; r.illegal = hc.s > TAPE; }
     const was = r.lift;
-    r.lift = Math.min(LIFT_TOP, r.lift + r.winch * 120 * dt);
-    if (was <= 20 && r.lift > 20) { r.swingA = 0.35; r.swingT = 0; }   // wheels leave the floor: the robot twists on the hook (rad)
+    r.lift = Math.min(LIFT_TOP, r.lift + r.winch * WINCH_MM_S * dt);
+    if (was <= LIFT_OFF && r.lift > LIFT_OFF) { r.swingA = 0.35; r.swingT = 0; }   // wheels leave the floor: the robot twists on the hook (rad)
   }
   // twist on the hook: damped oscillation, period 1.2 s, the traverse kicks it a little
-  if (r.onBar && r.lift > 20) {
+  if (r.onBar && r.lift > LIFT_OFF) {
     r.swingT += dt; r.swingA *= Math.exp(-dt / 0.9);
     if (Math.abs(r.trav) > 0.05) r.swingA = Math.max(r.swingA, 0.02);
     if (r.winchPrev > 0 && r.winch <= 0) r.swingA = Math.max(r.swingA, 0.15);   // winch stops, ratchet catches: a jerk
     r.winchPrev = r.winch;
     r.swing = r.swingA * Math.sin(r.swingT * 2 * Math.PI / 1.2);
   } else { r.swing = 0; r.swingA = 0; }
-  if (r.onBar && r.lift > 20) {
+  if (r.onBar && r.lift > LIFT_OFF) {
     const B = r.onBar.B;
     r.onBar.s = Math.max(BAR_STOP, Math.min(B.L - BAR_STOP, r.onBar.s + r.trav * 150 * dt));
     r.x = B.a[0] + B.u[0]*r.onBar.s; r.y = B.a[1] + B.u[1]*r.onBar.s;
@@ -1549,7 +1562,7 @@ function stepRobot(dt) {
 function outlet(col) {
   // a ball leaving the front: onto a mountain if the robot is against one, else onto the floor
   const r = S.r, [x, y] = world(r, RH + 25, 0), f = fwd(r.h), [lx, ly] = world(r, RH + LAND_REACH, 0);
-  const mt = r.lift < 20 && r.gate > 35 && mountainAt(lx, ly, 0);
+  const mt = r.lift < LIFT_OFF && r.gate > 35 && mountainAt(lx, ly, 0);
   if (mt && dropOnMountain(mt, col, landingSlot(mt, lx, ly))) return;
   const sp = r.gate > 35 ? 150 : 500;
   addFloorBall(x + f[0] * 15, y + f[1] * 15, f[0] * sp, f[1] * sp, col);
@@ -1577,7 +1590,7 @@ function stepMechanisms(dt) {
     if (i >= 0) { S.hpStock[S.balls[i].c]++; S.balls.splice(i, 1); S.hpT = 0; }
   }
   const z = LOAD.red, near = r.x + RH > z.x && r.x - RH < z.x + z.w && r.y + RH > z.y && r.y - RH < z.y + z.h;
-  if (near && r.lift < 20 && !r.throat && r.roller > 0.2 && S.loadT > 0.6 && fw) {
+  if (near && r.lift < LIFT_OFF && !r.throat && r.roller > 0.2 && S.loadT > 0.6 && fw) {
     const col = (fw.status().targetOrange !== false) ? 'or' : 'gr';
     if (S.hpStock[col] > 0) { S.hpStock[col]--; r.throat = col; r.throatT = 0; S.loadT = 0; }
   }
@@ -1651,16 +1664,26 @@ function scoreNow() {
   const r = S.r, own = r.onBar && r.onBar.B.c === 'red';
   let climb = 0, climbTxt = 'không';
   if (r.onBar && !own) climbTxt = 'sai thanh';
-  else if (own && r.lift > 20 && r.illegal) climbTxt = 'bám ở vùng Nước (0)';
-  else if (own && r.lift > 20) { const water = r.onBar.s - 20 > TAPE; climb = water ? 0.2 : 0.1; climbTxt = water ? 'vùng Nước' : 'vùng Đất'; }
+  else if (own && r.lift > LIFT_OFF && r.illegal) climbTxt = 'bám ở vùng Nước (0)';
+  else if (own && r.lift > LIFT_OFF) { const water = r.onBar.s - 20 > TAPE; climb = water ? 0.2 : 0.1; climbTxt = water ? 'vùng Nước' : 'vùng Đất'; }
   else { const hc = hookContact(); if (hc && hc.B.c === 'red') { climb = 0.05; climbTxt = 'chạm thanh'; } }
   const mult = 1 + climb;
   return { fireOr, fireGr, slot, orMtn, flags, pts, climb, climbTxt, mult, total: Math.max(0, Math.ceil(pts * mult - 1e-9)) };
 }
 
 // ===================== match flow =====================
-function resetField() { S = newState(); fwPrevHeld = 0; nvMem.fill(0); flash(codeEl.value, true); log('field reset'); render(); }
-function brownout() { log('--- brown-out: the board restarts ---'); flash(codeEl.value, true); }
+function resetField() { bootAt = 0; S = newState(); fwPrevHeld = 0; nvMem.fill(0); flash(codeEl.value, true); log('field reset'); render(); }
+// Brown-out: the board is off for SIM_BOOT_MS (power dip, bootloader, start-up), all outputs off,
+// then the program starts again (robot_begin() resumes the match from the saved record).
+const SIM_BOOT_MS = 1000;
+let bootAt = 0;                      // sim clock (ms) when the restarting board runs again (0: not restarting)
+function brownout() {
+  if (bootAt) return;
+  log('--- brown-out: the board restarts ---');
+  fw = null; S.r.motors = [0,0,0,0]; S.r.roller = S.r.winch = S.r.trav = 0;
+  oled.fill('');                     // the screen loses power too (its driver clears it at start-up)
+  bootAt = S.clockMs + SIM_BOOT_MS;
+}
 function startMatch() { if (S.phase !== 'ready') return; S.phase = 'setup'; S.phaseT = 0; seedBalls(); log('setup: Human Player opens the dispenser (10 s, robots stay still)'); }
 function togglePause() { S.paused = !S.paused; $('btnPause').textContent = S.paused ? 'Tiếp tục' : 'Tạm dừng'; }
 let fwPrevHeld = 0, fwAcc = 0, last = performance.now();
@@ -1688,6 +1711,7 @@ function simStep(dt) {
   S.clockMs += dt * 1000; fwAcc += dt * 1000;
   while (fwAcc >= 20) {
     fwAcc -= 20;
+    if (bootAt && S.clockMs >= bootAt) { bootAt = 0; if (!flash(codeEl.value, true)) log('--- restart failed: the program does not load ---'); }
     let pad = readPad();
     // before the match only quick-config combos (START + face button) reach the robot
     if (S.phase !== 'run') pad = { lx:0, ly:0, rx:0, held: S.phase === 'ready' && (pad.held & BTN.START) ? pad.held & (BTN.START|BTN.TRI|BTN.CIR|BTN.CRO|BTN.SQU) : 0 };

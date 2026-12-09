@@ -128,7 +128,7 @@ module.exports = {
       E.collect({ colour: 'any', count: 7, until: 95, area: upper });
       s = E.st();
       const real = s.robot.hopper.slice(), before = s.status, rollerBefore = s.robot.out.roller;
-      E.click('btnBrownout'); E.wait(0.6);
+      E.click('btnBrownout'); E.wait(1.6);   // board off 1 s (SIM_BOOT_MS), then soft start
       s = E.st();
       E.check('brown-out: timer resumed', s.status.resumed && s.status.matchState === 'run' && E.logged('match resumed after a restart').length === 1);
       E.check('brown-out: profile 2 (green, collect all) restored', s.status.profile === 2 && !s.status.targetOrange && !s.status.sortAtIntake && E.logged('settings restored: P2 target GR sort off').length === 1,
@@ -216,9 +216,13 @@ module.exports = {
       E.check('auto-climb continued and done, robot in Water', s.status.climbPhase === 5 && s.score.climbTxt === 'vùng Nước', s.score.climbTxt);
       E.waitUntil(170);
       const bar = E.st().robot.barS;
-      E.click('btnBrownout'); E.wait(0.6);
+      const fromBo = E.logs().length;
+      E.click('btnBrownout'); E.wait(1.6);   // board off 1 s (SIM_BOOT_MS), then soft start
       s = E.st();
       E.check('brown-out while hanging: still hanging, climb mode on, drive locked', s.status.lifted && s.status.climbMode && E.logged('climb: still hanging after a restart').length === 1);
+      E.wait(0.5);
+      E.check('brown-out at the top: no "winch stopped" log (the winch was not running)', E.st().status.liftTop && !E.logged('top of the lift', fromBo).length && !E.logged('end of the bar', fromBo).length,
+        E.logs().slice(fromBo).join(' | '));
       E.stick(0.8, 0.8, 0); E.wait(1); E.stick(0, 0, 0);
       E.check('stick after the brown-out does not move the robot on the bar', E.st().robot.barS === bar && E.st().robot.out.motors.every(m => m === 0));
       E.waitUntil(185);
@@ -247,6 +251,8 @@ module.exports = {
       E.release('UP'); E.wait(0.2);
       let s = E.st();
       E.note('manual lift: top stop reached at ' + (topAt && topAt.toFixed(2)) + ' s, winch stopped at ' + (stopAt && stopAt.toFixed(2)) + ' s (stall ' + (topAt && stopAt ? (stopAt - topAt).toFixed(2) : '?') + ' s)');
+      E.check('UP held: the winch stalls at the top stop for at most about 1 s (MANUAL_LIFT_CAP_MS - time to the top)', topAt !== null && stopAt !== null && stopAt - topAt <= 1.1,
+        'stall ' + (topAt && stopAt ? (stopAt - topAt).toFixed(2) : '?') + ' s');
       E.check('UP held: soft cap stops the winch, logged once, screen shows cap', stopAt !== null && E.logged('lift time cap', from).length === 1 && s.status.liftCap,
         'stopped ' + stopAt + ', screen ' + s.oled[2]);
       E.press('UP'); E.wait(0.6); E.release('UP'); E.wait(0.1);

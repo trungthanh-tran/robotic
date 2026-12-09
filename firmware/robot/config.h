@@ -200,7 +200,18 @@ constexpr uint8_t  LINE_EXP_PIN[2]       = {0, 1}; // expander pins P0 = left, P
 // ---- Climb (MG996R 360 winch + MG996R 360 traverse) ------------------------
 constexpr float    WINCH_UP        = 1.0f;   // never driven down: ratchet holds
 constexpr float    TRAVERSE_SPEED  = 0.8f;
-constexpr uint16_t LIFT_LOCKOUT_MS = 400;    // winch time until wheels leave floor
+// Drive lock: after LIFT_LOCKOUT_MS of winch time the robot counts as hanging (lifted()): drive
+// locked, "hanging" saved, the winch no longer needs the hook switch. It must come BEFORE the
+// wheels leave the floor (wheels driven in the air twist the robot on the hook). Measure: hook on
+// the bar, tap UP in 50 ms steps and note the winch time when all four wheels are clear (T_OFF);
+// set about T_OFF - 100. Simulator: wheels clear at 20 mm = 333 ms of winching.
+constexpr uint16_t LIFT_LOCKOUT_MS = 250;    // winch time until the drive locks (just before the wheels leave the floor)
+// Lift time: measure on the real robot. Hook on the bar, battery full, hold D-pad UP and time
+// from the winch starting until the hook carriage reaches the top stop (T_TOP; video or a
+// stopwatch, best of 3). Without the top switch: AUTO_LIFT_MS = T_TOP (shorter leaves the robot
+// a little lower, longer stalls the winch at the top). With HAS_LIFT_LIMIT: T_TOP + 500 (only
+// the limit if the switch fails). MANUAL_LIFT_CAP_MS follows (+ 1000). Placeholder: 2500, the
+// same T_TOP as the simulator (150 mm at 60 mm/s).
 constexpr uint16_t AUTO_LIFT_MS    = 2500;   // auto-climb: winch time (with HAS_LIFT_LIMIT: the limit if the switch never closes)
 constexpr uint16_t AUTO_TRAVERSE_MS = 3000;  // auto-climb: traverse time (pauses are not counted; HAS_TRAVERSE_END may end it sooner)
 // Auto-climb sensors: SEAT -> LIFT -> SETTLE -> TRAVERSE (see features/climb/climb.h).
@@ -236,7 +247,11 @@ constexpr uint16_t WARN_END_S   = 175;  // pulses from 0:05 left
 constexpr uint16_t RESET_HOLD_MS = 2000; // SELECT+START held: reset the match (once the timer runs; before it START is quick config)
 // Timer survives a restart: elapsed seconds are saved to EEPROM once per second
 // while the match runs (about 180 one-byte writes per match; EEPROM lasts 100 000).
-constexpr uint16_t RESUME_GAP_MS = 1500 + (HAS_IMU ? IMU_CAL_MS : 0); // time lost while the board restarts (bootloader + start-up + IMU calibration)
+// After a restart the robot counts saved seconds + 1 s (the part of a second since the last
+// write is unknown: count it all) + RESUME_GAP_MS, so it stops 0..1 s early, never late, as long
+// as RESUME_GAP_MS is not shorter than the real restart. Measure it: from the moment power is
+// cut mid-match to the 3 "resumed" rumble pulses (video), best of 3, take the LONGEST.
+constexpr uint16_t RESUME_GAP_MS = 1000 + (HAS_IMU ? IMU_CAL_MS : 0); // board off at a restart (power dip + bootloader + start-up + IMU calibration)
 constexpr uint16_t NV_MATCH_ADDR = 0;    // 3 bytes: magic, seconds, check
 // "Robot hangs" survives a restart too: written once when the lift lockout is
 // reached, erased with the timer. After a resume the drive stays locked.

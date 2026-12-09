@@ -1898,6 +1898,111 @@ int main() {
     mechOn = false; qn = 0;
   }
 
+  // ---- climb switch logs after a restart tests ----
+  {
+    puts("switch logs: a switch already closed after a restart logs nothing (nothing was stopped)");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // fresh match
+    run(pad(0, 1), 500); tap(B_L2 | B_R2);
+    hook = true; liftTop = false; barEndSw = false; logClear();
+    run(pad(0, 0, 0, B_UP), cfg::LIFT_LOCKOUT_MS + 200);
+    CHECK(robot_status().lifted);
+#if HAS_LIFT_LIMIT
+    liftTop = true; run(pad(0, 0, 0, B_UP), 40);
+    CHECK(servoS[S_WINCH] == 0 && logCount("climb: top of the lift, winch stopped") == 1);   // it stopped a running winch
+    run(pad(), 40); logClear();
+    now_ms += cfg::RESUME_GAP_MS; robot_begin(); run(pad(), 400);                      // brown-out at the top
+    CHECK(robot_status().lifted && climb::atTop() && robot_status().liftTop);
+    CHECK(logHas("still hanging after a restart") && !logHas("top of the lift"));
+    run(pad(0, 0, 0, B_UP), 200);
+    CHECK(servoS[S_WINCH] == 0 && !logHas("top of the lift"));                         // UP at the top: stopped, quiet
+    liftTop = false; run(pad(0, 0, 0, B_UP), 100);
+    CHECK(servoS[S_WINCH] == cfg::WINCH_UP);                                            // slipped: lifts again
+    liftTop = true; run(pad(0, 0, 0, B_UP), 40);
+    CHECK(servoS[S_WINCH] == 0 && logCount("climb: top of the lift, winch stopped") == 1);
+    run(pad(), 40);
+#endif
+#if HAS_TRAVERSE_END
+    run(pad(0, 0, 0, B_RIGHT), 200); barEndSw = true; run(pad(0, 0, 0, B_RIGHT), 40);
+    CHECK(servoS[S_TRAVERSE] == 0 && logCount("climb: end of the bar, traverse stopped") == 1);
+    run(pad(), 40); logClear();
+    now_ms += cfg::RESUME_GAP_MS; robot_begin(); run(pad(), 400);                      // brown-out at the bar end
+    CHECK(climb::atEnd() && robot_status().barEnd && !logHas("end of the bar"));
+    run(pad(0, 0, 0, B_RIGHT), 200);
+    CHECK(servoS[S_TRAVERSE] == 0 && !logHas("end of the bar"));
+    run(pad(), 40);
+#endif
+    liftTop = false; barEndSw = false; hook = false;
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  }
+
+  // ---- lift time story tests (AUTO_LIFT_MS = measured time to the top) ----
+  {
+    puts("lift time: soft cap = AUTO_LIFT_MS + 1 s, lockout well inside the lift");
+    CHECK(cfg::MANUAL_LIFT_CAP_MS == cfg::AUTO_LIFT_MS + 1000);
+    CHECK(cfg::LIFT_LOCKOUT_MS < cfg::AUTO_LIFT_MS / 4);
+#if !HAS_LIFT_LIMIT
+    puts("lift time: auto LIFT without the top switch winches exactly AUTO_LIFT_MS (the time to the top)");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // fresh match
+    run(pad(0, 1), 500); tap(B_L2 | B_R2);
+    hook = true; heading = NAN; liftTop = false; barEndSw = false;
+    tap(B_START);
+    int winchMs = 0;
+    for (int t = 0; t < cfg::AUTO_SEAT_MS + cfg::AUTO_LIFT_MS + 600; t += cfg::LOOP_MS) {
+      run(pad(), cfg::LOOP_MS);
+      if (servoS[S_WINCH] > 0) winchMs += cfg::LOOP_MS;
+    }
+    CHECK(winchMs == cfg::AUTO_LIFT_MS && climb::phase() != climb::LIFT);
+    run(pad(), 40); hook = false;
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+#endif
+  }
+
+  // ---- drive locked before lift-off tests ----
+  {
+    // the simulator's page physics (sim/simulator.html LIFT_OFF, WINCH_MM_S; fw_test.js reads them there)
+    const float LIFT_OFF_MM = 20, WINCH_MM_S = 60, OFF_MS = LIFT_OFF_MM / WINCH_MM_S * 1000;
+    puts("lift-off: LIFT_LOCKOUT_MS locks the drive before the wheels leave the floor");
+    CHECK(cfg::LIFT_LOCKOUT_MS + cfg::LOOP_MS < OFF_MS);
+    for (int autoClimb = 0; autoClimb < 2; autoClimb++) {
+      run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // fresh match
+      run(pad(0, 1), 500); tap(B_L2 | B_R2);
+      hook = true; heading = NAN; liftTop = false; barEndSw = false;
+      if (autoClimb) tap(B_START);
+      float lift = 0; int inAir = 0, wheelsInAir = 0;
+      for (int t = 0; t < 1500; t += cfg::LOOP_MS) {
+        run(pad(0.5f, 1, 0.3f, autoClimb ? 0 : B_UP), cfg::LOOP_MS);    // the driver keeps the stick pushed
+        if (servoS[S_WINCH] > 0) lift += servoS[S_WINCH] * WINCH_MM_S * cfg::LOOP_MS / 1000.0f;
+        bool wheels = false;
+        for (int i = 0; i < 4; i++) if (motor[i] != 0) wheels = true;
+        if (lift > LIFT_OFF_MM) { inAir++; if (wheels) wheelsInAir++; }
+      }
+      CHECK(inAir > 0 && wheelsInAir == 0);
+      run(pad(), 40); hook = false;
+      run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+    }
+  }
+
+  // ---- resume gap tests (restart at any point of a second: never late) ----
+  {
+    puts("resume gap: after a restart the robot is 0..1 s ahead of the field clock, never behind");
+    const int fracs[] = {cfg::LOOP_MS, 500, 1000 - cfg::LOOP_MS};
+    for (int k = 0; k < 3; k++) {
+      run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // fresh match
+      run(pad(0, 1), cfg::LOOP_MS);                          // first input: the field clock starts here
+      uint32_t fieldStart = now_ms;
+      run(pad(), 60000 - cfg::LOOP_MS + fracs[k]);           // 60 s + frac into the match
+      now_ms += cfg::RESUME_GAP_MS;                          // board off exactly as long as measured
+      robot_begin(); run(pad(), 400);
+      float fieldLeft = cfg::MATCH_S - (now_ms - fieldStart) / 1000.0f;
+      float ahead = fieldLeft - robot_status().secondsLeft;  // + = the robot stops early
+      CHECK(robot_status().resumed && ahead >= 0 && ahead <= 1.0f + cfg::LOOP_MS / 1000.0f);
+      run(pad(), (cfg::MATCH_S - 64) * 1000);                // close to the end, then tick by tick
+      while (!robot_status().matchOver && now_ms - fieldStart < cfg::MATCH_S * 1000UL + 2000) run(pad(), cfg::LOOP_MS);
+      CHECK(robot_status().matchOver && now_ms - fieldStart <= cfg::MATCH_S * 1000UL && motor[M_FL] == 0);
+    }
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  }
+
   printf(fails ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", fails);
   return fails ? 1 : 0;
 }

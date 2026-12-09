@@ -71,11 +71,12 @@ Khi cảm biến màu mất (log `colour sensor lost`), robot tự chuyển sang
 | Hút 2 bóng cùng màu dính nhau nhưng chỉ đếm 1 | `BALL_PASS_MS` | Đặt bằng thời gian một bóng nằm trước cảm biến khi roller hút (`INTAKE_IN`). Đo bằng `LOG_BALL_PASS 1`: xem mục 4. Log `count was N off` với dấu `−` lặp lại cũng là dấu hiệu này. |
 | Một bóng đi chậm bị đếm thành 2 | `BALL_PASS_MS` | Tăng (bóng thật đi chậm hơn giá trị đặt), đo lại theo mục 4. Đặt 0 để tắt việc tách bóng. Log `count was N off` với dấu `+` lặp lại cũng là dấu hiệu này. |
 | "release: hopper empty" khi phễu còn bóng | `FEED_TIMEOUT_MS` | Tăng (1200), hoặc tăng độ dốc đáy phễu |
-| Sau khi khởi động lại, robot dừng sớm hoặc muộn hơn 3:00 thật | `RESUME_GAP_MS` | Đặt bằng thời gian đo được từ lúc mất điện đến khi robot chạy lại (mặc định 1500 ms) |
+| Sau khi khởi động lại, robot dừng sớm hoặc muộn hơn 3:00 thật | `RESUME_GAP_MS` | Thời gian board tắt khi khởi động lại (mặc định 1000 ms, + `IMU_CAL_MS` nếu có IMU). Đo: đang chạy trận thì rút nguồn thật nhanh rồi cắm lại, quay video từ lúc rút đến 3 nhịp rung "đã khôi phục"; làm 3 lần, lấy số **lớn nhất**. Robot tự cộng thêm 1 s (EEPROM chỉ lưu giây chẵn, phần lẻ không biết), nên nó dừng sớm 0–1 s, **không bao giờ muộn**, miễn là số này không nhỏ hơn thời gian thật |
 | Bản ghi EEPROM đè lên dữ liệu khác của đội | `NV_MATCH_ADDR` (3 byte, mặc định 0), `NV_CLIMB_ADDR` (3 byte "đang treo", mặc định 3), `NV_SETTINGS_ADDR` (3 byte profile / màu mục tiêu / lọc màu, mặc định 6), `NV_HOPPER_ADDR` (6 byte số bóng trong phễu + hút bật, mặc định 9) | Dời sang vùng trống; các bản ghi không được chồng lên nhau. ThingBot chỉ có 64 byte. |
 | Vòng lặp bị chậm khi bóng vào phễu (mỗi lần số bóng đổi robot ghi EEPROM ≈ 3–7 ms trên Mega) | `HOPPER_SAVE_MS` | Mặc định 0 = ghi ngay mỗi lần đổi (sụt áp ngay sau khi đếm một bóng vẫn không mất bóng đó). Đặt 250: ghi tối đa 4 lần/giây, nhưng bóng đếm trong 250 ms trước khi sụt áp có thể bị mất khỏi số đếm |
 | Tự leo dừng trước khi qua vạch | `AUTO_TRAVERSE_MS` | Tăng |
-| Tự leo chưa nhấc bánh khỏi sàn | `AUTO_LIFT_MS`, `LIFT_LOCKOUT_MS` | Tăng |
+| Tự leo chưa nhấc bánh khỏi sàn | `AUTO_LIFT_MS` | Tăng (đo lại `T_TOP`, mục Tự leo) |
+| Bánh còn quay khi robot đã rời sàn (robot xoay trên móc) | `LIFT_LOCKOUT_MS` | Giảm: phải nhỏ hơn thời gian kéo đến lúc bánh rời sàn (mục Tự leo) |
 | Tự leo báo `hook not on the bar` dù móc đã vào | `AUTO_SEAT_TIMEOUT_MS`, `AUTO_SEAT_MS` | Tăng thời gian chờ; giảm `AUTO_SEAT_MS` nếu công tắc rung nhiều |
 | Tự leo huỷ vì công tắc móc chớp mở khi robot lắc | `AUTO_HOOK_LOST_MS` | Tăng (400) |
 | Tự leo trượt khi robot còn lắc (có IMU) | `SETTLE_RATE_DPS`, `SETTLE_STILL_MS` | Giảm tốc độ xoay coi là đứng yên / tăng thời gian đứng yên |
@@ -149,8 +150,9 @@ Công tắc móc (`HAS_HOOK_SWITCH`) xác nhận móc đã vào thanh và huỷ 
 
 | Cài đặt | Mặc định | Ý nghĩa | Chỉnh khi |
 |---|---|---|---|
-| `AUTO_LIFT_MS` | 2500 | Thời gian kéo tời. Có công tắc đỉnh: chỉ là giới hạn khi công tắc không đóng | Robot chưa đủ cao: tăng. Có công tắc đỉnh: đặt bằng thời gian đo được tới đỉnh + 0.5 s |
-| `MANUAL_LIFT_CAP_MS` | `AUTO_LIFT_MS` + 1000 (3500) | Chỉ khi **không** có công tắc đỉnh: tời đã chạy tổng cộng bấy nhiêu ms trong trận (tính cả tự leo) thì giữ ↑ không kéo nữa (tránh servo tời kẹt ở đỉnh, ~2.5 A). Có công tắc đỉnh: không dùng | Robot chưa tới đỉnh mà tời đã dừng: tăng. Đo thời gian kéo tới đỉnh trên robot thật rồi đặt bằng số đó + 1 s |
+| `AUTO_LIFT_MS` | 2500 | Thời gian kéo tời. Có công tắc đỉnh: chỉ là giới hạn khi công tắc không đóng. **Số tạm**, phải đo trên robot thật (xem "Đo thời gian kéo tới đỉnh" bên dưới) | Không có công tắc đỉnh: đặt **bằng** thời gian đo được tới đỉnh (`T_TOP`). Có công tắc đỉnh: `T_TOP` + 0.5 s |
+| `MANUAL_LIFT_CAP_MS` | `AUTO_LIFT_MS` + 1000 (3500) | Chỉ khi **không** có công tắc đỉnh: tời đã chạy tổng cộng bấy nhiêu ms trong trận (tính cả tự leo) thì giữ ↑ không kéo nữa (tránh servo tời kẹt ở đỉnh, ~2.5 A). Có công tắc đỉnh: không dùng | Mặc định đã là `AUTO_LIFT_MS` + 1 s, nên chỉ cần đo và đặt đúng `AUTO_LIFT_MS`. Robot chưa tới đỉnh mà tời đã dừng: `AUTO_LIFT_MS` đang ngắn hơn thời gian thật, đo lại |
+| `LIFT_LOCKOUT_MS` | 250 | Tời đã kéo bấy nhiêu ms thì robot coi là đang treo: **khoá bánh**, ghi "đang treo" vào EEPROM, tời không cần công tắc móc nữa. Phải **nhỏ hơn** thời gian kéo đến lúc cả 4 bánh rời sàn | Đo: móc lên thanh, bấm ↑ từng nhịp ngắn, ghi thời gian kéo tổng khi cả 4 bánh vừa hở sàn (`T_OFF`), đặt khoảng `T_OFF` − 100. Đừng đặt quá nhỏ: tời bỏ qua công tắc móc sớm hơn |
 | `MANUAL_LIFT_BURST_MS` | 300 | Sau giới hạn trên: mỗi lần nhả rồi bấm lại ↑ được kéo thêm bấy nhiêu ms | Kéo lại sau khi tụt quá chậm: tăng (500) |
 | `AUTO_TRAVERSE_MS` | 3000 | Thời gian trượt (không tính lúc tạm dừng). Có công tắc cuối thanh: tự leo có thể xong sớm hơn khi tới cuối thanh | Dừng trước vạch vùng Nước: tăng |
 | `AUTO_SEAT_MS` | 150 | Công tắc móc phải đóng liền bấy nhiêu ms mới kéo | Công tắc rung, kéo quá sớm: tăng (250) |
@@ -161,6 +163,14 @@ Công tắc móc (`HAS_HOOK_SWITCH`) xác nhận móc đã vào thanh và huỷ 
 | `SETTLE_STILL_MS` | 300 | ... trong bấy nhiêu ms liền | — |
 | `AUTO_SETTLE_MAX_MS` | 2000 | Có IMU: chờ tối đa (cũng là tổng thời gian tạm dừng khi trượt) | — |
 | `TRAVERSE_PAUSE_DPS` | 60 | Có IMU: xoay nhanh hơn mức này thì tạm dừng trượt | Trượt bị dừng liên tục: tăng (90) |
+
+**Đo thời gian kéo tới đỉnh (`T_TOP`)**, làm một lần khi cơ cấu leo đã xong, pin đầy:
+1. Treo móc lên thanh, robot còn đứng trên sàn, bật chế độ leo (L2 + R2).
+2. Giữ ↑ và bấm giờ (quay video bằng điện thoại là chính xác nhất) từ lúc tời bắt đầu quay đến lúc cụm móc chạm điểm chặn trên. Thả ↑ ngay khi chạm (đừng để servo kẹt lâu).
+3. Làm 3 lần, lấy số **nhỏ nhất** (pin đầy kéo nhanh nhất; số lớn hơn sẽ làm tời kẹt ở đỉnh).
+4. Không có công tắc đỉnh: `AUTO_LIFT_MS` = `T_TOP`. Có công tắc đỉnh: `AUTO_LIFT_MS` = `T_TOP` + 500. `MANUAL_LIFT_CAP_MS` tự theo (+ 1000).
+
+Trình mô phỏng dùng đúng câu chuyện đó với số tạm: hành trình 150 mm, tời 60 mm/s, nên `T_TOP` = 2.5 s = `AUTO_LIFT_MS`; giữ ↑ bằng tay khi không có công tắc đỉnh thì tời kẹt ở đỉnh tối đa khoảng 1 s rồi giới hạn mềm dừng tời.
 
 ### Màn hình trạng thái (`HAS_DISPLAY 1`)
 

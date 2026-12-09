@@ -1031,4 +1031,94 @@ console.log('(separator)');
   restart(0); run(pad(), 400);
 }
 
+// ---- climb switch logs after a restart tests ----
+{
+  console.log('climb switch logs after a restart');
+  const C = fw.cfg, up = pad(0,0,0,B.UP), right = pad(0,0,0,B.RIGHT), none = pad();
+  const n = s => logs.filter(m => m.indexOf(s) >= 0).length;
+  restart(0); run(none, 400); run(pad(0,0,0,B.SELECT|B.START), 2100); run(none, 400); run(pad(0, 1), 500); tap(B.L2|B.R2);
+  hook = true; heading = NaN; liftTop = false; barEndSw = false; logs = [];
+  run(up, C.LIFT_LOCKOUT_MS + 200); liftTop = true; run(up, 40);
+  check(sS[3] === 0 && n('climb: top of the lift, winch stopped') === 1, 'switch logs: the top switch stops a running winch, logged');
+  run(none, 40); liftTop = true; logs = [];
+  restart(C.RESUME_GAP_MS); run(none, 400);     // brown-out while hanging at the top
+  check(st().lifted && fw.climb.atTop() && st().liftTop && n('still hanging after a restart') === 1 && n('top of the lift') === 0,
+    'switch logs: restart at the top, switch closed, no "winch stopped" (the winch was not running)');
+  run(up, 200); check(sS[3] === 0 && n('top of the lift') === 0, 'switch logs: UP at the top stays stopped, nothing logged');
+  liftTop = false; run(up, 100); check(sS[3] === C.WINCH_UP, 'switch logs: slipped below the top, UP lifts');
+  liftTop = true; run(up, 40); check(sS[3] === 0 && n('climb: top of the lift, winch stopped') === 1, 'switch logs: ... and the switch stopping it is logged');
+  run(none, 40); run(right, 200); barEndSw = true; run(right, 40);
+  check(sS[4] === 0 && n('climb: end of the bar, traverse stopped') === 1, 'switch logs: the bar-end switch stops a running traverse, logged');
+  run(none, 40); logs = [];
+  restart(C.RESUME_GAP_MS); run(none, 400);     // brown-out at the bar end
+  check(fw.climb.atEnd() && st().barEnd && n('end of the bar') === 0, 'switch logs: restart at the bar end, no "traverse stopped"');
+  run(right, 200); check(sS[4] === 0 && n('end of the bar') === 0, 'switch logs: RIGHT at the end stays stopped, nothing logged');
+  run(none, 40); liftTop = false; barEndSw = false; hook = false;
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(none, 400);
+}
+
+// ---- lift time story tests (page physics vs AUTO_LIFT_MS / MANUAL_LIFT_CAP_MS) ----
+{
+  console.log('lift time: simulator lift vs config');
+  const C = fw.cfg, num = n => +main.match(new RegExp('const ' + n + ' = ([0-9.]+)'))[1];
+  const top = num('LIFT_TOP'), speed = num('WINCH_MM_S'), tTop = top / speed * 1000;   // ms of winching to the top stop
+  check(Math.abs(tTop - C.AUTO_LIFT_MS) <= 50, 'lift time: the simulated lift reaches the top in AUTO_LIFT_MS (' + tTop + ' ms)');
+  check(C.MANUAL_LIFT_CAP_MS === C.AUTO_LIFT_MS + 1000, 'lift time: soft cap = AUTO_LIFT_MS + 1 s (at most ~1 s of stall by hand)');
+  check((top - 3) / speed * 1000 < C.AUTO_LIFT_MS, 'lift time: the simulated top switch closes before AUTO_LIFT_MS');
+  // auto-climb without the top switch winches exactly AUTO_LIFT_MS: never into the top stop of the simulator
+  restart(0); run(pad(), 400); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400); run(pad(0, 1), 500); tap(B.L2|B.R2);
+  fw.cfg.HAS_LIFT_LIMIT = false; hook = true; heading = NaN; liftTop = false; barEndSw = false;
+  tap(B.START); let winchMs = 0;
+  for (let t = 0; t < C.AUTO_SEAT_MS + C.AUTO_LIFT_MS + 600; t += 20) { run(pad(), 20); if (sS[3] > 0) winchMs += 20; }
+  check(winchMs === C.AUTO_LIFT_MS && winchMs / 1000 * speed <= top + 1e-9, 'lift time: auto LIFT winches AUTO_LIFT_MS, the robot just reaches the top (' + winchMs + ' ms)');
+  run(pad(), 40); hook = false;
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+}
+
+// ---- drive locked before lift-off tests (page physics: LIFT_OFF, WINCH_MM_S) ----
+{
+  console.log('drive locked before the wheels leave the floor');
+  const C = fw.cfg, num = n => +main.match(new RegExp('const ' + n + ' = ([0-9.]+)'))[1];
+  const liftOff = num('LIFT_OFF'), speed = num('WINCH_MM_S'), offMs = liftOff / speed * 1000;
+  check(C.LIFT_LOCKOUT_MS + 20 < offMs, 'lift-off: LIFT_LOCKOUT_MS (+ one tick) comes before the simulated lift-off (' + offMs.toFixed(0) + ' ms)');
+  // the driver holds the stick while winching (by hand, then auto-climb): integrate the lift like the page
+  for (const auto of [false, true]) {
+    restart(0); run(pad(), 400); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400); run(pad(0, 1), 500); tap(B.L2|B.R2);
+    hook = true; heading = NaN; liftTop = false; barEndSw = false;
+    if (auto) tap(B.START);
+    let lift = 0, inAir = 0, driven = 0;
+    for (let t = 0; t < 1500; t += 20) {
+      run(pad(0.5, 1, 0.3, auto ? 0 : B.UP), 20);
+      lift += Math.max(0, sS[3]) * speed * 0.02;
+      const wheels = motor.some(v => Math.abs(v) > 1e-6);
+      if (!auto && t < 200 && wheels) driven++;
+      if (lift > liftOff) { inAir++; if (wheels) driven = -1000; }
+    }
+    check(inAir > 0 && driven >= 0, 'lift-off: no wheel output once the wheels are off the floor (' + (auto ? 'auto-climb' : 'UP by hand') + ')');
+    run(pad(), 40); hook = false;
+    run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+  }
+}
+
+// ---- resume gap tests (restart at any point of a second: never late) ----
+{
+  console.log('resume gap: never late after a restart');
+  const C = fw.cfg;
+  check(C.RESUME_GAP_MS === 1000, 'resume gap: RESUME_GAP_MS as config.h (no IMU)');
+  const bootMs = +main.match(/const SIM_BOOT_MS = (\d+)/)[1];
+  check(bootMs <= C.RESUME_GAP_MS, 'resume gap: the simulated restart is not longer than RESUME_GAP_MS');
+  for (const frac of [20, 500, 980]) {
+    restart(0); run(pad(), 400); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+    run(pad(0, 1), 20); const fieldStart = now;
+    run(pad(), 60000 - 20 + frac);
+    restart(C.RESUME_GAP_MS); run(pad(), 400);
+    const ahead = (180 - (now - fieldStart) / 1000) - st().secondsLeft;
+    check(st().resumed && ahead >= 0 && ahead <= 1.02, 'resume gap: ' + frac + ' ms into a second, robot ' + ahead.toFixed(2) + ' s ahead (0..1)');
+    run(pad(), (180 - 64) * 1000);
+    while (st().matchState !== 'over' && now - fieldStart < 182000) run(pad(), 20);
+    check(st().matchState === 'over' && now - fieldStart <= 180000 && motor[0] === 0, 'resume gap: stops before the field 3:00 (' + frac + ' ms)');
+  }
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+}
+
 console.log(fails ? fails + ' FAILED' : 'all checks passed'); process.exit(fails ? 1 : 0);

@@ -22,6 +22,7 @@ static bool     upHeld;                      // D-pad UP held last tick (edge de
 static bool     burstOk;                     // this press started after the cap: one burst allowed
 static uint16_t burstMs;                     // winch time of this burst
 static bool     capLogged;                   // "lift time cap" logged (once per match)
+static bool     winchOn, travOn;             // winch up / traverse towards the bar end last tick (the switch logs)
 
 // Saved record, next to the match timer: {HANG_MAGIC, 1, check}. Written once,
 // when the robot first hangs; erased together with the timer (match::forget()).
@@ -35,6 +36,7 @@ void reset(const cfg::Profile&) {
   hookClosedMs = hookOpenMs = stillMs = 0; lastDeg = NAN; endMs = 0; aborted = false; savedHang = false;
   top = topStuck = false; barEnd = endStuck = false;
   upHeld = burstOk = capLogged = false; burstMs = 0;
+  winchOn = travOn = false;
 }
 bool mode() { return climbMode; }
 bool capped() { return !HAS_LIFT_LIMIT && winchMs >= cfg::MANUAL_LIFT_CAP_MS; }
@@ -77,6 +79,7 @@ uint8_t rumble(uint32_t now) {
 void stop() {
   hal_servoSpeed(S_WINCH, 0);       // ratchet keeps the robot on the bar
   hal_servoSpeed(S_TRAVERSE, 0);
+  winchOn = travOn = false;
   if (running()) { ph = IDLE; hal_log("auto-climb: stopped"); }   // failsafe / match over
 }
 
@@ -167,16 +170,17 @@ void update(const Cmd& c, const Tick& t) {
   float rate = haveRate ? wrap180(deg - lastDeg) / t.dt : 0;     // yaw rate, deg/s
   lastDeg = deg;
   // top of the lift (HAS_LIFT_LIMIT): the winch never drives into the top stop
-  // (a stalled MG996R draws about 2.5 A and can brown the board out)
+  // (a stalled MG996R draws about 2.5 A and can brown the board out). Logged only when
+  // the switch stops a running winch: after a restart at the top it is simply closed.
   bool wasTop = top;
   top = HAS_LIFT_LIMIT && climbMode &&
         limitClosed(hal_liftLimit(), topStuck, "climb: top switch closed on the floor, ignored (check it)");
-  if (top && !wasTop) hal_log("climb: top of the lift, winch stopped");
-  // end of the bar (HAS_TRAVERSE_END): never traverse further towards it
+  if (top && !wasTop && winchOn) hal_log("climb: top of the lift, winch stopped");
+  // end of the bar (HAS_TRAVERSE_END): never traverse further towards it (same logging rule)
   bool wasEnd = barEnd;
   barEnd = HAS_TRAVERSE_END && climbMode &&
            limitClosed(hal_traverseEnd(), endStuck, "climb: bar-end switch closed on the floor, ignored (check it)");
-  if (barEnd && !wasEnd) hal_log("climb: end of the bar, traverse stopped");
+  if (barEnd && !wasEnd && travOn) hal_log("climb: end of the bar, traverse stopped");
 
   if (c.winchUp && !upHeld) { burstOk = capped(); burstMs = 0; }   // a new UP press: one burst if past the cap
   upHeld = c.winchUp;
@@ -199,6 +203,7 @@ void update(const Cmd& c, const Tick& t) {
   if (barEnd && trav > 0) trav = 0;               // ... and at the bar end (backing off is allowed)
   if (winch > 0) winchMs += dtMs;
   if (!savedHang && lifted()) saveHang();         // once per match: survives a brown-out
+  winchOn = winch > 0; travOn = trav > 0;
   hal_servoSpeed(S_WINCH, winch);
   hal_servoSpeed(S_TRAVERSE, trav);
 }
