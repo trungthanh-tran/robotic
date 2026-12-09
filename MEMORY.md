@@ -23,6 +23,7 @@ Facts and decisions that are not obvious from the code. Newest first inside each
 
 ## Open questions (ask the organisers)
 - Height limit 500 mm including the climb hook vs. bar at 650 mm: how can a legal robot reach the bar?
+- ThingBot: is the PCA9685 output-enable (OE) pin wired to a GPIO? If not, an I2C bus hang leaves the motors running.
 - ThingBot (pinout now known from vendor code, see ThingBot facts): may we fit an I2C hub / extra sensors on the I2C port and a microswitch on a sensor port? Which PS2X_lib copy is allowed? Motor driver current limit and servo 5 V supply rating (an MG996R stall is about 2.5 A; two at once?). Is there any battery-voltage input?
 - Are ThingBot outputs rated for 8.4 V (full 2S pack) on servos and TT motors? How to power servos on the Mega build?
 - Bar diameter (the simulator assumes 25 mm).
@@ -35,6 +36,14 @@ Facts and decisions that are not obvious from the code. Newest first inside each
 - VL53L0X and TCS34725 share I2C address 0x29. `drivers/tof_vl53l0x.cpp` moves the VL53L0X to 0x30 with one write at start-up (the TCS34725 also receives it, into an unused register). Untested on hardware; fallback: VL53L0X XSHUT on a pin, or a TCA9548A.
 - Never compiled in the real Arduino IDE or run on hardware; checked only with g++ against stub headers.
 - Not built yet: IR line sensors, settings menu on the display (only a status screen so far). In progress: distance-based mountain release macro. IMU heading feature: tested on host and in the simulator only; MPU6050 driver never run on hardware (gains, drift and sign need a real check).
+
+## Proposals (climb, boards, robot output; not built)
+- Remember "hanging" across a board restart: today `winchMs` starts at 0 after a brown-out, so `lifted()` is false and the drive is not locked while the robot hangs. Save one flag byte next to the match record when `lifted()` becomes true, restore it in `climb` when the match resumes. Small; the most useful item here.
+- Top-of-lift limit switch: stop the winch on a switch instead of `AUTO_LIFT_MS`. A stalled MG996R at the top draws about 2.5 A and can brown out the board. Needs one input (ThingBot: only IO0 is left after the hook switch on IO4).
+- Traverse end: the traverse is timed (`AUTO_TRAVERSE_MS`); a wheel-turn counter or a side distance sensor could stop it at the Water zone or before the bar end. Needs an input or a second VL53L0X (XSHUT pin).
+- ThingBot I2C safety: motors and servos run through the PCA9685, which keeps its last PWM if the I2C bus hangs; the PS2 failsafe then cannot stop the wheels. Proposal: check `Wire.endTransmission()` results in `Pca9685`, log `PCA9685 write failed`, and re-init the bus; ask whether the PCA9685 OE pin reaches an ESP32 GPIO (then pull it HIGH to stop everything).
+- Battery voltage on the status screen when `hal_batteryVolts() > 0` (Mega with divider only; ThingBot has no input).
+- Settings menu on the display (SW button on GPIO 3): pick profile / target without the PS2 combos.
 
 ## ThingBot facts (sources, confidence)
 - ThingBot = ThingEdu "ThingBot Core" (ESP32-C3, 3.3 V, USB-C) on "ThingBot Shield". Product page https://thingedges.com/products/mach-thingbot-meo (ports: 4 motor, 5 servo GND-5V-S, 6-pin PS2, 4-pin I2C, 2 sensor ports, buzzer, button, power switch; input 5-9 V). Confirmed.
