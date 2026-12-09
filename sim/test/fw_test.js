@@ -716,4 +716,18 @@ console.log('(separator)');
   check(st().countOff === 0 && screen[1] === 'hop 0 or0 gr0', 'count error cleared by a reset: ' + screen[1]);
 }
 
+// ---- reset combo before the match tests (SELECT + START while WAIT) ----
+{
+  console.log('reset combo before the match');
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);   // new match (WAIT)
+  check(st().matchState === 'wait', 'reset combo: waiting');
+  const tgt = st().targetOrange, prof = st().profile, n = s => logs.filter(m => m === s).length;
+  logs = [];
+  run(pad(0,0,0,B.START), 40); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 100);
+  check(st().matchState === 'wait' && n('reset') === 0 && st().targetOrange === tgt && st().profile === prof, 'reset combo: before the timer it does nothing');
+  run(pad(0,0,0,B.SELECT), 40); check(st().matchState === 'run', 'reset combo: SELECT first starts the timer');
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 100);
+  check(st().matchState === 'wait' && n('reset') === 1 && st().targetOrange === tgt, 'reset combo: then the held combo resets');
+}
+
 console.log(fails ? fails + ' FAILED' : 'all checks passed'); process.exit(fails ? 1 : 0);

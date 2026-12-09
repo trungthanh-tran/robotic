@@ -131,8 +131,8 @@ Khi sửa logic, sửa **cả hai**: file C++ trong `features/` và object cùng
 
 ## Thêm một tính năng mới
 
-1. Tạo `src/features/<tên>/<tên>.h` và `.cpp` với `namespace <tên> { reset(); update(...); stop(); }`.
-2. Cài đặt của nó: thêm một nhóm trong `config.h`.
+1. Tạo `src/features/<tên>/<tên>.h` và `.cpp` với `namespace <tên> { reset(const cfg::Profile&); update(const Cmd&, const Tick&); stop(); }` (thêm `assist(Cmd&, const Tick&)` nếu nó sửa lệnh lái trước các tính năng khác).
+2. Cài đặt của nó: thêm một nhóm trong `config.h`. Linh kiện mới: một cờ `HAS_*` (mặc định 0) và thêm cờ đó vào danh sách trong `firmware/test/run_all.sh`.
 3. Nút bấm: thêm vào `Cmd` (`core/robot.h`) và `decodePad` (`core/controls.cpp`).
-4. Gọi `reset/update/stop` trong `core/robot.cpp`.
-5. Thêm test vào `host_test.cpp`, thêm object cùng tên trong trình mô phỏng.
+4. Đăng ký một lần trong mảng `FEATURES` của `core/features.cpp` (thứ tự chạy; `drive` luôn cuối). Luật an toàn chung để trong `core/robot.cpp`.
+5. Thêm test vào `host_test.cpp` và `sim/test/fw_test.js`, thêm object cùng tên trong trình mô phỏng (mảng `FEATURES` trong `sim/simulator.html`), rồi chạy `bash firmware/test/run_all.sh --boards`.

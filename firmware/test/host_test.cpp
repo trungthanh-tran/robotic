@@ -1300,6 +1300,24 @@ int main() {
 #endif
   }
 
+  // ---- reset combo before the match tests (SELECT + START while WAIT) ----
+  {
+    puts("reset combo: before the timer runs, SELECT+START is quick config and does nothing");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // new match (WAIT)
+    CHECK(!robot_status().matchRunning && !robot_status().matchOver);
+    bool tgt = robot_status().targetOrange; uint8_t prof = robot_status().profile;
+    logClear();
+    run(pad(0, 0, 0, B_START), 40);                                  // START first, then SELECT
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 100);
+    CHECK(!robot_status().matchRunning && logCount("reset") == 0);  // timer not started, nothing reset
+    CHECK(robot_status().targetOrange == tgt && robot_status().profile == prof);
+    puts("reset combo: SELECT first starts the timer, the held combo then resets to WAIT");
+    run(pad(0, 0, 0, B_SELECT), 40);
+    CHECK(robot_status().matchRunning);
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 100);
+    CHECK(!robot_status().matchRunning && logCount("reset") == 1 && robot_status().targetOrange == tgt);
+  }
+
   printf(fails ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", fails);
   return fails ? 1 : 0;
 }

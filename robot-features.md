@@ -59,7 +59,7 @@ Rule IDs (R01, RE03, P13…) refer to the official rules.
 | M1–M4 | DC TT 1:48 (metal gears preferred) + 65 mm mecanum | drive | Sample top speed ≈ 0.68 m/s. Metal gears survive bumps better. |
 | S1 | **MG996R 180°** | flag / ball arm | Must stay within 500 mm extension in one direction |
 | S2 | **SG90 360°** | intake roller (in / reverse) | Also used for colour reject (§3.2) |
-| S3 | **SG90 180°** | hopper outlet gate | Lets balls out only at the target, at Slot 3 height |
+| S3 | **SG90 180°** | hopper outlet gate | Lets balls out only at the target, at Slot 3 height (that outlet is not designed yet: MEMORY.md, Known issues) |
 | S4 | **MG996R 360°** | climb lift / winch | Only if a legal climber design exists (§0). Needs a mechanical ratchet. |
 | S5 | **MG996R 360°** | traverse along the bar | Or free it if alliance partners push you across the line (allowed, B.4.3 rule 4) |
 
@@ -94,7 +94,7 @@ Autonomy is allowed (RE04), so features range from simple assists to full macros
 | D3 | **Field-oriented drive** (IMU) | The stick pushes "up-field" whatever way the robot faces. Reset heading at the start position. |
 | D4 | Heading hold (IMU) | With no rotation input, hold the current heading. Corrects drift when the robot is bumped (contact between robots is allowed, G16). |
 | D5 | Precision mode | Hold L1 for 30 % speed, for alignment at the mountain, flag hole and bar |
-| D6 | Line auto-stop | Optional: stop on the Fire Zone or Loading Zone line (IR sensors) |
+| D6 | Line auto-stop | Built inside the R3 macro only (`HAS_LINE_SENSORS`): square up on the mountain-area line, or creep to the first line and release when there is no distance sensor. It stops at any line: the driver aims. |
 | D7 | Match timer | Starts on the first stick input. PS2 rumble at 0:30 left to start climbing and at 0:05 left. **All outputs stop at 3:00** (G12: moving late is a warning or penalty). |
 
 ### 3.2 Balls (sorting and scoring)
@@ -103,9 +103,9 @@ Autonomy is allowed (RE04), so features range from simple assists to full macros
 |---|---|---|
 | B1 | **Colour target mode** | SELECT toggles the target between **ORANGE** (→ Fire Zone) and **GREEN** (→ mountain). The colour sensor reads each ball at the intake. |
 | B2 | **Auto-reject** | A wrong-colour ball makes the roller reverse for about 0.3 s and spit it back out. The hopper only ever holds the target colour, so there are no −3 placement errors. |
-| B3 | Ball counter + full stop | Rumble pulses on request. Stop the intake at hopper capacity. |
+| B3 | Ball counter + full stop | Counted at the colour sensor (touching same-colour balls split by `BALL_PASS_MS`), exact with the optional hopper beam; checked when a release empties the hopper. Stops the intake at hopper capacity and pulses the rumble every second while full. |
 | B4 | Gentle release | R2 opens the gate and runs the roller slowly in reverse, because the Fire Zone has no walls. |
-| B5 | Mountain release macro | Approach to a fixed distance (distance sensor) → open the gate at Slot 3 height first (15 pts) → back off. Then Slot 2, then Slot 1. One ball in each slot unlocks the **40-point flag**. |
+| B5 | Mountain release macro | Built (R3 held, `features/approach`): approach to a fixed distance (distance sensor, optionally squared up on a line), then the selective release. Slot steps (R3 + D-pad ↓): one ball from the Slot 1 distance, one from Slot 2, the rest from Slot 3, so one ball in each slot unlocks the **40-point flag**. Needs an outlet above Slot 3 that is not designed yet (MEMORY.md, Known issues). |
 | B6 | Orange removal | Optional: pull orange balls off a mountain (each one is −3) |
 
 ### 3.3 Flag
@@ -123,7 +123,7 @@ Autonomy is allowed (RE04), so features range from simple assists to full macros
 |---|---|---|
 | C1 | Climb mode | L2 + R2 to arm it, so it can't start by accident |
 | C2 | Hook interlock | Winch runs only while the hook switch is closed |
-| C3 | **Auto-climb macro** | One button: lift → traverse along the bar until past the line → stop. The robot must start in the Land zone (B.4.3 rule 1). |
+| C3 | **Auto-climb macro** | Built: START in climb mode = wait for the hook switch → lift (timed) → wait for the swing to settle (IMU, or a fixed time) → traverse (timed) → stop. The robot must start in the Land zone (B.4.3 rule 1). |
 | C4 | Hold with power off | A mechanical ratchet holds for **5 s after power-off** (P13). Firmware never drives the winch down during the hold. |
 | C5 | Drive lockout | Drive motors off while lifted |
 
@@ -133,9 +133,9 @@ Autonomy is allowed (RE04), so features range from simple assists to full macros
 |---|---|---|
 | S1 | PS2 link-loss failsafe | No packet for 100 ms → stop all motors. (Interference between controllers is common, RE04.) |
 | S2 | Current sequencing | Never stall several MG996Rs and the drive motors at once. Voltage sag can reset ThingBot, and a mid-match reset can't be repaired (G17) or replayed (G04). |
-| S3 | Low-battery warning | If ThingBot reports battery voltage: rumble below 7.0 V |
+| S3 | Low-battery warning | Built for the Mega with a divider (`HAS_BATTERY_SENSE`): rumble below `BATT_WARN_V` (7.0 V) and volts on the status screen. ThingBot has no known battery input. |
 | S4 | Soft start | Hold outputs for 300 ms at power-up |
-| S5 | Match timer survives a restart | Elapsed seconds saved to EEPROM every second; after a brown-out reset the timer resumes, so the robot still stops at 3:00. SELECT+START held 2 s resets the match at any time. |
+| S5 | Match timer survives a restart | Elapsed seconds saved to EEPROM every second; after a brown-out reset the timer resumes, so the robot still stops at 3:00. SELECT+START held 2 s resets the match once the timer has started (before that, holding START is quick config and there is nothing to reset). |
 
 ---
 
@@ -160,17 +160,18 @@ The rules: **charge fully before every match**, no swaps during a match, swap or
 ## 5. PS2 map
 
 The current, implemented map is in [docs/driver-guide.md](docs/driver-guide.md) §1 (Vietnamese). Differences from the plan above:
-- START releases **all** target-colour balls (B5's distance-based mountain macro is not built yet).
+- START releases **all** target-colour balls; R3 held is the mountain macro (B5, needs `HAS_DISTANCE` or `HAS_LINE_SENSORS`), R3 + D-pad ↓ the slot steps.
 - L2 alone purges wrong-colour balls; D-pad ← toggles sorting at the intake; □ spits a ball.
-- Field-oriented drive, heading hold and IMU reset (D3, D4, □) are not built yet: there is no IMU in the code.
-- START + △/○/✕/□ before the match selects a quick-config profile.
+- Field-oriented drive and heading hold (D3, D4) need `HAS_IMU`: L3 toggles field-oriented drive, D-pad → sets "forward".
+- START + △/○/✕/□ before the match selects a quick-config profile; the board's own button (settings menu) does the same without the controller.
+- In climb mode START is auto-climb (C3) and D-pad ↑ / ← → drive the winch / traverse by hand.
 
 ---
 
 ## 6. Ask the organisers (BTC) before building
 
 1. **Height vs. bar:** R01 limits height to 500 mm *including the climb hook*, but the bar is 650 mm high and the CONTACT level (+0.05) requires touching the bar with floor contact. How can a legal robot reach the bar? The simulator's 850 mm figure conflicts with the written rules.
-2. ThingBot input ports: count and type (digital, analog, I²C), and the sensor supply voltage.
+2. ThingBot input ports: partly known from the vendor's code (2 sensor ports IO0 / IO4, one I²C port, see MEMORY.md "ThingBot facts"). Still ask: may we add an I²C hub and extra sensors, and what is the sensor supply voltage?
 3. Are ThingBot outputs rated for 8.4 V on servos and TT motors?
-4. Does ThingBot expose battery voltage to user code?
+4. Does ThingBot expose battery voltage to user code? (None found in the vendor's code.)
 5. Bar diameter (not in the rules; the simulator assumes 25 mm). Use the Onshape field model linked in the rules.

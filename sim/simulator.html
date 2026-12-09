@@ -1079,7 +1079,7 @@ function step(pad, padOk, now) {
   const c = controls.decode(pad, prevHeld, climb.mode);
   prevHeld = pad.held;
   if (match.preMatch(pad, c)) { if (match.picked >= 0) applyProfile(match.picked); return; }   // target / sorting from the profile
-  if (match.resetRequested(pad, now)) {             // SELECT+START held: reset, at any time
+  if (match.resetRequested(pad, now)) {             // SELECT+START held: reset (once the timer runs: before it, preMatch() owns START)
     robot_reset(); match.forget(); stopAll(); hal_log('reset'); updateStatus(now); return;
   }
   match.update(c, now);

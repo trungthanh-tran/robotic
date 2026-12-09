@@ -50,7 +50,7 @@ Cột "Kiểm chứng":
 | Đang treo mà công tắc móc mở (tự leo) | Dừng trượt. Mở quá 0.25 s: huỷ, log "auto-climb: hook switch open while hanging". Trượt tay (← →) vẫn chạy. | Test |
 | Robot đung đưa / xoay lắc trên móc sau khi kéo | Có IMU: chờ hết xoay lắc (tối đa 2 s) rồi mới trượt; xoay mạnh khi đang trượt thì tạm dừng trượt. Không IMU: chờ cố định 0.8 s. IMU chỉ đo xoay quanh trục đứng, không đo lắc trước/sau. | Test, mô phỏng |
 | Mất tay cầm khi đang tự leo | Tời và trượt dừng, tự leo bị huỷ (không tự chạy tiếp khi có lại tín hiệu). Bấm START để tiếp. | Test |
-| Board khởi động lại khi đang treo | Code không biết robot đang treo (thời gian kéo tời bị xoá): bánh xe không bị khoá. Cóc vẫn giữ robot. Người lái đừng đẩy cần lái. | Chưa (xem MEMORY.md) |
+| Board khởi động lại khi đang treo | Robot nhớ là đang treo (bản ghi EEPROM): chế độ leo bật lại, bánh vẫn khoá. Cóc giữ robot. Xem dòng "Board khởi động lại khi robot đang treo" ở mục Trận đấu. | Test |
 | Hết 3:00 khi đang treo | Tắt tời và động cơ trượt. Cóc cơ khí giữ robot. | Test (phần code) |
 
 ## Tự tới núi (giữ R3, `HAS_DISTANCE`)
@@ -104,7 +104,8 @@ Cột "Kiểm chứng":
 | Chạm cần trong 10 s chuẩn bị | Đồng hồ robot **bắt đầu chạy** và sẽ dừng sớm. Không được chạm. | Test |
 | Chọn profile (START + nút hình) trước trận | Đồng hồ không chạy. | Test |
 | Hết 3:00 | Dừng mọi động cơ và roller. Tay cờ giữ góc hiện tại. Mọi nút bị bỏ qua. | Test |
-| Muốn chơi lại (sau trận, hoặc sau khi thử robot trong Pit) | Giữ SELECT + START 2 s, **bất cứ lúc nào**: reset tất cả, xoá đồng hồ đã lưu, giữ profile. | Test |
+| Muốn chơi lại (sau trận, hoặc sau khi thử robot trong Pit) | Giữ SELECT + START 2 s **khi đồng hồ robot đã chạy** (trong trận, sau 3:00, sau khi khôi phục đồng hồ): reset tất cả, xoá đồng hồ đã lưu, giữ profile, log "reset". | Test |
+| Giữ SELECT + START **trước khi đồng hồ chạy** (`WAIT`) | Không làm gì, không log "reset": đang giữ START là chế độ chọn profile. Không cần reset: trước trận robot chưa chạy gì và không có đồng hồ lưu (có thì robot đã chạy tiếp đồng hồ đó). Nếu bấm SELECT trước rồi mới START: SELECT làm đồng hồ chạy, giữ đủ 2 s thì reset về `WAIT` như bình thường. | Test |
 | Mất tín hiệu PS2 > 100 ms | Dừng tất cả. Khi có tín hiệu lại thì chạy tiếp, đồng hồ trận vẫn chạy. | Test |
 | Tay cầm chưa kết nối lúc bật nguồn | Thử kết nối lại mỗi 1 s. Robot đứng yên cho đến khi có tín hiệu. | Chưa (cần phần cứng) |
 | Board khởi động lại giữa trận (sụt áp) | Đọc số giây đã chạy từ EEPROM (lưu mỗi giây), cộng thêm `RESUME_GAP_MS` cho thời gian khởi động lại, chạy tiếp đồng hồ. Rung 3 nhịp, log "match resumed after a restart". Vẫn dừng đúng 3:00 (sai số ≈ 1 s). | Test, mô phỏng (nút "Sụt áp") |

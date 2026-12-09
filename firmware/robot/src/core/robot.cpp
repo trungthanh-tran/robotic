@@ -168,7 +168,7 @@ static void step(const Pad& pad, bool padOk, uint32_t now) {
     if (match::picked() >= 0) applyProfile(match::picked());   // target colour / sorting from the profile
     return;
   }
-  if (match::resetRequested(pad, now)) {    // SELECT+START held: reset, at any time
+  if (match::resetRequested(pad, now)) {    // SELECT+START held: reset (once the timer runs: before it, preMatch() owns START)
     robot_reset();
     match::forget();
     stopAll();

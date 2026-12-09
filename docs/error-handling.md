@@ -14,7 +14,7 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 
 | Log | Nghĩa | Đội làm gì |
 |---|---|---|
-| `board: Arduino Mega 2560` | Khởi động bình thường | — |
+| `robot firmware 0.3.0, board: Arduino Mega 2560` (hoặc `ThingBot`, `custom`) | Khởi động bình thường; số phiên bản là `FW_VERSION` | Kiểm tra đúng phiên bản và đúng board vừa nạp. |
 | `RESET CAUSE: brown-out (battery sag!)` | Board khởi động lại do sụt áp | Pin yếu hoặc nhiều MG996R bị kẹt cùng lúc. Sạc pin, kiểm tra cơ cấu kẹt. |
 | `RESET CAUSE: watchdog` | Code bị treo (chưa dùng watchdog, nên không mong gặp) | Báo người viết code |
 | `RESET CAUSE: reset button` | Bấm nút reset | — |
@@ -33,6 +33,10 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 | `intake jam: reversing` | Bóng kẹt ở cổ hút > 1.5 s, roller tự quay ngược | Nếu lặp lại liên tục: kiểm tra khe hở cổ hút, bóng móp. |
 | `intake jam: split balls not counted` | Đi kèm `intake jam`: robot đã tưởng đó là nhiều bóng cùng màu dính nhau (thấy cùng một màu quá lâu), nay biết là một bóng kẹt nên trừ lại số đếm | Không cần làm gì. Nếu hay gặp khi không kẹt: tăng `BALL_PASS_MS`. |
 | `release: timed release done (no colour sensor)` | `HAS_COLOUR_SENSOR 0`: nhả theo thời gian đã xong (số đếm của cảm biến tia về 0, hoặc đã nhả đủ thời gian của một phễu đầy), cổng đóng | Bình thường. Phễu vẫn còn bóng: tăng `RELEASE_MS_PER_BALL` hoặc `HOPPER_CAP`, hoặc lắp cảm biến tia. |
+| `sort at intake ON` / `sort at intake OFF: collect all` | Bấm D-pad ← (hoặc đổi ở menu cài đặt): bật / tắt lọc màu khi hút | — |
+| `release: no ball came but the beam counts some: check the gate` | `HAS_HOPPER_BEAM`: khi nhả, không bóng nào tới cảm biến màu trong `FEED_TIMEOUT_MS` nhưng cảm biến tia vẫn đếm còn bóng. Đi kèm `release: hopper empty` (số đếm về 0) | Cổng phễu không mở (servo, dây) hoặc bóng kẹt trong phễu. Kiểm tra sau trận. |
+| `hopper beam blocked: ball stuck at the hopper entrance` | `HAS_HOPPER_BEAM`: tia bị che liên tục > `JAM_MS` | Bóng kẹt ở cửa phễu, hoặc cảm biến tia lệch / bẩn. |
+| `hopper beam never triggered: counting with the colour sensor only` | `HAS_HOPPER_BEAM`: cảm biến màu đã thấy 3 bóng vào phễu mà tia chưa lần nào bị che. Robot thôi dùng tia, đếm bằng cảm biến màu đến hết trận | Kiểm tra dây, nguồn và hướng của cảm biến tia sau trận. |
 | `release: hopper empty` | Không còn bóng tới cảm biến | Bình thường khi phễu rỗng. Nếu phễu còn bóng: đáy phễu chưa đủ dốc, hoặc tăng `FEED_TIMEOUT_MS`. |
 | `count was N off (or+1 gr-2)` | Kiểm tra số đếm. Đi sau `release: hopper empty`: phễu đã rỗng nên số bóng **đã đẩy ra** (theo màu cảm biến đọc) là số thật; so với số đếm lúc bắt đầu nhả. Có cảm biến tia (`HAS_HOPPER_BEAM`): đi sau `ball count corrected by the hopper beam`. `N` = tổng số bóng lệch; `or`/`gr` = đếm − thật cho từng màu (`+` đếm thừa, `−` đếm thiếu; `or+1 gr-1` = một bóng bị đọc nhầm màu). Số đếm đã được sửa. Không lệch thì không có log. | Ghi lại sau mỗi trận tập. Hay thấy `+` (đếm thừa) khi hút bóng chậm: tăng `BALL_PASS_MS`. Hay thấy `−` (đếm thiếu) khi hút bóng cùng màu dính nhau: giảm `BALL_PASS_MS`, đo lại theo [quick-config.md](quick-config.md). Lệch màu: hiệu chỉnh lại cảm biến màu. `N` bằng cả số đếm mà không bóng nào ra: phễu/cổng kẹt, không phải lỗi đếm. |
 | `ball pass 124 ms (last 9: median 122 min 110 max 140)` | Chỉ khi `LOG_BALL_PASS 1`: một bóng đơn lẻ vừa đi qua cảm biến vào phễu trong 124 ms; trung vị / nhỏ nhất / lớn nhất của 9 bóng gần nhất | Đặt `BALL_PASS_MS` = median, xem [quick-config.md](quick-config.md) mục 4. Đặt lại `LOG_BALL_PASS 0` khi thi. |
@@ -43,6 +47,7 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 | `PCA9685 write failed: I2C bus reset` | ThingBot: 3 lệnh ghi liền tới PCA9685 bị lỗi (bus I²C nhiễu, dây lỏng, cảm biến chập). Code khởi động lại bus và chip; động cơ/servo tắt một nhịp rồi chạy lại | Thấy một lần: bỏ qua. Thấy liên tục: kiểm tra dây cổng I²C, rút từng cảm biến I²C ra thử, đi dây động cơ xa dây I²C. |
 | `PCA9685 not found after bus reset: no motors, no servos` | ThingBot: sau khi khởi động lại bus vẫn không thấy chip. Code thử lại 5 lần mỗi giây | Tắt nguồn, kiểm tra ThingBot Core cắm chặt vào Shield. |
 | `PCF8574 not found: line sensors off` | ThingBot, `HAS_LINE_SENSORS 1`: không thấy module mở rộng ở `LINE_EXP_ADDR` | Kiểm tra dây I²C, địa chỉ (0x20 hoặc 0x38 với PCF8574A). Robot vẫn chạy, R3 dùng cảm biến khoảng cách như khi không có cảm biến vạch. |
+| `ServoChannel: install the ESP32Servo library for servos on GPIO pins` | Board ESP32 dùng bảng chân (không phải ThingBot) nhưng chưa cài thư viện ESP32Servo: servo không chạy | Cài **ESP32Servo** trong Library Manager rồi nạp lại. ThingBot không cần (servo qua PCA9685). |
 | `RESET CAUSE: firmware crash (panic)` | ThingBot: board khởi động lại vì lỗi chương trình | Ghi lại thao tác vừa làm, cắm USB xem Serial Monitor, báo người viết code. |
 | `auto-climb: started` | Bấm START trong chế độ leo | — |
 | `auto-climb: hook not on the bar` | Tự leo bị huỷ vì móc không vào thanh trong `AUTO_SEAT_TIMEOUT_MS` (kèm rung mạnh) | Căn lại vị trí, thử lại. Nếu móc đã chạm mà vẫn báo: kiểm tra công tắc móc. |
@@ -87,7 +92,7 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 | Mất tín hiệu PS2 | Không có gói tin > 100 ms | Dừng mọi động cơ, roller, tời. Chạy lại khi có tín hiệu. |
 | Bộ thu PS2 chưa sẵn sàng | Lỗi cấu hình khi khởi động | Thử lại mỗi 1 s, robot đứng yên. |
 | Mới bật nguồn | 300 ms đầu | Giữ mọi đầu ra ở 0 (tránh giật khi nguồn chưa ổn định). |
-| Thiếu cảm biến màu | `tcs.begin()` lỗi | Coi như không có bóng: không đếm, không nhổ bóng. Vẫn hút và nhả được bằng tay (□ để nhổ). |
+| Thiếu cảm biến màu lúc chạy (`HAS_COLOUR_SENSOR 1`) | `tcs.begin()` lỗi, log `TCS34725 not found` | Coi như không có bóng: không đếm, không nhổ bóng, vẫn hút được. R2 / L2 chỉ mở cổng khoảng 0.9 s (`FEED_TIMEOUT_MS`) rồi báo `release: hopper empty`, nên chỉ ra vài bóng. Không sửa được ngay: đặt `HAS_COLOUR_SENSOR 0` và nạp lại để nhả hết theo thời gian. |
 | Bóng kẹt | Bóng ở cổ hút > `JAM_MS` | Quay ngược 0.4 s. |
 | Phễu rỗng khi nhả | Không có bóng > `FEED_TIMEOUT_MS` | Dừng nhả, đặt số đếm về 0. |
 | Số đếm thiếu | Cảm biến thấy bóng chưa đếm | Tự cộng vào số đếm. |

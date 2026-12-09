@@ -117,7 +117,7 @@ Chọn profile, màu mục tiêu và lọc màu **không cần tay cầm**, bằ
 2. Bật nguồn, chờ đèn tay cầm PS2 sáng đứng (đã kết nối).
 3. Chọn profile: giữ START + bấm △ / ○ / ✕ / □ (xem [quick-config.md](quick-config.md)). Tay cầm rung = đã nhận. Hoặc dùng menu cài đặt bằng nút SW trên board (mục 1e), nhìn màn hình.
 4. Kiểm tra nhanh 30 giây: chạy 4 hướng, hút 1 bóng mỗi màu (bóng sai màu phải bị nhổ ra), tay cờ △ ✕ ○.
-5. **Reset sau khi kiểm tra:** đồng hồ trận đã chạy từ lần chạm cần đầu tiên. **Giữ SELECT + START 2 giây** (dùng được bất cứ lúc nào). Chỉ tắt/bật nguồn thì **không** đủ: robot nhớ đồng hồ qua lần khởi động lại và sẽ rung 3 nhịp. Khi đó giữ SELECT + START 2 giây.
+5. **Reset sau khi kiểm tra:** đồng hồ trận đã chạy từ lần chạm cần đầu tiên. **Giữ SELECT + START 2 giây** (dùng được khi đồng hồ robot đã chạy; trước đó robot chưa có gì để reset và tổ hợp này không làm gì). Chỉ tắt/bật nguồn thì **không** đủ: robot nhớ đồng hồ qua lần khởi động lại và sẽ rung 3 nhịp. Khi đó giữ SELECT + START 2 giây.
 
 **Trên sân:**
 1. Đặt robot trong khu xuất phát, kích thước ≤ 300 × 300 × 500 mm, cờ dựng (tay cờ ở △).

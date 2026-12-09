@@ -202,7 +202,7 @@ constexpr float    TRAVERSE_PAUSE_DPS   = 60.0f; // IMU: traverse pauses while t
 constexpr uint16_t MATCH_S      = 180;  // 3:00
 constexpr uint16_t WARN_CLIMB_S = 150;  // rumble at 0:30 left
 constexpr uint16_t WARN_END_S   = 175;  // pulses from 0:05 left
-constexpr uint16_t RESET_HOLD_MS = 2000; // SELECT+START held: reset the match (any time)
+constexpr uint16_t RESET_HOLD_MS = 2000; // SELECT+START held: reset the match (once the timer runs; before it START is quick config)
 // Timer survives a restart: elapsed seconds are saved to EEPROM once per second
 // while the match runs (about 180 one-byte writes per match; EEPROM lasts 100 000).
 constexpr uint16_t RESUME_GAP_MS = 1500 + (HAS_IMU ? IMU_CAL_MS : 0); // time lost while the board restarts (bootloader + start-up + IMU calibration)
