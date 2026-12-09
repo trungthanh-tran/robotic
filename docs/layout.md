@@ -78,7 +78,7 @@ Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện 
 | Servo | Dây nối dài có khoá. Dán nhãn S1–S5 đúng thứ tự trong code: ARM, INTAKE, GATE, WINCH, TRAVERSE. |
 | Cảm biến | Đi xa dây động cơ (nhiễu). I²C ngắn ≤ 30 cm. |
 | VL53L0X | SDA 20, SCL 21 (chung bus với TCS34725), VIN 5 V (module có ổn áp), GND. Chân XSHUT để trống. **Trùng địa chỉ 0x29 với TCS34725:** code đổi VL53L0X sang 0x30 lúc khởi động (trước khi bật cảm biến màu). Nếu một trong hai cảm biến báo "not found": nối XSHUT của VL53L0X vào một chân số, hoặc dùng mạch chia I²C TCA9548A. |
-| Cảm biến vạch | Chân ra số (DO) của cảm biến trái vào **D34**, phải vào **D35** (Mega). VCC 5 V, GND. Chỉnh biến trở trên module tại sân. ThingBot: chưa có chân, xem `boards/custom.cpp` (`lineSensors()`). |
+| Cảm biến vạch | Chân ra số (DO) của cảm biến trái vào **D34**, phải vào **D35** (Mega). VCC 5 V, GND. Chỉnh biến trở trên module tại sân. ThingBot: qua module mở rộng PCF8574 ở cổng I²C (trái P0, phải P1, VCC 3.3 V), xem firmware/README.md. |
 | Nguồn | Dây đỏ/đen to hơn dây tín hiệu. Công tắc nằm trên dây dương, ngay sau pin. |
 | ThingBot | Động cơ vào M1–M4 (FL, FR, RL, RR), servo vào S1–S5 (ARM, INTAKE, GATE, WINCH, TRAVERSE), PS2 vào cổng PS2, công tắc móc vào cổng cảm biến IO4, mọi cảm biến I²C vào cổng I²C (cần hub/dây chia nếu nhiều cảm biến). Pin 2×18650 cắm vào jack nguồn, công tắc ON/OFF trên Shield. Logic 3.3 V: module cảm biến phải chịu 3.3 V. Chi tiết: firmware/README.md. |
 

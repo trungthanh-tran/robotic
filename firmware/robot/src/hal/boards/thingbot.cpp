@@ -25,7 +25,9 @@
 //   hopper beam   (HAS_HOPPER_BEAM) sensor port GPIO 0. GPIO 0 is a boot strapping pin:
 //                 it must be HIGH at power-up, so the beam receiver must not pull it LOW
 //                 then (no ball in the beam while switching on).
-//   I2C port      TCS34725 colour sensor, optional MPU6050 / VL53L0X / OLED status screen
+//   I2C port      TCS34725 colour sensor, optional MPU6050 / VL53L0X / OLED status screen,
+//                 and (HAS_LINE_SENSORS) a PCF8574 expander for the 2 IR line modules
+//                 (both sensor ports are taken: no spare GPIO), pins LINE_EXP_PIN at LINE_EXP_ADDR
 //                 (HAS_DISPLAY: the vendor's 0.96" SSD1306 at 0x3C; a 1.3" SH1106 needs DISPLAY_COL_OFFSET 2)
 //                 Use 3.3 V parts or modules with a regulator: the ESP32-C3 pins are not
 //                 5 V tolerant.
@@ -50,6 +52,10 @@
 #include "../drivers/imu_mpu6050.h"
 #include "../drivers/tof_vl53l0x.h"
 #include "../drivers/oled_ssd1306.h"
+#include "../drivers/pcf8574.h"
+#if defined(ARDUINO_ARCH_ESP32)
+#include <esp_system.h>
+#endif
 
 namespace {
 const uint8_t  I2C_SDA = 8, I2C_SCL = 9;
@@ -72,8 +78,8 @@ public:
   void begin() override {
     Serial.begin(115200);
     Serial.print(F("robot firmware " FW_VERSION ", board: ")); Serial.println(name());
-    Wire.begin(I2C_SDA, I2C_SCL);
-    Wire.setClock(400000);                  // PCA9685 and the sensors all take 400 kHz
+    printResetCause();
+    startI2c();
 #if HAS_DISTANCE
     if (!tof.begin()) Serial.println(F("VL53L0X not found: approach macro off"));   // before the colour sensor (0x29)
 #endif
@@ -96,11 +102,14 @@ public:
 #if HAS_IMU
     if (!imu.begin(cfg::IMU_CAL_MS)) Serial.println(F("MPU6050 not found: field-oriented drive and heading hold off"));
 #endif
+#if HAS_LINE_SENSORS
+    if (!lineExp.begin(cfg::LINE_EXP_ADDR)) Serial.println(F("PCF8574 not found: line sensors off"));
+#endif
     pad.begin(PS2_CLK, PS2_CMD, PS2_ATT, PS2_DAT);
   }
 
   uint32_t millis() override { return ::millis(); }
-  bool readPad(Pad& p) override { return pad.read(p); }
+  bool readPad(Pad& p) override { checkPca(); return pad.read(p); }   // once per loop
   void rumble(uint8_t s) override { pad.rumble(s); }
 
   // power -1..1 -> one channel PWM, the other off (vendor: forward = A off, B PWM)
@@ -136,8 +145,57 @@ public:
 #if HAS_DISPLAY
   void display(uint8_t row, const char* text) override { oled.line(row, text); }   // OLED on the I2C port
 #endif
+#if HAS_LINE_SENSORS
+  uint8_t lineSensors() override {          // bit0 = left, bit1 = right sees the line
+    uint8_t raw;
+    if (!lineExp.read(raw)) return 0;       // no expander / bus error: "no line"
+    uint8_t bits = 0;
+    for (uint8_t i = 0; i < 2; i++) {
+      bool low = !(raw & (1 << cfg::LINE_EXP_PIN[i]));
+      if (cfg::LINE_ACTIVE_LOW ? low : !low) bits |= 1 << i;
+    }
+    return bits;
+  }
+#endif
 
 private:
+  void startI2c() {
+    Wire.begin(I2C_SDA, I2C_SCL);
+    Wire.setClock(400000);                  // PCA9685 and the sensors all take 400 kHz
+#if defined(ARDUINO_ARCH_ESP32)
+    Wire.setTimeOut(10);                    // a stuck bus fails a write in 10 ms instead of hanging the loop
+#endif
+  }
+  // Error handling: every motor and servo goes through the PCA9685, which keeps
+  // its last PWM if the I2C bus fails. After 3 failed writes in a row: restart the
+  // bus and the chip (everything off; the next loop writes the outputs again).
+  void checkPca() {
+    if (!pca.failing()) return;
+    uint32_t now = ::millis();
+    if (now - lastRecover < 200) return;    // at most 5 tries a second
+    lastRecover = now;
+    Serial.println(F("PCA9685 write failed: I2C bus reset"));
+#if defined(ARDUINO_ARCH_ESP32)
+    Wire.end();
+#endif
+    startI2c();
+    if (!pca.begin(PCA_ADDR, PCA_OSC_HZ, PCA_HZ)) Serial.println(F("PCA9685 not found after bus reset: no motors, no servos"));
+  }
+  // Error handling: why did the board restart? A brown-out = battery sag (weak
+  // pack, or several MG996Rs stalled at once); a panic/watchdog = a firmware bug.
+  void printResetCause() {
+#if defined(ARDUINO_ARCH_ESP32)
+    switch (esp_reset_reason()) {
+      case ESP_RST_BROWNOUT: Serial.println(F("RESET CAUSE: brown-out (battery sag!)")); break;
+      case ESP_RST_PANIC:    Serial.println(F("RESET CAUSE: firmware crash (panic)")); break;
+      case ESP_RST_INT_WDT: case ESP_RST_TASK_WDT: case ESP_RST_WDT:
+                             Serial.println(F("RESET CAUSE: watchdog")); break;
+      case ESP_RST_EXT:      Serial.println(F("RESET CAUSE: reset button")); break;
+      default: break;
+    }
+#endif
+  }
+  uint32_t       lastRecover = 0;
   Pca9685        pca;
   Ps2Pad         pad;
   ColourTcs34725 colour;
@@ -145,6 +203,7 @@ private:
   ImuMpu6050     imu;
   TofVl53l0x     tof;
   OledSsd1306    oled;
+  Pcf8574        lineExp;
 };
 
 static ThingBotBoard theBoard;

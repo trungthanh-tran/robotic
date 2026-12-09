@@ -101,6 +101,8 @@ Macro không dùng tốc độ của profile và L1: luôn chạy theo các giá
 | Cài đặt | Mặc định | Ý nghĩa |
 |---|---|---|
 | `LINE_ACTIVE_LOW` | true | Chân ra của module ở mức LOW khi thấy vạch (vạch sáng trên sàn tối). Sân có vạch tối trên sàn sáng: đặt `false`. Chỉnh biến trở trên module ngay tại sân cho đèn báo chỉ sáng trên vạch. |
+| `LINE_EXP_ADDR` | 0x20 | ThingBot: địa chỉ I²C của module mở rộng PCF8574 nối 2 cảm biến vạch (PCF8574A: 0x38). Mega không dùng. |
+| `LINE_EXP_PIN` | {0, 1} | ThingBot: chân của module mở rộng cho cảm biến trái, phải |
 | `LINE_CREEP` | 0.20 | Lực bò tới vạch khi không có cảm biến khoảng cách. Nhỏ thì dừng chính xác hơn. |
 | `LINE_SQUARE_MS` | 1500 | Một cảm biến thấy vạch, cảm biến kia phải thấy trong thời gian này, nếu không thì huỷ |
 | `LINE_SQUARE_RANGE_MM` | 150 | Có cảm biến khoảng cách: chỉ xoay vuông góc khi cách núi dưới mức này (để không bám nhầm vạch khác trên đường đi) |

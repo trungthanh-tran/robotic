@@ -159,6 +159,10 @@ constexpr int16_t  LINE_SQUARE_RANGE_MM  = 150;    // with a distance target: sq
 // (half wheelbase + half track) / (half the distance between the two sensors).
 // Simulator: 198 / 100. Too much: the waiting corner backs off the line; too little: it creeps past.
 constexpr float    LINE_PIVOT            = 2.0f;
+// Boards without spare pins (ThingBot) read the two modules through a PCF8574
+// I2C expander on the I2C port: module OUT -> expander pin, expander at LINE_EXP_ADDR.
+constexpr uint8_t  LINE_EXP_ADDR         = 0x20;   // PCF8574 with A0..A2 to GND (PCF8574A: 0x38)
+constexpr uint8_t  LINE_EXP_PIN[2]       = {0, 1}; // expander pins P0 = left, P1 = right
 
 // ---- Climb (MG996R 360 winch + MG996R 360 traverse) ------------------------
 constexpr float    WINCH_UP        = 1.0f;   // never driven down: ratchet holds

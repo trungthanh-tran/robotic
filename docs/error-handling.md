@@ -35,6 +35,10 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 | `release: hopper empty` | Không còn bóng tới cảm biến | Bình thường khi phễu rỗng. Nếu phễu còn bóng: đáy phễu chưa đủ dốc, hoặc tăng `FEED_TIMEOUT_MS`. |
 | `OLED not found: no status screen` | `HAS_DISPLAY 1` nhưng không thấy màn ở `DISPLAY_ADDR` | Kiểm tra dây I²C, địa chỉ (0x3C / 0x3D). Robot vẫn chạy bình thường, chỉ không có màn hình. |
 | `PCA9685 not found: no motors, no servos` | ThingBot: không thấy chip PCA9685 trên bus I²C | Kiểm tra ThingBot Core cắm chặt vào Shield. Không dùng IO8/IO9 cho việc khác. Một cảm biến I²C chập có thể giữ cả bus: rút từng cảm biến ra thử. |
+| `PCA9685 write failed: I2C bus reset` | ThingBot: 3 lệnh ghi liền tới PCA9685 bị lỗi (bus I²C nhiễu, dây lỏng, cảm biến chập). Code khởi động lại bus và chip; động cơ/servo tắt một nhịp rồi chạy lại | Thấy một lần: bỏ qua. Thấy liên tục: kiểm tra dây cổng I²C, rút từng cảm biến I²C ra thử, đi dây động cơ xa dây I²C. |
+| `PCA9685 not found after bus reset: no motors, no servos` | ThingBot: sau khi khởi động lại bus vẫn không thấy chip. Code thử lại 5 lần mỗi giây | Tắt nguồn, kiểm tra ThingBot Core cắm chặt vào Shield. |
+| `PCF8574 not found: line sensors off` | ThingBot, `HAS_LINE_SENSORS 1`: không thấy module mở rộng ở `LINE_EXP_ADDR` | Kiểm tra dây I²C, địa chỉ (0x20 hoặc 0x38 với PCF8574A). Robot vẫn chạy, R3 dùng cảm biến khoảng cách như khi không có cảm biến vạch. |
+| `RESET CAUSE: firmware crash (panic)` | ThingBot: board khởi động lại vì lỗi chương trình | Ghi lại thao tác vừa làm, cắm USB xem Serial Monitor, báo người viết code. |
 | `auto-climb: started` | Bấm START trong chế độ leo | — |
 | `auto-climb: hook not on the bar` | Tự leo bị huỷ vì móc không vào thanh trong `AUTO_SEAT_TIMEOUT_MS` (kèm rung mạnh) | Căn lại vị trí, thử lại. Nếu móc đã chạm mà vẫn báo: kiểm tra công tắc móc. |
 | `auto-climb: hook seated, lifting` | Công tắc móc đóng đủ lâu, bắt đầu kéo tời | — |

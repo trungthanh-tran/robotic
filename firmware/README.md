@@ -79,9 +79,14 @@ ThingBot gồm **ThingBot Core** (chip ESP32-C3, logic 3.3 V, cổng USB-C) cắ
 | Công tắc móc | cổng cảm biến có **IO4** ↔ GND |
 | Cảm biến phễu (tuỳ chọn) | cổng cảm biến có **IO0**. IO0 là chân khởi động: lúc bật nguồn không được có bóng chắn tia. |
 | Cảm biến màu, IMU, VL53L0X, màn OLED | cổng I²C (SDA 8, SCL 9), chung bus với PCA9685. Chỉ dùng module chịu được logic 3.3 V. |
+| Cảm biến vạch (tuỳ chọn, `HAS_LINE_SENSORS 1`) | Hai cổng cảm biến đã dùng hết, nên qua **module mở rộng PCF8574** cắm vào cổng I²C: chân ra cảm biến trái vào **P0**, phải vào **P1**, VCC 3.3 V. Địa chỉ `LINE_EXP_ADDR` (0x20 khi A0–A2 nối GND; bản PCF8574A là 0x38). |
 | Đo pin | không có (chưa tìm thấy chân đo pin trên ThingBot) |
 
-Khác với Mega: PCA9685 chạy 50 Hz cho servo nên động cơ cũng được băm xung 50 Hz (code mẫu của hãng cũng vậy). EEPROM là vùng flash giả lập (64 byte), đồng hồ trận vẫn được lưu.
+Khác với Mega: PCA9685 chạy 50 Hz cho servo nên động cơ cũng được băm xung 50 Hz (code mẫu của hãng cũng vậy). EEPROM là vùng flash giả lập (64 byte), đồng hồ trận vẫn được lưu. Không cần cài thư viện servo (ESP32Servo): ThingBot điều khiển servo qua PCA9685.
+
+Xử lý lỗi riêng của ThingBot:
+- Mọi động cơ và servo đi qua chip PCA9685 trên bus I²C. Nếu bus I²C hỏng, chip giữ nguyên lệnh cuối nên bánh có thể vẫn quay. Code đặt thời gian chờ I²C 10 ms, đếm lệnh ghi lỗi; 3 lần lỗi liền là khởi động lại bus và chip (tắt hết, vòng lặp sau ghi lại lệnh), log `PCA9685 write failed: I2C bus reset`.
+- Lúc khởi động in lý do board khởi động lại: `RESET CAUSE: brown-out (battery sag!)`, `firmware crash (panic)`, `watchdog`, `reset button`.
 
 **Board ThingBot đời khác, hoặc có code riêng** (thư viện hãng, code mẫu, code đội khác): dùng adapter.
 1. `config.h`: `#define BOARD BOARD_CUSTOM`.
