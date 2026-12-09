@@ -6,6 +6,7 @@ static State    st = WAIT;
 static uint32_t startMs, resetHeldSince;
 static uint8_t  prof;
 static uint16_t prevHeldAtCfg;
+static int8_t   lastPick = -1;                     // profile picked by the last preMatch() call
 static bool     wasResumed;
 static uint32_t resumeMs;
 static int16_t  savedSec = -1;                     // last second written to storage
@@ -51,18 +52,23 @@ State state() { return st; }
 uint8_t profile() { return prof; }
 const cfg::Profile& currentProfile() { return cfg::PROFILES[prof]; }
 
+void setProfile(uint8_t p) {
+  if (p >= sizeof cfg::PROFILES / sizeof cfg::PROFILES[0]) return;
+  prof = p;
+  char buf[48];
+  snprintf(buf, sizeof buf, "profile %d: %s", p, cfg::PROFILES[p].name);
+  hal_log(buf);
+}
+int8_t picked() { return lastPick; }
+
 bool preMatch(const Pad& pad, const Cmd& c) {
   // quick config: hold START and press a face button before the match
+  lastPick = -1;
   if (st != WAIT || !(pad.held & B_START)) { prevHeldAtCfg = 0; return false; }
   bool sq = (pad.held & B_SQU) && !(prevHeldAtCfg & B_SQU);
   int8_t pick = c.armUp ? 0 : c.armStow ? 1 : c.armPlant ? 2 : sq ? 3 : -1;
   prevHeldAtCfg = pad.held;
-  if (pick >= 0) {
-    prof = pick;
-    char buf[48];
-    snprintf(buf, sizeof buf, "profile %d: %s", pick, cfg::PROFILES[pick].name);
-    hal_log(buf);
-  }
+  lastPick = pick;
   hal_rumble(pick >= 0 ? 255 : 0);
   return true;                                // config presses never start the timer
 }

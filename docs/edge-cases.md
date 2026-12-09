@@ -109,6 +109,9 @@ Cột "Kiểm chứng":
 | Board khởi động lại giữa trận (sụt áp) | Đọc số giây đã chạy từ EEPROM (lưu mỗi giây), cộng thêm `RESUME_GAP_MS` cho thời gian khởi động lại, chạy tiếp đồng hồ. Rung 3 nhịp, log "match resumed after a restart". Vẫn dừng đúng 3:00 (sai số ≈ 1 s). | Test, mô phỏng (nút "Sụt áp") |
 | Board khởi động lại khi robot **đang treo** trên thanh | Lần đầu robot treo (tời chạy đủ `LIFT_LOCKOUT_MS`) ghi một bản ghi nhỏ vào EEPROM (`NV_CLIMB_ADDR`, ghi 1 lần mỗi trận). Khi đồng hồ được khôi phục, robot khôi phục luôn "đang treo": bật chế độ leo, **khoá bánh**, coi như đã kéo tời xong (tự leo không kéo tời thêm vào điểm chặn trên; ↑ vẫn kéo tay được). Log "climb: still hanging after a restart, drive locked". Bản ghi bị xoá cùng đồng hồ (hết trận, SELECT + START). | Test, mô phỏng (nút "Sụt áp" khi đang treo) |
 | Pin xuống dưới `BATT_WARN_V` (chỉ khi đo được pin) | Rung 0.2 s mỗi 10 s trong trận; màn hình trạng thái hiện số vôn kèm `!`. Robot vẫn chạy bình thường (không tự giảm tốc). Pin sụt nhất thời khi tải nặng nên số vôn nhảy khi chạy. | Test, mô phỏng (bảng mạch mô phỏng có đo pin) |
+| Bấm nút menu (SW) trong trận | Bị bỏ qua, menu đóng. Nút đang giữ khi trận kết thúc / reset phải nhả ra rồi bấm lại mới tính. | Test, mô phỏng |
+| Nút menu bị rung (bounce) | Chỉ tính khi trạng thái giữ nguyên `MENU_DEBOUNCE_MS` (40 ms). Giữ lâu chỉ đổi giá trị một lần. | Test |
+| Chỉnh menu khi chưa kết nối tay cầm | Vẫn chạy (chỉ đổi cài đặt, không có gì chuyển động). Đồng hồ không chạy. | Test |
 | Khởi động lại khi trận đáng lẽ đã hết | Dừng luôn, log "restart after the match end". | Test |
 | Tắt/bật nguồn trong Pit sau khi thử robot | Robot coi như khởi động lại giữa trận và **chạy tiếp đồng hồ cũ**. Phải giữ SELECT + START 2 s trước khi ra sân. | Test |
 | Hai đội dùng tay cầm cùng kênh, nhiễu | Gói tin hỏng bị bỏ qua. Nếu mất > 100 ms: dừng. | Chưa |

@@ -38,11 +38,15 @@ struct Status {
   float wheel[4];
   bool  fieldOriented, headingHold;           // heading feature (IMU)
   bool  imuOk;                                // IMU fitted and giving readings
+  uint8_t menuItem;                           // settings menu item shown (menu::Item, 0 = closed)
   float battVolts;                            // battery voltage, < 0 if not measured (no divider / board without input)
   bool  battLow;                              // measured and below BATT_WARN_V
 };
 
 Cmd  decodePad(const Pad& pad, uint16_t prevHeld, bool climbMode);   // controls.cpp
+// On-board menu button (hal_menuButton), debounced: short press on release, long press once while held.
+enum MenuPress : uint8_t { PRESS_NONE, PRESS_SHORT, PRESS_LONG };
+MenuPress decodeMenuButton(bool down, bool enabled, uint32_t now);   // controls.cpp
 void robot_begin();
 void robot_step(const Pad& pad, bool padOk, uint32_t now);
 const Status& robot_status();

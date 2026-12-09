@@ -17,6 +17,7 @@ firmware/
     src/features/match/       đồng hồ trận, profile, rung
     src/features/approach/    giữ R3: tự tới núi bằng cảm biến khoảng cách rồi nhả bóng
     src/features/heading/     IMU: lái theo sân, giữ hướng (HAS_IMU)
+    src/features/menu/        menu cài đặt trên màn hình bằng nút trên board (trước trận)
     src/hal/hal.h             giao diện phần cứng chung (13 hàm, gồm lưu EEPROM)
     src/hal/drivers/          driver dùng chung: PS2, cầu H, servo, cảm biến màu, IMU, VL53L0X, PCA9685
     src/hal/boards/           mỗi board một file: mega.cpp (bảng chân), thingbot.cpp (ESP32-C3 + PCA9685), custom.cpp (adapter)
@@ -50,6 +51,7 @@ Code tính năng (`core/`, `features/`) **không bao giờ** gọi chân trực 
 | IMU MPU6050 / GY-521 (tuỳ chọn, `HAS_IMU 1`) | SDA 20, SCL 21 (chung bus I²C với cảm biến màu), 5 V, GND, chân AD0 để trống |
 | Màn OLED 128×64 SSD1306 (tuỳ chọn, `HAS_DISPLAY 1`) | SDA 20, SCL 21 (chung bus I²C), 5 V, GND. Không cần thư viện. |
 | Đo pin (tuỳ chọn) | A0 qua cầu phân áp 20k/10k |
+| Nút menu cài đặt (tuỳ chọn) | `MENU_PIN` ↔ GND (mặc định không có; ví dụ D36) |
 
 Bảng chân nằm trong `src/hal/boards/mega.cpp`.
 
@@ -81,6 +83,7 @@ ThingBot gồm **ThingBot Core** (chip ESP32-C3, logic 3.3 V, cổng USB-C) cắ
 | Cảm biến màu, IMU, VL53L0X, màn OLED | cổng I²C (SDA 8, SCL 9), chung bus với PCA9685. Chỉ dùng module chịu được logic 3.3 V. |
 | Cảm biến vạch (tuỳ chọn, `HAS_LINE_SENSORS 1`) | Hai cổng cảm biến đã dùng hết, nên qua **module mở rộng PCF8574** cắm vào cổng I²C: chân ra cảm biến trái vào **P0**, phải vào **P1**, VCC 3.3 V. Địa chỉ `LINE_EXP_ADDR` (0x20 khi A0–A2 nối GND; bản PCF8574A là 0x38). |
 | Đo pin | không có (chưa tìm thấy chân đo pin trên ThingBot) |
+| Nút SW trên board | GPIO 3: menu cài đặt trên màn hình trước trận (profile, màu mục tiêu, lọc màu) |
 
 Khác với Mega: PCA9685 chạy 50 Hz cho servo nên động cơ cũng được băm xung 50 Hz (code mẫu của hãng cũng vậy). EEPROM là vùng flash giả lập (64 byte), đồng hồ trận vẫn được lưu. Không cần cài thư viện servo (ESP32Servo): ThingBot điều khiển servo qua PCA9685.
 
@@ -103,7 +106,7 @@ g++ -std=c++11 -Wall -Wextra host_test.cpp $(find ../robot/src/core ../robot/src
 ./host_test.exe
 ```
 
-Kết quả phải là `all checks passed`. Test giả lập phần cứng, phễu bóng và EEPROM, kiểm tra: chạy, failsafe, lọc màu, nhả chọn màu, xả sai màu, kẹt bóng, phễu rỗng, tay cờ, leo, hết giờ, reset, profile, khôi phục đồng hồ và trạng thái "đang treo" sau khi khởi động lại.
+Kết quả phải là `all checks passed`. Test giả lập phần cứng, phễu bóng và EEPROM, kiểm tra: chạy, failsafe, lọc màu, nhả chọn màu, xả sai màu, kẹt bóng, phễu rỗng, tay cờ, leo, hết giờ, reset, profile, menu cài đặt bằng nút trên board, khôi phục đồng hồ và trạng thái "đang treo" sau khi khởi động lại.
 
 ## Trình mô phỏng
 

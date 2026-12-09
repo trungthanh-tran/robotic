@@ -11,6 +11,8 @@
 
 namespace intake {
 void reset(const cfg::Profile& pf);   // target colour and sorting from the profile
+void toggleTarget();                  // target colour orange <-> green (SELECT, settings menu)
+void toggleSort();                    // sort at intake on/off (D-pad LEFT, settings menu)
 void update(const Cmd& c, const Tick& t);
 void stop();
 bool    targetOrange();

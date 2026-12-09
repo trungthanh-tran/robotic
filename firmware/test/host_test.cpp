@@ -10,6 +10,7 @@
 #include "../robot/src/core/feature.h"
 #include "../robot/src/features/approach/approach.h"
 #include "../robot/src/features/climb/climb.h"
+#include "../robot/src/features/menu/menu.h"
 
 // ---- fake HAL ----------------------------------------------------------
 static uint32_t now_ms;
@@ -55,6 +56,7 @@ static int nvWrites;
 static int nvCalls[64];            // hal_nvWrite calls per start address
 static float battV = -1;           // battery volts (-1 = not measured)
 static uint8_t rumbleV;            // last rumble strength
+static bool menuBtn;               // on-board settings button held
 static char screen[4][22];         // fake status screen (HAS_DISPLAY)
 static int screenWrites;
 class TestBoard : public Board {
@@ -71,6 +73,7 @@ public:
   bool     hookSwitch() override { return hook; }
   bool     hopperBeam() override { return beam; }
   float    batteryVolts() override { return battV; }
+  bool     menuButton() override { return menuBtn; }
   void     rumble(uint8_t s) override { rumbleV = s; }
   float    headingDeg() override { return heading; }
   int16_t  distanceMm() override { return dist; }
@@ -955,6 +958,78 @@ int main() {
     CHECK(buzz == 0);
     battV = -1;
     run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  }
+
+  // ---- settings menu tests (board button, before the match) ----
+  {
+    puts("settings menu: row 3 texts");
+    Status s = {};
+    s.imuOk = true; s.approachPhase = approach::IDLE;
+    char l[22];
+    s.menuItem = menu::CLOSED; statusLine(s, 3, l, sizeof l); CHECK(strncmp(l, "imu ok", 6) == 0);
+    s.menuItem = menu::PROFILE; s.profile = 2; statusLine(s, 3, l, sizeof l); CHECK(strcmp(l, "> P2 mountain sower") == 0);
+    s.menuItem = menu::TARGET; s.targetOrange = false; statusLine(s, 3, l, sizeof l); CHECK(strcmp(l, "> target GR") == 0);
+    s.menuItem = menu::SORT; s.sortAtIntake = true; statusLine(s, 3, l, sizeof l); CHECK(strcmp(l, "> sort ON") == 0);
+
+    puts("settings menu: short press = next item, long press = change it");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // fresh match, profile 0
+    CHECK(robot_status().profile == 0 && robot_status().menuItem == menu::CLOSED);
+    #define MENU_PRESS(ms) do { menuBtn = true; run(pad(), (ms)); menuBtn = false; run(pad(), 100); } while (0)
+    MENU_PRESS(cfg::MENU_DEBOUNCE_MS / 2);                          // bounce: ignored
+    CHECK(robot_status().menuItem == menu::CLOSED);
+    MENU_PRESS(200);                                                // opens on the profile item, changes nothing
+    CHECK(robot_status().menuItem == menu::PROFILE && robot_status().profile == 0);
+    MENU_PRESS(cfg::MENU_LONG_MS + 200);                            // next profile
+    CHECK(robot_status().profile == 1 && robot_status().targetOrange && robot_status().sortAtIntake);
+    MENU_PRESS(cfg::MENU_LONG_MS + 200);
+    CHECK(robot_status().profile == 2 && !robot_status().targetOrange && !robot_status().sortAtIntake);   // profile's target and sorting
+    CHECK(!robot_status().matchRunning);                            // the menu never starts the timer
+    MENU_PRESS(200);
+    CHECK(robot_status().menuItem == menu::TARGET);
+    MENU_PRESS(cfg::MENU_LONG_MS + 200);
+    CHECK(robot_status().targetOrange && robot_status().profile == 2);
+    MENU_PRESS(200);
+    CHECK(robot_status().menuItem == menu::SORT);
+    MENU_PRESS(cfg::MENU_LONG_MS + 200);
+    CHECK(robot_status().sortAtIntake);
+    menuBtn = true; run(pad(), 3 * cfg::MENU_LONG_MS); menuBtn = false; run(pad(), 100);   // held long: one change only
+    CHECK(!robot_status().sortAtIntake);
+    MENU_PRESS(200);
+    CHECK(robot_status().menuItem == menu::PROFILE);                // wraps round
+#if HAS_DISPLAY
+    run(pad(), 4 * cfg::DISPLAY_MS);
+    CHECK(strcmp(screen[3], "> P2 mountain sower") == 0);
+#endif
+    run(pad(), cfg::MENU_SHOW_MS);
+    CHECK(robot_status().menuItem == menu::CLOSED);                 // closes by itself
+
+    puts("settings menu: works without a controller, the PS2 quick config still works");
+    run(pad(), 200, false);                                         // failsafe, no controller
+    menuBtn = true; run(pad(), 200, false); menuBtn = false; run(pad(), 100, false);              // open
+    menuBtn = true; run(pad(), cfg::MENU_LONG_MS + 200, false); menuBtn = false; run(pad(), 100, false);   // profile 3
+    run(pad(), 200);
+    CHECK(robot_status().profile == 3 && robot_status().menuItem == menu::PROFILE);
+    run(pad(0, 0, 0, B_START), 40); run(pad(0, 0, 0, B_START | B_CIR), 40); run(pad(), 40);   // START + CIRCLE
+    CHECK(robot_status().profile == 1 && robot_status().targetOrange && robot_status().sortAtIntake);
+
+    puts("settings menu: choices carry into the match; the button does nothing during the match");
+    MENU_PRESS(200); CHECK(robot_status().menuItem == menu::TARGET);
+    MENU_PRESS(cfg::MENU_LONG_MS + 200); CHECK(!robot_status().targetOrange);
+    run(pad(0, 1), 500);                                            // match starts
+    CHECK(robot_status().matchRunning && !robot_status().targetOrange && robot_status().menuItem == menu::CLOSED);
+    MENU_PRESS(200); MENU_PRESS(cfg::MENU_LONG_MS + 200); MENU_PRESS(cfg::MENU_LONG_MS + 200);
+    CHECK(robot_status().menuItem == menu::CLOSED && robot_status().profile == 1 && !robot_status().targetOrange);
+
+    puts("settings menu: a button held through a reset must be let go first");
+    menuBtn = true;
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), cfg::MENU_LONG_MS + 400);
+    CHECK(!robot_status().matchRunning && robot_status().menuItem == menu::CLOSED);
+    menuBtn = false; run(pad(), 100);
+    CHECK(robot_status().menuItem == menu::CLOSED);
+    MENU_PRESS(200); CHECK(robot_status().menuItem == menu::PROFILE);
+    #undef MENU_PRESS
+    run(pad(0, 0, 0, B_START), 40); run(pad(0, 0, 0, B_START | B_TRI), 40); run(pad(), 40);   // back to profile 0
+    run(pad(), cfg::MENU_SHOW_MS);
   }
 
   printf(fails ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", fails);

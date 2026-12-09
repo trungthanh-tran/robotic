@@ -88,15 +88,32 @@ Bốn dòng, làm mới khoảng 0.4 s một lần. Trình mô phỏng hiện y 
 | 2 | `hop 5 or3 gr2 7.4V` | Số bóng robot **nghĩ** là đang có trong phễu (tổng, cam, xanh); điện áp pin nếu robot đo được (Mega có cầu phân áp, `HAS_BATTERY_SENSE 1`). `6.8V!` = pin dưới `BATT_WARN_V` (7.0 V): thay pin sau trận. Không đo được (ThingBot, chưa lắp cầu phân áp) thì không hiện. |
 | 3 | `climb ON SETTLE hang` | Chế độ leo bật/tắt; bước tự leo (`SEAT` chờ móc, `LIFT` kéo, `SETTLE` chờ hết lắc, `TRAV` trượt, `DONE` xong, `-` không chạy); `hang` = đã treo, bánh bị khoá |
 | 4 | `imu ok FO H ap HOLD` | IMU chạy (`ok`) hay không (`--`); `FO` lái theo sân đang bật; `H` đang giữ hướng; bước tự tới núi (`GO`, `HOLD`, `REL` đang nhả, `DONE`) |
+| 4 (menu đang mở) | `> P1 fire runner` / `> target GR` / `> sort ON` | Mục đang chọn của **menu cài đặt** và giá trị hiện tại (mục 1e) |
 
 Màn chủ yếu để kiểm tra trong khu Pit và trước trận (profile, màu mục tiêu, IMU). Khi lái thì nhìn robot, không nhìn màn.
+
+## 1e. Menu cài đặt trên màn hình (nút SW trên board, trước trận)
+
+Chọn profile, màu mục tiêu và lọc màu **không cần tay cầm**, bằng nút bấm trên board: ThingBot dùng nút **SW** có sẵn; Mega cần lắp thêm một nút (đặt `MENU_PIN` trong `src/hal/boards/mega.cpp`, mặc định không có). Kết quả hiện ở dòng 4 của màn hình trạng thái, nên cần màn OLED (`HAS_DISPLAY 1`).
+
+| Thao tác | Tác dụng |
+|---|---|
+| Nhấn nhanh lần đầu | Mở menu ở mục **profile** (chưa đổi gì) |
+| Nhấn nhanh | Sang mục tiếp theo: profile → màu mục tiêu → lọc màu khi hút → profile … |
+| Giữ 0.7 s (`MENU_LONG_MS`) | Đổi giá trị mục đang chọn: profile kế tiếp (0 → 1 → 2 → 3 → 0), Cam ↔ Xanh, lọc màu bật ↔ tắt. Giữ lâu hơn vẫn chỉ đổi **một** lần. |
+| Không bấm 15 s (`MENU_SHOW_MS`) | Menu tự đóng, dòng 4 về trạng thái IMU |
+
+- Đổi profile bằng menu giống hệt START + nút hình: màu mục tiêu và lọc màu lấy theo profile mới. Muốn khác profile thì đổi profile **trước**, rồi mới đổi màu / lọc màu.
+- Chỉ chạy **trước trận** (đồng hồ chưa chạy). Khi trận bắt đầu menu đóng và nút bị bỏ qua. Lựa chọn giữ nguyên khi vào trận.
+- Bấm menu không làm đồng hồ chạy, và chạy được cả khi chưa kết nối tay cầm.
+- Trình mô phỏng: phím <kbd>M</kbd> hoặc nút "Nút SW (menu)".
 
 ## 2. Quy trình một trận
 
 **Trong Pit (trước khi gọi tên):**
 1. Pin đã sạc đầy, đo ≥ 8.2 V. Pin còn lại để sạc tiếp, ghi số vào sổ.
 2. Bật nguồn, chờ đèn tay cầm PS2 sáng đứng (đã kết nối).
-3. Chọn profile: giữ START + bấm △ / ○ / ✕ / □ (xem [quick-config.md](quick-config.md)). Tay cầm rung = đã nhận.
+3. Chọn profile: giữ START + bấm △ / ○ / ✕ / □ (xem [quick-config.md](quick-config.md)). Tay cầm rung = đã nhận. Hoặc dùng menu cài đặt bằng nút SW trên board (mục 1e), nhìn màn hình.
 4. Kiểm tra nhanh 30 giây: chạy 4 hướng, hút 1 bóng mỗi màu (bóng sai màu phải bị nhổ ra), tay cờ △ ✕ ○.
 5. **Reset sau khi kiểm tra:** đồng hồ trận đã chạy từ lần chạm cần đầu tiên. **Giữ SELECT + START 2 giây** (dùng được bất cứ lúc nào). Chỉ tắt/bật nguồn thì **không** đủ: robot nhớ đồng hồ qua lần khởi động lại và sẽ rung 3 nhịp. Khi đó giữ SELECT + START 2 giây.
 

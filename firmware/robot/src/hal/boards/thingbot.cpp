@@ -11,7 +11,7 @@
 //                servo ports S1..S5: channels 12, 11, 10, 9, 8 (GND - 5V - signal)
 //                buzzer 14, LED_1 15, LED_2 13 (not used here)
 //   PS2 port   DAT GPIO 7, CMD GPIO 2, ATT/SEL GPIO 10, CLK GPIO 6.
-//   Button SW  GPIO 3, active LOW (not used here).
+//   Button SW  GPIO 3, active LOW: the settings menu before the match (features/menu).
 //   Sensor ports: two 4-pin ports with GPIO 0 and GPIO 4.
 //   Power      2x 18650 (about 8.4 V full, 9 V max) with an ON/OFF switch. Motors and
 //              servos only get power with the switch ON; USB powers the logic only.
@@ -65,6 +65,7 @@ const uint16_t PCA_HZ = 50;                 // servos need 50 Hz; the motors sha
 const uint8_t  PS2_DAT = 7, PS2_CMD = 2, PS2_ATT = 10, PS2_CLK = 6;
 const uint8_t  HOOK_PIN = 4;                // sensor port, switch to GND
 const uint8_t  BEAM_PIN = 0;                // sensor port (strapping pin, see above)
+const uint8_t  SW_PIN = 3;                  // on-board button SW, active LOW: settings menu
 // motor ports -> PCA channels {A, B}; order FL, FR, RL, RR = M1, M2, M3, M4
 const uint8_t  MOTOR_CH[4][2] = { {2, 3}, {4, 5}, {7, 6}, {1, 0} };
 // servo ports -> PCA channels; order ARM, INTAKE, GATE, WINCH, TRAVERSE = S1..S5
@@ -90,6 +91,7 @@ public:
     servoAngle(S_GATE, cfg::GATE_CLOSED);
     servoSpeed(S_INTAKE, 0); servoSpeed(S_WINCH, 0); servoSpeed(S_TRAVERSE, 0);
     pinMode(HOOK_PIN, INPUT_PULLUP);
+    pinMode(SW_PIN, INPUT_PULLUP);
 #if HAS_HOPPER_BEAM
     pinMode(BEAM_PIN, INPUT_PULLUP);
 #endif
@@ -125,6 +127,7 @@ public:
   void log(const char* msg) override { Serial.println(msg); }
   Ball ballColour() override { return colour.read(); }
   bool hookSwitch() override { return digitalRead(HOOK_PIN) == LOW; }
+  bool menuButton() override { return digitalRead(SW_PIN) == LOW; }
   bool hopperBeam() override {
 #if HAS_HOPPER_BEAM
     bool low = digitalRead(BEAM_PIN) == LOW;

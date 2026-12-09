@@ -62,6 +62,7 @@ public:
   // Ball ballColour() override { ... }  bool hookSwitch() override { ... }
   // bool hopperBeam() override { ... }  float batteryVolts() override { ... }
   // uint8_t lineSensors() override { ... }   // bit0 = left front IR sensor sees a line, bit1 = right
+  // bool menuButton() override { ... }       // on-board push button held: settings menu before the match
 
 private:
   Ps2Pad pad;

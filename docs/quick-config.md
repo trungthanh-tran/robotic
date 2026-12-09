@@ -19,6 +19,8 @@ Profile **giữ nguyên** khi reset (giữ SELECT + START 2 s), nhưng về prof
 
 Trong trận vẫn đổi được màu mục tiêu (SELECT) và lọc màu (D-pad ←). Profile chỉ là điểm xuất phát.
 
+**Không cần tay cầm:** nút SW trên board (ThingBot; Mega cần lắp thêm nút, `MENU_PIN`) mở menu cài đặt trên màn hình trước trận: nhấn nhanh = mục tiếp theo (profile, màu mục tiêu, lọc màu), giữ 0.7 s = đổi giá trị. Xem [driver-guide.md](driver-guide.md) mục 1e.
+
 ## 2. `config.h`
 
 File: `firmware/robot/config.h`. Sửa, lưu, nạp lại. Trình mô phỏng có cùng các giá trị trong object `cfg` ở đầu tab "Mã robot", nên thử trên mô phỏng trước rồi chép số sang `config.h`.
@@ -152,6 +154,15 @@ Công tắc móc (`HAS_HOOK_SWITCH`) xác nhận móc đã vào thanh và huỷ 
 | `DISPLAY_COL_OFFSET` | 0 | 0 = SSD1306 (0.96"). Màn 1.3" (SH1106) thì đặt 2, nếu không chữ bị lệch / có cột rác. |
 
 Ý nghĩa các dòng: xem [driver-guide.md](driver-guide.md) mục 1d.
+
+### Menu cài đặt (nút trên board, trước trận)
+
+| Cài đặt | Mặc định | Ý nghĩa |
+|---|---|---|
+| `MENU_DEBOUNCE_MS` | 40 | Nút phải giữ nguyên trạng thái (nhấn / nhả) lâu chừng này mới tính. Nút rung, bấm một lần nhảy hai mục: tăng (60–80). |
+| `MENU_LONG_MS` | 700 | Giữ lâu chừng này = đổi giá trị; nhả sớm hơn = sang mục tiếp theo. |
+| `MENU_SHOW_MS` | 15000 | Menu tự đóng sau chừng này mili giây không bấm. |
+| `MENU_PIN` (trong `src/hal/boards/mega.cpp`) | `NO_PIN` | Chân nút menu trên Mega (nút nối xuống GND, dùng điện trở kéo lên trong board), ví dụ 36. ThingBot dùng sẵn nút SW (GPIO 3). |
 
 ### Tạo profile riêng
 

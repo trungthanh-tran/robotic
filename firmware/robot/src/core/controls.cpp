@@ -44,3 +44,21 @@ Cmd decodePad(const Pad& p, uint16_t prevHeld, bool climb) {
   c.anyInput = h || c.vx || c.vy || c.w;
   return c;
 }
+
+// The board's own push button (settings menu). Debounced over MENU_DEBOUNCE_MS.
+// Let go before MENU_LONG_MS = PRESS_SHORT; held MENU_LONG_MS = PRESS_LONG, once,
+// while still held (letting go afterwards does nothing). Not enabled (match running):
+// nothing, and a button still held when it is enabled again must be let go first.
+MenuPress decodeMenuButton(bool down, bool enabled, uint32_t now) {
+  static bool raw, stable, used = true;
+  static uint32_t rawSince, downSince;
+  if (down != raw) { raw = down; rawSince = now; }
+  if (!enabled) { stable = raw; used = true; return PRESS_NONE; }
+  if (raw != stable && now - rawSince >= cfg::MENU_DEBOUNCE_MS) {
+    stable = raw;
+    if (stable) { downSince = now; used = false; }
+    else if (!used) { used = true; return PRESS_SHORT; }
+  }
+  if (stable && !used && now - downSince >= cfg::MENU_LONG_MS) { used = true; return PRESS_LONG; }
+  return PRESS_NONE;
+}

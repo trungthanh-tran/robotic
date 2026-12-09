@@ -105,11 +105,14 @@ static void reconcile(uint32_t now, bool idle) {
   hal_log("ball count corrected by the hopper beam");
 }
 
+void toggleTarget() { tgtOrange = !tgtOrange; }
+void toggleSort() { sortIn = !sortIn; hal_log(sortIn ? "sort at intake ON" : "sort at intake OFF: collect all"); }
+
 void update(const Cmd& c, const Tick& t) {
   uint32_t now = t.now, dtMs = t.dtMs;
-  if (c.targetToggle) tgtOrange = !tgtOrange;
+  if (c.targetToggle) toggleTarget();
   if (c.intakeToggle) isOn = !isOn;
-  if (c.sortToggle) { sortIn = !sortIn; hal_log(sortIn ? "sort at intake ON" : "sort at intake OFF: collect all"); }
+  if (c.sortToggle) toggleSort();
   if (c.releaseAll && total() > 0) releasingAll = true;
 
   Ball b = hal_ballColour();

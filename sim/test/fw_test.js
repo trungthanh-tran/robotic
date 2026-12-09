@@ -12,14 +12,15 @@ let screen = ['', '', '', ''], screenWrites = 0;   // status screen (hal_display
 let heading = NaN, dist = -1;   // IMU yaw (NaN = none), front distance mm (-1 = none)
 let lineBits = 0;               // front line sensors: bit0 left, bit1 right
 let batt = -1, rumbleV = 0;     // battery volts (-1 = not measured), last rumble strength
+let menuBtn = false;            // the board's settings button held
 let queue = [], mechOn = false, throatMs = 0, outOr = 0, outGr = 0;
-const names = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_hopperBeam','hal_batteryVolts','hal_headingDeg','hal_distanceMm','hal_log','hal_display','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH','S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN','hal_lineSensors'];
+const names = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_hopperBeam','hal_batteryVolts','hal_headingDeg','hal_distanceMm','hal_log','hal_display','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH','S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN','hal_lineSensors','hal_menuButton'];
 const nv = new Uint8Array(64); let nvWrites = 0;      // fake EEPROM: survives a restart
 const boot = () => new Function(...names, '"use strict";\n' + fwSrc + '\nreturn {begin:robot_begin, step:robot_step, status:robot_status, cfg, FEATURES, drive, controls, approach, climb, statusLine};')(
   () => now, (i, p) => { motor[i] = p; }, (s, d) => { sA[s] = d; }, (s, v) => { sS[s] = v; }, () => ball, () => hook, () => false, () => batt, () => heading, () => dist,
   m => logs.push(m), (r, t) => { if (r >= 0 && r < 4) { screen[r] = String(t); screenWrites++; } }, v => { rumbleV = v; }, (a, n) => Array.from(nv.slice(a, a + n)),
   (a, b) => b.forEach((v, i) => { if (nv[a + i] !== v) { nv[a + i] = v; nvWrites++; } }),
-  B, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3, () => lineBits);
+  B, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3, () => lineBits, () => menuBtn);
 let fw = boot();
 function mech() {
   if (!mechOn) return;
@@ -508,6 +509,47 @@ console.log('(separator)');
   batt = 8.0; buzz = 0; for (let t = 0; t < 10000; t += 20) { run(pad(0, 1), 20); if (rumbleV === 160) buzz++; }
   check(buzz === 0, 'battery: no rumble when fine');
   batt = -1; run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+}
+
+// ---- settings menu tests (board button, before the match) ----
+{
+  console.log('settings menu');
+  const C = fw.cfg;
+  const s = { imuOk: true, approachPhase: 0, menuItem: 0 };
+  check(fw.statusLine(s, 3).startsWith('imu ok'), 'menu: closed shows the IMU row');
+  Object.assign(s, { menuItem: 1, profile: 2 }); check(fw.statusLine(s, 3) === '> P2 mountain sower', 'menu row profile: ' + fw.statusLine(s, 3));
+  Object.assign(s, { menuItem: 2, targetOrange: false }); check(fw.statusLine(s, 3) === '> target GR', 'menu row target');
+  Object.assign(s, { menuItem: 3, sortAtIntake: true }); check(fw.statusLine(s, 3) === '> sort ON', 'menu row sort');
+  restart(0); run(pad(), 400); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+  const press = (ms, ok = true) => { menuBtn = true; run(pad(), ms, ok); menuBtn = false; run(pad(), 100, ok); };
+  check(st().profile === 0 && st().menuItem === 0, 'menu: closed at start');
+  press(C.MENU_DEBOUNCE_MS / 2); check(st().menuItem === 0, 'menu: bounce ignored');
+  press(200); check(st().menuItem === 1 && st().profile === 0, 'menu: first press opens on profile');
+  press(C.MENU_LONG_MS + 200); check(st().profile === 1 && st().targetOrange && st().sortAtIntake, 'menu: long press = next profile');
+  press(C.MENU_LONG_MS + 200); check(st().profile === 2 && !st().targetOrange && !st().sortAtIntake, 'menu: profile sets target and sorting');
+  check(st().matchState === 'wait', 'menu: never starts the timer');
+  press(200); check(st().menuItem === 2, 'menu: next item target');
+  press(C.MENU_LONG_MS + 200); check(st().targetOrange && st().profile === 2, 'menu: target changed');
+  press(200); check(st().menuItem === 3, 'menu: next item sort');
+  press(C.MENU_LONG_MS + 200); check(st().sortAtIntake, 'menu: sort changed');
+  press(3 * C.MENU_LONG_MS); check(!st().sortAtIntake, 'menu: held long = one change');
+  press(200); check(st().menuItem === 1, 'menu: wraps round');
+  run(pad(), 4 * C.DISPLAY_MS); check(screen[3] === '> P2 mountain sower', 'menu on the screen: ' + screen[3]);
+  run(pad(), C.MENU_SHOW_MS); check(st().menuItem === 0, 'menu: closes by itself');
+  run(pad(), 200, false);
+  press(200, false); press(C.MENU_LONG_MS + 200, false); run(pad(), 200);
+  check(st().profile === 3 && st().menuItem === 1, 'menu: works without a controller');
+  run(pad(0,0,0,B.START), 40); run(pad(0,0,0,B.START|B.CIR), 40); run(pad(), 40);
+  check(st().profile === 1 && st().targetOrange && st().sortAtIntake, 'menu: PS2 quick config still works');
+  press(200); press(C.MENU_LONG_MS + 200); check(!st().targetOrange, 'menu: target green');
+  run(pad(0, 1), 500); check(st().matchState === 'run' && !st().targetOrange && st().menuItem === 0, 'menu: choice carries into the match');
+  press(200); press(C.MENU_LONG_MS + 200); press(C.MENU_LONG_MS + 200);
+  check(st().menuItem === 0 && st().profile === 1 && !st().targetOrange, 'menu: does nothing during the match');
+  menuBtn = true; run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), C.MENU_LONG_MS + 400);
+  check(st().matchState === 'wait' && st().menuItem === 0, 'menu: button held through a reset ignored');
+  menuBtn = false; run(pad(), 100); check(st().menuItem === 0, 'menu: release after reset does nothing');
+  press(200); check(st().menuItem === 1, 'menu: works again');
+  run(pad(0,0,0,B.START), 40); run(pad(0,0,0,B.START|B.TRI), 40); run(pad(), 40); run(pad(), C.MENU_SHOW_MS);
 }
 
 console.log(fails ? fails + ' FAILED' : 'all checks passed'); process.exit(fails ? 1 : 0);

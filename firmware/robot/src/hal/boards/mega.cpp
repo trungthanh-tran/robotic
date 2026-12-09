@@ -30,6 +30,9 @@ static const BoardPins PINS = {
 };
 // IR line sensors (HAS_LINE_SENSORS): digital outputs, left and right front corner
 static const uint8_t LINE_PINS[2] = {34, 35};
+// Optional push button to GND for the settings menu on the status screen (before
+// the match). NO_PIN = none fitted; e.g. 36 if you add one.
+static const uint8_t MENU_PIN = NO_PIN;
 
 class MegaBoard : public PinTableBoard {
 public:
@@ -59,6 +62,7 @@ private:
 #if HAS_DISPLAY
   void display(uint8_t row, const char* text) override { oled.line(row, text); }
 #endif
+  bool menuButton() override { return MENU_PIN != NO_PIN && digitalRead(MENU_PIN) == LOW; }
 protected:
   TofVl53l0x tof;
   OledSsd1306 oled;
@@ -69,6 +73,7 @@ protected:
 #if HAS_LINE_SENSORS
     for (uint8_t i = 0; i < 2; i++) pinMode(LINE_PINS[i], INPUT);   // modules drive the pin themselves
 #endif
+    if (MENU_PIN != NO_PIN) pinMode(MENU_PIN, INPUT_PULLUP);
     uint8_t why = MCUSR; MCUSR = 0;
     if (why & (1 << BORF)) Serial.println(F("RESET CAUSE: brown-out (battery sag!)"));
     else if (why & (1 << WDRF)) Serial.println(F("RESET CAUSE: watchdog"));

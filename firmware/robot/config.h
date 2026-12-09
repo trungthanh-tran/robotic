@@ -203,9 +203,18 @@ constexpr uint16_t DISPLAY_MS = 100;
 constexpr uint8_t  DISPLAY_ADDR = 0x3C;  // SSD1306 I2C address (0x3D on some modules)
 constexpr uint8_t  DISPLAY_COL_OFFSET = 0;  // 0 = SSD1306 (0.96"), 2 = SH1106 (1.3")
 
+// ---- Settings menu (on-board button, before the match) ---------------------------
+// ThingBot: button SW. Mega: MENU_PIN in boards/mega.cpp (none by default).
+// Short press = next item (profile, target colour, sort at intake), long press =
+// change it. Shown on status row 3. Ignored once the match runs.
+constexpr uint16_t MENU_DEBOUNCE_MS = 40;     // the button must stay pressed / released this long
+constexpr uint16_t MENU_LONG_MS     = 700;    // held this long = long press (change the value)
+constexpr uint16_t MENU_SHOW_MS     = 15000;  // the menu closes this long after the last press
+
 // ---- Quick-config profiles ----------------------------------------------------
 // Before the match (timer not started), hold START and press a face button:
 //   TRIANGLE = 0, CIRCLE = 1, CROSS = 2, SQUARE = 3. Rumble confirms.
+// Or with the settings menu (on-board button): long press on the profile item = next profile.
 struct Profile { const char* name; float speed; float rampTau; bool targetOrange; bool sortAtIntake; };
 constexpr Profile PROFILES[4] = {
   {"balanced",       1.00f, 0.20f, true,  true },   // default

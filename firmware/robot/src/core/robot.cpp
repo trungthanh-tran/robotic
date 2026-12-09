@@ -13,6 +13,7 @@
 #include "../features/match/match.h"
 #include "../features/heading/heading.h"
 #include "../features/approach/approach.h"
+#include "../features/menu/menu.h"
 #include <stdio.h>
 #include <math.h>
 
@@ -45,6 +46,7 @@ static void updateStatus(uint32_t now) {
   st.climbPhase = climb::phase();
   for (uint8_t i = 0; i < 4; i++) st.wheel[i] = drive::wheel(i);
   st.fieldOriented = heading::fieldOriented(); st.headingHold = heading::holding(); st.imuOk = heading::ok();
+  st.menuItem = menu::item();
   st.battVolts = hal_batteryVolts();
   st.battLow = st.battVolts > 0 && st.battVolts < cfg::BATT_WARN_V;
 }
@@ -53,6 +55,27 @@ void robot_reset() {
   const cfg::Profile& pf = match::currentProfile();
   for (uint8_t i = 0; i < FEATURE_COUNT; i++) FEATURES[i].reset(pf);
   match::reset();
+  menu::reset();
+}
+
+// Profile chosen before the match (PS2 quick config or settings menu): the
+// profile's target colour and sorting replace the current ones.
+static void applyProfile(uint8_t p) {
+  match::setProfile(p);
+  intake::reset(match::currentProfile());
+}
+
+// Settings menu on the board's own button (features/menu): before the match only,
+// and it also works with no controller connected (nothing moves, values only).
+static void menuStep(uint32_t now) {
+  bool before = match::state() == match::WAIT;
+  MenuPress p = decodeMenuButton(hal_menuButton(), before, now);
+  if (!before) { menu::stop(); return; }
+  if (!menu::update(p, now)) return;
+  uint8_t item = menu::item();
+  if (item == menu::PROFILE) applyProfile((match::profile() + 1) % (sizeof cfg::PROFILES / sizeof cfg::PROFILES[0]));
+  else if (item == menu::TARGET) intake::toggleTarget();
+  else if (item == menu::SORT) intake::toggleSort();
 }
 
 void robot_begin() {
@@ -69,6 +92,8 @@ void robot_begin() {
 //                               ("6.8V!" = below BATT_WARN_V)
 //   2  "climb ON SETTLE hang"   climb mode, auto-climb phase, hanging
 //   3  "imu ok FO H ap HOLD"    IMU, field-oriented, heading hold, approach phase
+//      "> P1 fire runner"       ... or, while the settings menu is open, its item:
+//      "> target GR" / "> sort ON"   (long press changes it)
 void statusLine(const Status& s, uint8_t row, char* out, uint8_t size) {
   static const char* const CLIMB[] = {"-", "SEAT", "LIFT", "SETTLE", "TRAV", "DONE"};
   static const char* const APPR[] = {"-", "GO", "HOLD", "REL", "DONE"};
@@ -86,6 +111,12 @@ void statusLine(const Status& s, uint8_t row, char* out, uint8_t size) {
   } else if (row == 2) {
     snprintf(out, size, "climb %s %s%s", s.climbMode ? "ON" : "off", s.climbPhase < 6 ? CLIMB[s.climbPhase] : "?",
              s.lifted ? " hang" : "");
+  } else if (s.menuItem == menu::PROFILE) {
+    snprintf(out, size, "> P%u %s", s.profile, s.profile < sizeof cfg::PROFILES / sizeof cfg::PROFILES[0] ? cfg::PROFILES[s.profile].name : "?");
+  } else if (s.menuItem == menu::TARGET) {
+    snprintf(out, size, "> target %s", s.targetOrange ? "OR" : "GR");
+  } else if (s.menuItem == menu::SORT) {
+    snprintf(out, size, "> sort %s", s.sortAtIntake ? "ON" : "off");
   } else {
     snprintf(out, size, "imu %s %s %s ap %s", s.imuOk ? "ok" : "--", s.fieldOriented ? "FO" : "--",
              s.headingHold ? "H" : "-", s.approachPhase < 5 ? APPR[s.approachPhase] : "?");
@@ -118,6 +149,7 @@ static void step(const Pad& pad, bool padOk, uint32_t now) {
   // safety: soft start and controller-loss failsafe
   st.padOk = padOk;
   st.failsafe = (now - lastPadOk) > cfg::PAD_TIMEOUT_MS;
+  menuStep(now);                            // settings menu (board button), before the match only
   if (now - bootMs < cfg::SOFT_START_MS || st.failsafe) { stopAll(); return; }
   if (!padOk) return;                       // keep last outputs until the timeout
 
@@ -125,7 +157,7 @@ static void step(const Pad& pad, bool padOk, uint32_t now) {
   prevHeld = pad.held;
 
   if (match::preMatch(pad, c)) {            // quick config before the match
-    intake::reset(match::currentProfile());   // target colour / sorting may have changed
+    if (match::picked() >= 0) applyProfile(match::picked());   // target colour / sorting from the profile
     return;
   }
   if (match::resetRequested(pad, now)) {    // SELECT+START held: reset, at any time
