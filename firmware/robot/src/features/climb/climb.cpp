@@ -16,6 +16,12 @@ static bool     savedHang;                   // the "hanging" record is in stora
 static bool     top;                         // top-of-lift switch closed (HAS_LIFT_LIMIT), trusted reading
 static bool     topStuck;                    // ... read closed while on the floor: ignored until it opens
 static bool     barEnd, endStuck;            // bar-end switch (HAS_TRAVERSE_END): the same two
+// manual soft cap (no top switch): D-pad UP stops at MANUAL_LIFT_CAP_MS of winch time,
+// then one MANUAL_LIFT_BURST_MS burst per new press
+static bool     upHeld;                      // D-pad UP held last tick (edge detection)
+static bool     burstOk;                     // this press started after the cap: one burst allowed
+static uint16_t burstMs;                     // winch time of this burst
+static bool     capLogged;                   // "lift time cap" logged (once per match)
 
 // Saved record, next to the match timer: {HANG_MAGIC, 1, check}. Written once,
 // when the robot first hangs; erased together with the timer (match::forget()).
@@ -28,8 +34,10 @@ void reset(const cfg::Profile&) {
   climbMode = false; ph = IDLE; winchMs = phaseMs = travMs = 0;
   hookClosedMs = hookOpenMs = stillMs = 0; lastDeg = NAN; endMs = 0; aborted = false; savedHang = false;
   top = topStuck = false; barEnd = endStuck = false;
+  upHeld = burstOk = capLogged = false; burstMs = 0;
 }
 bool mode() { return climbMode; }
+bool capped() { return !HAS_LIFT_LIMIT && winchMs >= cfg::MANUAL_LIFT_CAP_MS; }
 bool lifted() { return winchMs >= cfg::LIFT_LOCKOUT_MS; }
 uint8_t phase() { return ph; }
 bool atTop() { return top; }
@@ -137,6 +145,15 @@ static bool limitClosed(bool closed, bool& stuck, const char* why) {
   return !stuck;
 }
 
+// Manual soft cap, only without a top switch: past MANUAL_LIFT_CAP_MS of winch time
+// D-pad UP stops (the robot is surely at the top stop, where the MG996R would stall);
+// each new press after that gets one MANUAL_LIFT_BURST_MS burst. Logged once per match.
+static bool softCapped() {
+  if (!capped() || (burstOk && burstMs < cfg::MANUAL_LIFT_BURST_MS)) return false;
+  if (!capLogged) { capLogged = true; hal_log("climb: lift time cap, winch stopped (no top switch); press UP again for a short burst"); }
+  return true;
+}
+
 void update(const Cmd& c, const Tick& t) {
   uint32_t dtMs = t.dtMs;
   if (c.climbToggle) {
@@ -161,6 +178,9 @@ void update(const Cmd& c, const Tick& t) {
            limitClosed(hal_traverseEnd(), endStuck, "climb: bar-end switch closed on the floor, ignored (check it)");
   if (barEnd && !wasEnd) hal_log("climb: end of the bar, traverse stopped");
 
+  if (c.winchUp && !upHeld) { burstOk = capped(); burstMs = 0; }   // a new UP press: one burst if past the cap
+  upHeld = c.winchUp;
+
   float winch = 0, trav = 0;
   if (climbMode) {
     if (c.autoClimb) {
@@ -170,10 +190,11 @@ void update(const Cmd& c, const Tick& t) {
     if ((c.winchUp || c.traverse) && running()) { ph = IDLE; hal_log("auto-climb: cancelled, manual input"); }
     if (running()) autoStep(hook, rate, haveRate, t, winch, trav);
     else {
-      if (c.winchUp && (hook || lifted())) winch = cfg::WINCH_UP;
+      if (c.winchUp && (hook || lifted()) && !softCapped()) winch = cfg::WINCH_UP;
       trav = c.traverse * cfg::TRAVERSE_SPEED;
     }
   }
+  if (winch > 0 && burstOk) burstMs = addMs(burstMs, dtMs);
   if (top) winch = 0;                             // manual and auto: stop at the top
   if (barEnd && trav > 0) trav = 0;               // ... and at the bar end (backing off is allowed)
   if (winch > 0) winchMs += dtMs;

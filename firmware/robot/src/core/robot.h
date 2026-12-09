@@ -40,6 +40,7 @@ struct Status {
   uint8_t climbPhase;                         // climb::Phase: auto-climb (0 = idle)
   bool  liftTop;                              // top-of-lift switch closed (HAS_LIFT_LIMIT)
   bool  barEnd;                               // bar-end switch closed (HAS_TRAVERSE_END)
+  bool  liftCap;                              // no top switch: manual lift time cap reached (UP in bursts)
   float wheel[4];
   bool  fieldOriented, headingHold;           // heading feature (IMU)
   bool  imuOk;                                // IMU fitted and giving readings

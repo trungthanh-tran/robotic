@@ -1,7 +1,8 @@
 // core/robot.cpp - runs every feature in core/features.cpp once per tick, and
 // owns the safety rules that apply to all of them:
 //   soft start, PS2 failsafe, match-over stop, drive lockout while hanging
-//   (also after a restart mid-match: timer and "hanging" are restored from EEPROM).
+//   (also after a restart mid-match: timer, "hanging" and the driver's settings are
+//   restored from EEPROM).
 // It also writes the status screen (HAS_DISPLAY) at a low rate.
 #include "robot.h"
 #include "feature.h"
@@ -25,6 +26,7 @@ static bool     booted;
 static uint32_t lastDisplay;
 static uint8_t  displayRow;
 static uint32_t battMs;                     // last battery reading
+static int16_t  savedSettings = -1;         // settings bits last saved (-1: not yet this match), see saveSettings()
 static void step(const Pad& pad, bool padOk, uint32_t now);
 
 static void stopAll() {
@@ -50,6 +52,7 @@ static void updateStatus(uint32_t now) {
   st.climbPhase = climb::phase();
   st.liftTop = climb::atTop();
   st.barEnd = climb::atEnd();
+  st.liftCap = climb::capped();
   for (uint8_t i = 0; i < 4; i++) st.wheel[i] = drive::wheel(i);
   st.fieldOriented = heading::fieldOriented(); st.headingHold = heading::holding(); st.imuOk = heading::ok();
   st.menuItem = menu::item();
@@ -74,6 +77,7 @@ void robot_reset() {
   for (uint8_t i = 0; i < FEATURE_COUNT; i++) FEATURES[i].reset(pf);
   match::reset();
   menu::reset();
+  savedSettings = -1;
 }
 
 // Profile chosen before the match (PS2 quick config or settings menu): the
@@ -81,6 +85,41 @@ void robot_reset() {
 static void applyProfile(uint8_t p) {
   match::setProfile(p);
   intake::reset(match::currentProfile());
+}
+
+// The driver's settings survive a restart mid-match (brown-out), like the timer: profile,
+// target colour and sort at intake (quick config before the match, SELECT / D-pad LEFT
+// during it). Record {SET_MAGIC, bits, check} at NV_SETTINGS_ADDR, written while the
+// match runs and only when the bits change (once at the start, then per toggle);
+// match::forget() erases it. Restored in robot_begin() only when the match resumes.
+// Without it a restart fell back to profile 0: a "collect all, release green" robot
+// came back sorting for orange and put oranges on the mountain.
+static const uint8_t SET_MAGIC = 0xC3;
+static uint8_t settingsBits() {
+  return (uint8_t)((match::profile() & 3) | (intake::targetOrange() ? 4 : 0) | (intake::sortAtIntake() ? 8 : 0));
+}
+static void saveSettings() {
+#if RESUME_MATCH_AFTER_RESET
+  if (match::state() != match::RUN) return;
+  uint8_t b = settingsBits();
+  if (savedSettings == b) return;
+  uint8_t rec[3] = {SET_MAGIC, b, (uint8_t)(SET_MAGIC ^ b ^ 0xFF)};
+  hal_nvWrite(cfg::NV_SETTINGS_ADDR, rec, 3);
+  savedSettings = b;
+#endif
+}
+static void restoreSettings() {
+  uint8_t rec[3];
+  if (!hal_nvRead(cfg::NV_SETTINGS_ADDR, rec, 3)) return;
+  uint8_t b = rec[1];
+  if (rec[0] != SET_MAGIC || rec[2] != (uint8_t)(SET_MAGIC ^ b ^ 0xFF) || b > 15) return;
+  if ((b & 3) < sizeof cfg::PROFILES / sizeof cfg::PROFILES[0]) applyProfile(b & 3);
+  if (intake::targetOrange() != ((b & 4) != 0)) intake::toggleTarget();
+  if (intake::sortAtIntake() != ((b & 8) != 0)) intake::toggleSort();
+  savedSettings = b;
+  char buf[48];
+  snprintf(buf, sizeof buf, "settings restored: P%u target %s sort %s", (unsigned)(b & 3), (b & 4) ? "OR" : "GR", (b & 8) ? "ON" : "off");
+  hal_log(buf);
 }
 
 // Settings menu on the board's own button (features/menu): before the match only,
@@ -100,7 +139,10 @@ void robot_begin() {
   robot_reset();
   bootMs = lastTick = lastPadOk = hal_millis();
   match::begin(bootMs);                     // resume the timer after a mid-match restart
-  if (match::resumed()) climb::resume();    // ... and "hanging": the drive stays locked on the bar
+  if (match::resumed()) {
+    restoreSettings();                      // ... the driver's profile, target colour and sorting
+    climb::resume();                        // ... and "hanging": the drive stays locked on the bar
+  }
   booted = true;
 }
 
@@ -111,7 +153,8 @@ void robot_begin() {
 //                               off (counted - real, intake::countOff()) and still fits
 //      "hop ?" / "hop 4 or? gr?"   cannot count (no colour sensor or lost, no beam) /
 //                               beam total only, colours unknown
-//   2  "climb ON SETTLE hang"   climb mode, auto-climb phase, hanging ("top": at the top switch, "end": at the bar end)
+//   2  "climb ON SETTLE hang"   climb mode, auto-climb phase, hanging ("top": at the top switch, "end": at the bar end,
+//                               "cap": no top switch and the manual lift time cap is reached, UP in bursts)
 //   3  "imu ok FO H ap HOLD"    IMU, field-oriented, heading hold, approach phase
 //      "> P1 fire runner"       ... or, while the settings menu is open, its item:
 //      "> target GR" / "> sort ON"   (long press changes it)
@@ -138,7 +181,7 @@ void statusLine(const Status& s, uint8_t row, char* out, uint8_t size) {
     }
   } else if (row == 2) {
     snprintf(out, size, "climb %s %s%s", s.climbMode ? "ON" : "off", s.climbPhase < 6 ? CLIMB[s.climbPhase] : "?",
-             s.barEnd ? " end" : (s.liftTop ? " top" : (s.lifted ? " hang" : "")));
+             s.barEnd ? " end" : (s.liftTop ? " top" : (s.liftCap ? " cap" : (s.lifted ? " hang" : ""))));
   } else if (s.menuItem == menu::PROFILE) {
     snprintf(out, size, "> P%u %s", s.profile, s.profile < sizeof cfg::PROFILES / sizeof cfg::PROFILES[0] ? cfg::PROFILES[s.profile].name : "?");
   } else if (s.menuItem == menu::TARGET) {
@@ -205,6 +248,7 @@ static void step(const Pad& pad, bool padOk, uint32_t now) {
     for (uint8_t i = 0; i < FEATURE_COUNT; i++)      // driver aids first
       if (FEATURES[i].assist) FEATURES[i].assist(c, t);
     for (uint8_t i = 0; i < FEATURE_COUNT; i++) FEATURES[i].update(c, t);
+    saveSettings();                                  // profile / target / sorting: survive a restart
   }
   uint8_t buzz = match::rumble(now, intake::total() >= cfg::HOPPER_CAP && !intake::on(), st.battLow);
   uint8_t done = approach::rumble(now);                       // macro finished

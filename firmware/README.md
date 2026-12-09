@@ -156,7 +156,7 @@ g++ -std=c++11 -Wall -Wextra -DHAS_HOPPER_BEAM=1 host_test.cpp ../robot/src/hal/
 ./host_test.exe
 ```
 
-Kết quả phải là `all checks passed`. Test giả lập phần cứng, phễu bóng và EEPROM, kiểm tra: chạy, failsafe, lọc màu, nhả chọn màu, xả sai màu, kẹt bóng, phễu rỗng, tay cờ, leo, tự leo, công tắc đỉnh và công tắc cuối thanh, hết giờ, reset, profile, menu cài đặt bằng nút trên board, làm mượt số vôn pin, khôi phục đồng hồ và trạng thái "đang treo" sau khi khởi động lại.
+Kết quả phải là `all checks passed`. Test giả lập phần cứng, phễu bóng và EEPROM, kiểm tra: chạy, failsafe, lọc màu, nhả chọn màu, xả sai màu, kẹt bóng, phễu rỗng, tay cờ, leo, tự leo, công tắc đỉnh và công tắc cuối thanh, giới hạn mềm của tời khi không có công tắc đỉnh, hết giờ, reset, profile, menu cài đặt bằng nút trên board, làm mượt số vôn pin, khôi phục đồng hồ và trạng thái "đang treo" sau khi khởi động lại.
 
 Linh kiện tuỳ chọn được test bằng cách bật cờ khi biên dịch, ví dụ `-DHAS_LIFT_LIMIT=1 -DHAS_TRAVERSE_END=1` (cùng lệnh trên, thêm cờ sau `-Wextra`). Mỗi cờ `HAS_*` nên chạy một lần tắt, một lần bật.
 

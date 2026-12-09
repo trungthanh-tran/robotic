@@ -1,0 +1,262 @@
+// Match scenarios for run.js. Each `run(E)` is copied into the page as source text,
+// so it may use only the pilot API `E` (pilot.js) and the page, nothing from this file.
+// `profile` is picked with START + face button before the match; `patch` edits the
+// robot program in the page's code tab (from -> to) and flashes it before the match.
+//
+// Field (mm, y down): red start zone x 500-1200 at the bottom, Fire Zones in both top
+// corners (0-600), mountains centred at (850|1550, 850|1550) with 200 mm half size,
+// red bar from (0, 897) to (941, 0), Land/Water mark 430 mm along it.
+module.exports = {
+  dbg: {
+    seed: 11, profile: 1,
+    run(E) {
+      E.tap('R1');
+      E.path([[480, 2000], [480, 900]]);
+      E.note('at ' + JSON.stringify(E.st().robot) + ' t ' + E.t());
+      const bs = window.__sim.balls().filter(b => b.c === 'or' && b.v < 40 && b.y > 250 && b.y < 1300 && b.x < 1400 && b.x > 175 && b.y > 175 && E.mtnDist(b.x, b.y) > 175);
+      E.note('candidates ' + bs.length + ' e.g. ' + JSON.stringify(bs.slice(0, 3)));
+      for (let i = 0; i < 6; i++) {
+        E.collect({ colour: 'or', count: 8, until: E.t() + 3, area: { x0: 0, y0: 250, x1: 1400, y1: 1300 } });
+        const s = E.st();
+        E.note(E.t().toFixed(1) + ' robot ' + s.robot.x + ',' + s.robot.y + ' h' + s.robot.h.toFixed(0) + ' hop ' + s.robot.hopper.join('') + ' st ' + s.status.hopper + ' roller ' + s.robot.out.roller + ' m ' + s.robot.out.motors.map(m => m.toFixed(2)));
+      }
+      E.note(E.logs().slice(-15).join(' | '));
+    },
+  },
+  // P1 fire runner: oranges only, three trips to the top-left Fire Zone, the controller
+  // is unplugged for 1.5 s while driving, flag on the top-left mountain, auto-climb.
+  fire: {
+    seed: 11, profile: 1,
+    run(E) {
+      const upper = { x0: 0, y0: 250, x1: 1400, y1: 1300 };
+      const fire = () => {                              // release every orange in the top-left Fire Zone
+        E.toTopLane(); E.path([[460, 480], [330, 330, { h: -45, tol: 30, htol: 5 }]]);
+        const before = E.st().status.nOrange, out0 = E.st().score.fireOr;
+        const ok = E.holdUntil('R2', () => E.st().status.nOrange === 0 && E.st().robot.hopper.indexOf('or') < 0, 10);
+        E.stick(0, -0.4, 0); E.wait(0.6); E.stick(0, 0, 0); E.wait(0.5);
+        const s = E.st();
+        E.check('Fire Zone trip at ' + E.t().toFixed(0) + ' s: every orange released, count 0', ok && s.status.nOrange === 0,
+          'counted ' + before + ' before, real hopper now ' + s.robot.hopper.join(''));
+        E.note('trip: ' + before + ' counted, Fire Zone oranges ' + out0 + ' -> ' + s.score.fireOr);
+      };
+      E.tap('R1');                                      // intake on (also starts the robot's timer)
+      E.path([[480, 2000], [480, 900]]);
+      E.collect({ colour: 'or', count: 8, until: 45, area: upper });
+      fire();
+      // trip 2, with the controller unplugged for 1.5 s on the way
+      E.path([[480, 700]]);
+      E.stick(0, 0.8, 0); E.wait(0.3); E.click('btnUnplug'); E.wait(0.3);
+      const s1 = E.st();
+      E.check('unplugged: failsafe on, wheels stopped', s1.status.failsafe && s1.robot.out.motors.every(m => m === 0) && s1.robot.out.roller === 0, JSON.stringify(s1.robot.out));
+      E.wait(1.2); E.click('btnUnplug'); E.stick(0, 0, 0); E.wait(0.3);
+      const s2 = E.st();
+      E.check('plugged in again: driving and intake work again', !s2.status.failsafe, 'failsafe ' + s2.status.failsafe);
+      if (E.ensureIntake()) E.note('intake was off after the failsafe: R1 pressed again');
+      E.collect({ colour: 'or', count: 8, until: 85, area: upper });
+      fire();
+      // flag on the top-left mountain from its west side
+      const flag = E.plantFlag(0, 'W');
+      E.check('flag planted on the top-left mountain', flag === 'planted' && E.st().flags[0], 'flag ' + flag);
+      // trip 3 until it is time to climb
+      E.collect({ colour: 'or', count: 6, until: 128, area: upper });
+      if (E.st().status.nOrange > 0) fire();
+      // climb: hook on the red bar on the Land side, auto-climb into Water
+      E.waitUntil(138);                                 // climb at about 0:40 left
+      E.check('reached the bar', E.goToBar(300), JSON.stringify(E.st().robot));
+      E.tap('L2R2'); E.wait(0.2);
+      E.check('climb mode on', E.st().status.climbMode);
+      const from = E.logs().length;
+      E.tap('START');
+      const done = E.waitFor(() => E.st().status.climbPhase === 5 || (E.st().status.climbPhase === 0 && E.logged('auto-climb:', from).length > 1), 12);
+      const s = E.st();
+      E.note('auto-climb: ' + E.logged('auto-climb', from).join(' | ') + ' | bar ' + s.robot.barS + ' mm, lift ' + s.robot.lift + ' mm');
+      E.check('auto-climb done, robot in Water', done && s.status.climbPhase === 5 && s.score.climbTxt === 'vùng Nước', s.score.climbTxt);
+      E.waitUntil(185);
+      E.check('log: match over', E.logged('match over: outputs stopped').length === 1);
+    },
+  },
+
+  // P2 mountain sower: collect everything, approach macro with slot steps (one green per
+  // slot) on the top-left mountain, flag there (40), oranges purged into the Fire Zone,
+  // a brown-out while carrying balls, second mountain, auto-climb.
+  sower: {
+    seed: 23, profile: 2,
+    run(E) {
+      const upper = { x0: 0, y0: 250, x1: 2400, y1: 1300 };
+      const approach = (m, steps) => {                   // R3 at the mountain's north side (facing south)
+        const [mx] = E.MTN[m];
+        E.toTopLane(); E.path([[mx, 480], [mx, 420], [mx, 380, { h: 180, tol: 15, htol: 3 }]]);
+        E.turnTo(180);
+        const from = E.logs().length;
+        E.press('R3'); E.wait(0.1);
+        if (steps) { E.tap('DOWN'); }
+        const ok = (() => { const end = E.t() + 20; while (E.t() < end) { if (E.logged('approach: done', from).length || E.logged('approach: release timeout', from).length || (E.st().status.approachPhase === 0 && E.logged('approach:', from).length && !E.logged('approach: started', from).length)) break; E.tick(); } return E.logged('approach: done', from).length > 0; })();
+        E.release('R3'); E.wait(0.2);
+        E.note('approach ' + m + ': ' + E.logged('approach', from).join(' | '));
+        return ok;
+      };
+      // greens left on board after a green release: only allowed when the robot counted fewer than it had
+      const greensLeft = (what, realGr, countedGr) => {
+        const s = E.st(), left = s.robot.hopper.filter(c => c === 'gr').length;
+        const info = 'had ' + realGr + ' greens, counted ' + countedGr + ', left ' + left + ' (hopper ' + s.robot.hopper.join('') + ')';
+        E.check(what + ': every counted green released', left <= Math.max(0, realGr - countedGr), info);
+        E.known(what + ': greens the count missed stay in the hopper (count drift / count lost at a restart)', left === 0, info);
+      };
+      const greens = () => E.st().robot.hopper.filter(c => c === 'gr').length;
+      E.tap('R1');
+      E.path([[480, 2000], [480, 900]]);
+      E.collect({ colour: 'any', count: 12, until: 45, area: upper });
+      let s = E.st();
+      E.note('trip 1 hopper real ' + s.robot.hopper.join('') + ', counted or' + s.status.nOrange + ' gr' + s.status.nGreen);
+      const g1 = greens(), c1 = s.status.nGreen;
+      E.check('slot steps release done', approach(0, true));
+      s = E.st();
+      E.note('mountain 0 slots ' + JSON.stringify(s.mountainSlots[0]) + ', hopper real ' + s.robot.hopper.join('') + ' counted or' + s.status.nOrange + ' gr' + s.status.nGreen);
+      E.check('a green in every slot of mountain 0, no orange on it', s.mountainSlots[0].every(x => x.indexOf('g') >= 0) && s.mountainSlots[0].every(x => x.indexOf('o') < 0), JSON.stringify(s.mountainSlots[0]));
+      greensLeft('mountain 0', g1, c1);
+      E.stick(0, -0.5, 0); E.wait(0.5); E.stick(0, 0, 0);
+      const flag = E.plantFlag(0, 'N');
+      s = E.st();
+      E.check('flag planted on mountain 0 (worth 40)', flag === 'planted' && s.score.flags === 40, 'flag ' + flag + ', flag points ' + s.score.flags);
+      // purge the oranges into the top-left Fire Zone (L2 = wrong colour only)
+      E.toTopLane(); E.path([[460, 480], [330, 330, { h: -45, tol: 30, htol: 5 }]]);
+      const or0 = E.st().score.fireOr;
+      const purged = E.holdUntil('L2', () => E.st().status.nOrange === 0 && E.st().robot.hopper.indexOf('or') < 0, 10);
+      E.stick(0, -0.4, 0); E.wait(0.6); E.stick(0, 0, 0); E.wait(0.5);
+      E.check('L2 purged every orange into the Fire Zone', purged && E.st().score.fireOr > or0, 'Fire Zone oranges ' + or0 + ' -> ' + E.st().score.fireOr);
+      // trip 2, brown-out with balls on board
+      E.collect({ colour: 'any', count: 7, until: 95, area: upper });
+      s = E.st();
+      const real = s.robot.hopper.slice();
+      E.click('btnBrownout'); E.wait(0.6);
+      s = E.st();
+      E.check('brown-out: timer resumed', s.status.resumed && s.status.matchState === 'run' && E.logged('match resumed after a restart').length === 1);
+      E.check('brown-out: profile 2 (green, collect all) restored', s.status.profile === 2 && !s.status.targetOrange && !s.status.sortAtIntake && E.logged('settings restored: P2 target GR sort off').length === 1,
+        'P' + s.status.profile + ' target ' + (s.status.targetOrange ? 'OR' : 'GR') + ' sort ' + s.status.sortAtIntake);
+      E.known('brown-out: the hopper count is lost (robot counts 0 with balls on board)', s.status.hopper === real.length, 'real ' + real.length + ', counted ' + s.status.hopper);
+      E.note('after the brown-out: real hopper ' + real.join('') + ', robot believes or' + s.status.nOrange + ' gr' + s.status.nGreen + ', intake roller ' + s.robot.out.roller);
+      if (E.ensureIntake()) E.note('intake was off after the brown-out (reset): R1 pressed again');
+      E.collect({ colour: 'any', count: 12, until: 118, area: upper });
+      s = E.st();
+      E.note('trip 2 hopper real ' + s.robot.hopper.join('') + ', counted or' + s.status.nOrange + ' gr' + s.status.nGreen);
+      const g2 = greens(), c2 = s.status.nGreen;
+      approach(1, false);
+      s = E.st();
+      E.note('mountain 1 slots ' + JSON.stringify(s.mountainSlots[1]) + ', hopper now ' + s.robot.hopper.join(''));
+      greensLeft('mountain 1', g2, c2);
+      E.check('no orange on any mountain (P2 releases green only)', s.score.orMtn === 0, JSON.stringify(s.mountainSlots));
+      E.stick(0, -0.5, 0); E.wait(0.5); E.stick(0, 0, 0);
+      // climb
+      E.check('reached the bar', E.goToBar(320), JSON.stringify(E.st().robot));
+      E.tap('L2R2'); E.wait(0.2);
+      const from = E.logs().length;
+      E.tap('START');
+      E.waitFor(() => E.st().status.climbPhase === 5 || (E.st().status.climbPhase === 0 && E.logged('auto-climb:', from).length > 1), 12);
+      s = E.st();
+      E.note('auto-climb: ' + E.logged('auto-climb', from).join(' | '));
+      E.check('auto-climb done, robot in Water', s.status.climbPhase === 5 && s.score.climbTxt === 'vùng Nước', s.score.climbTxt);
+      E.waitUntil(185);
+    },
+  },
+
+  // P0 balanced: oranges to the top-right Fire Zone, START (release all), controller
+  // unplugged during auto-climb (failsafe cancels it, START continues), then a
+  // brown-out while hanging in Water.
+  balanced: {
+    seed: 5, profile: 0,
+    run(E) {
+      const right = { x0: 1000, y0: 250, x1: 2400, y1: 1300 };
+      E.tap('R1');
+      E.path([[1200, 2000], [1200, 1200], [1920, 1200], [1920, 900]]);
+      E.collect({ colour: 'or', count: 10, until: 50, area: right });
+      E.toTopLane(); E.path([[1940, 480], [2070, 330, { h: 45, tol: 30, htol: 5 }]]);
+      let s = E.st();
+      const before = s.status.nOrange, fz = s.score.fireOr;
+      E.tap('START');                                   // release all target balls, no holding
+      const end = E.t() + 10;
+      while (E.t() < end && (E.st().status.nOrange > 0 || E.st().robot.hopper.indexOf('or') >= 0)) E.tick();
+      E.wait(1);
+      s = E.st();
+      E.check('START released every orange', s.status.nOrange === 0 && s.robot.hopper.indexOf('or') < 0, before + ' counted, hopper now ' + s.robot.hopper.join(''));
+      E.note('Fire Zone oranges ' + fz + ' -> ' + s.score.fireOr);
+      E.stick(0, -0.4, 0); E.wait(0.6); E.stick(0, 0, 0);
+      for (let trip = 2; trip <= 3 && E.t() < 100; trip++) {
+        E.collect({ colour: 'or', count: 10, until: 50 + trip * 25, area: trip === 2 ? right : { x0: 0, y0: 250, x1: 2400, y1: 2000 } });
+        E.toTopLane(); E.path([[1940, 480], [2070, 330, { h: 45, tol: 30, htol: 5 }]]);
+        const n = E.st().status.nOrange, real = E.st().robot.hopper.join('');
+        const ok = E.holdUntil('R2', () => E.st().status.nOrange === 0 && E.st().robot.hopper.indexOf('or') < 0, 10);
+        E.check('trip ' + trip + ': R2 released every orange', ok, n + ' counted, real ' + real + ' -> ' + E.st().robot.hopper.join(''));
+        E.stick(0, -0.4, 0); E.wait(0.6); E.stick(0, 0, 0);
+      }
+      // flag on the top-right mountain from its east side
+      const flag = E.plantFlag(1, 'E');
+      E.check('flag planted on the top-right mountain', flag === 'planted', flag);
+      // to the red bar along the top lane
+      E.path([[1950, 480], [1200, 480], [600, 480]]);
+      E.waitUntil(138);                                 // climb at about 0:40 left
+      E.check('reached the bar', E.goToBar(280), JSON.stringify(E.st().robot));
+      E.tap('L2R2'); E.wait(0.2);
+      let from = E.logs().length;
+      E.tap('START');
+      E.waitFor(() => E.st().status.climbPhase === 2 && E.st().robot.lift > 60, 6);
+      E.click('btnUnplug'); E.wait(0.5);
+      s = E.st();
+      E.check('unplugged during the lift: winch stopped, auto-climb cancelled', s.robot.out.winch === 0 && s.status.climbPhase === 0 && E.logged('auto-climb: stopped', from).length === 1, 'phase ' + s.status.climbPhase + ', winch ' + s.robot.out.winch);
+      E.check('drive still locked while hanging', s.status.lifted);
+      E.click('btnUnplug'); E.wait(0.5);
+      s = E.st();
+      E.check('plugged in again: auto-climb does not restart by itself', s.status.climbPhase === 0 && s.robot.out.winch === 0);
+      from = E.logs().length;
+      E.tap('START');
+      E.waitFor(() => E.st().status.climbPhase === 5 || (E.st().status.climbPhase === 0 && E.logged('auto-climb:', from).length > 1), 12);
+      s = E.st();
+      E.note('auto-climb: ' + E.logged('auto-climb', from).join(' | ') + ' | bar ' + s.robot.barS + ' mm');
+      E.check('auto-climb continued and done, robot in Water', s.status.climbPhase === 5 && s.score.climbTxt === 'vùng Nước', s.score.climbTxt);
+      E.waitUntil(170);
+      const bar = E.st().robot.barS;
+      E.click('btnBrownout'); E.wait(0.6);
+      s = E.st();
+      E.check('brown-out while hanging: still hanging, climb mode on, drive locked', s.status.lifted && s.status.climbMode && E.logged('climb: still hanging after a restart').length === 1);
+      E.stick(0.8, 0.8, 0); E.wait(1); E.stick(0, 0, 0);
+      E.check('stick after the brown-out does not move the robot on the bar', E.st().robot.barS === bar && E.st().robot.out.motors.every(m => m === 0));
+      E.waitUntil(185);
+      E.check('still in Water at the end', E.st().score.climbTxt === 'vùng Nước', E.st().score.climbTxt);
+    },
+  },
+
+  // P3 rookie driver on a robot WITHOUT the top switch (program patched in the page):
+  // manual climb holding UP (soft cap), traverse by hand to the bar end.
+  manual: {
+    seed: 3, profile: 3, patch: [['HAS_LIFT_LIMIT: true', 'HAS_LIFT_LIMIT: false']],
+    run(E) {
+      E.tap('R1');
+      E.path([[480, 2000], [480, 900]]);
+      E.collect({ colour: 'or', count: 5, until: 60, area: { x0: 0, y0: 250, x1: 1400, y1: 1300 } });
+      E.toTopLane(); E.path([[460, 480], [330, 330, { h: -45, tol: 30, htol: 5 }]]);
+      E.holdUntil('R2', () => E.st().status.nOrange === 0, 8);
+      E.stick(0, -0.4, 0); E.wait(0.6); E.stick(0, 0, 0);
+      E.check('reached the bar', E.goToBar(300), JSON.stringify(E.st().robot));
+      E.tap('L2R2'); E.wait(0.2);
+      const from = E.logs().length;
+      E.press('UP');
+      let topAt = null, stopAt = null;
+      const end = E.t() + 6;
+      while (E.t() < end) { E.tick(); const s = E.st(); if (topAt === null && s.robot.lift >= 150) topAt = E.t(); if (stopAt === null && topAt !== null && s.robot.out.winch === 0) stopAt = E.t(); }
+      E.release('UP'); E.wait(0.2);
+      let s = E.st();
+      E.note('manual lift: top stop reached at ' + (topAt && topAt.toFixed(2)) + ' s, winch stopped at ' + (stopAt && stopAt.toFixed(2)) + ' s (stall ' + (topAt && stopAt ? (stopAt - topAt).toFixed(2) : '?') + ' s)');
+      E.check('UP held: soft cap stops the winch, logged once, screen shows cap', stopAt !== null && E.logged('lift time cap', from).length === 1 && s.status.liftCap,
+        'stopped ' + stopAt + ', screen ' + s.oled[2]);
+      E.press('UP'); E.wait(0.6); E.release('UP'); E.wait(0.1);
+      E.check('a new UP press after the cap: one short burst, still logged once', E.logged('lift time cap', from).length === 1 && E.st().robot.out.winch === 0);
+      E.press('RIGHT');
+      const t0 = E.t();
+      while (E.t() < t0 + 12 && !E.st().status.barEnd) E.tick();
+      E.wait(0.3);
+      s = E.st();
+      E.release('RIGHT');
+      E.check('traverse by hand stops at the bar-end switch', s.status.barEnd && s.robot.out.trav === 0 && s.score.climbTxt === 'vùng Nước', 'bar ' + s.robot.barS + ' mm, ' + s.score.climbTxt);
+      E.waitUntil(185);
+    },
+  },
+};

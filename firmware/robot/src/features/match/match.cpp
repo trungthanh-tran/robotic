@@ -23,6 +23,7 @@ void forget() {
   uint8_t rec[3] = {0, 0, 0};
   hal_nvWrite(cfg::NV_MATCH_ADDR, rec, 3);
   hal_nvWrite(cfg::NV_CLIMB_ADDR, rec, 3);         // the "hanging" record belongs to this match (climb::resume)
+  hal_nvWrite(cfg::NV_SETTINGS_ADDR, rec, 3);      // ... and so do the driver's settings (core/robot.cpp)
   savedSec = -1;
 }
 

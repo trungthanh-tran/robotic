@@ -86,7 +86,7 @@ check(st().matchState === 'run' && st().resumed, 'resumed');
 check(Math.abs(st().secondsLeft - (180 - 52.4)) < 1.2, 'seconds left after resume');
 run(pad(0, 1), 127000); check(st().matchState === 'run', 'still running before real end');
 run(pad(0, 1), 1500); check(st().matchState === 'over' && motor[0] === 0 && nv[0] === 0, 'stops at real 3:00, record erased');
-check(nvWrites <= 2 * 180 + 6, 'EEPROM writes per match');
+check(nvWrites <= 2 * 180 + 12, 'EEPROM writes per match (+ settings record written and erased once)');
 restart(0); run(pad(), 400); check(st().matchState === 'wait', 'nothing to resume after the match');
 console.log('SELECT+START mid-match resets and erases the saved timer');
 run(pad(0, 1), 5000); check(nv[0] === 0xA5, 'saved'); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 100);
@@ -503,6 +503,30 @@ console.log('(separator)');
   restart(0); run(pad(), 400);
 }
 
+// ---- driver settings across a restart tests (brown-out) ----
+{
+  console.log('driver settings survive a restart');
+  const C = fw.cfg, A = C.NV_SETTINGS_ADDR;
+  restart(0); run(pad(), 400); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);   // fresh match
+  check(A === 6 && nv[A] === 0, 'settings: no record before the match');
+  run(pad(0,0,0,B.START), 40); run(pad(0,0,0,B.START|B.CRO), 40); run(pad(), 40);       // profile 2: green, collect all
+  check(st().profile === 2 && !st().targetOrange && !st().sortAtIntake, 'settings: profile 2 picked');
+  let writes = 0; const w0 = nvWrites;
+  run(pad(0, 1), 300);
+  check(nv[A] === 0xC3 && nv[A + 1] === 2 && nv[A + 2] === ((0xC3 ^ 2 ^ 0xFF) & 0xFF), 'settings: written when the match starts');
+  tap(B.LEFT); check(nv[A + 1] === (2 | 8), 'settings: written again when sorting changes');
+  writes = nvWrites; run(pad(), 1500); check(nvWrites - writes <= 4 && w0 >= 0, 'settings: not written every tick');
+  const l0 = logs.length;
+  restart(C.RESUME_GAP_MS); run(pad(), 400);   // brown-out: a fresh program starts at profile 0
+  check(st().resumed && st().profile === 2 && !st().targetOrange && st().sortAtIntake, 'settings: profile, target and sorting restored');
+  check(logs.slice(l0).includes('settings restored: P2 target GR sort ON'), 'settings: log line');
+  nv[A + 2] ^= 0x55; restart(C.RESUME_GAP_MS); run(pad(), 400);
+  check(st().resumed && st().profile === 0 && st().targetOrange, 'settings: damaged record ignored (profile 0)');
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+  check(nv[A] === 0 && st().matchState === 'wait', 'settings: SELECT+START erases the record');
+  restart(0); run(pad(), 400);
+}
+
 // ---- battery on the status screen tests ----
 {
   console.log('battery on the status screen');
@@ -892,6 +916,36 @@ console.log('(separator)');
   C.HAS_HOPPER_BEAM = true; run(pad(), 4 * C.DISPLAY_MS);
   check(!st().countUnknown && st().colourUnknown && screen[1] === 'hop 0 or? gr?', 'hop ?: no colour sensor, beam: ' + screen[1]);
   C.HAS_HOPPER_BEAM = false; C.HAS_COLOUR_SENSOR = true;
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+}
+
+// ---- manual lift soft cap tests (no top switch) ----
+{
+  console.log('manual lift soft cap');
+  const C = fw.cfg, ph = () => fw.climb.phase, none = pad(), up = pad(0,0,0,B.UP);
+  const n = s => logs.filter(m => m.indexOf(s) >= 0).length;
+  check(C.MANUAL_LIFT_CAP_MS === C.AUTO_LIFT_MS + 1000 && C.MANUAL_LIFT_BURST_MS === 300, 'cap: settings as config.h');
+  check(fw.statusLine({ climbMode: true, climbPhase: 0, lifted: true, liftCap: true }, 2) === 'climb ON - cap', 'cap: screen row 2');
+  check(fw.statusLine({ climbMode: true, climbPhase: 0, lifted: true, liftCap: true, liftTop: true }, 2) === 'climb ON - top', 'cap: top wins on the screen');
+  const fresh = () => { restart(0); run(pad(), 400); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400); run(pad(0, 1), 500); tap(B.L2|B.R2); };
+  fresh(); fw.cfg.HAS_LIFT_LIMIT = false; hook = true; heading = NaN; liftTop = false; barEndSw = false; logs = [];
+  run(up, C.MANUAL_LIFT_CAP_MS - 100); check(sS[3] === C.WINCH_UP && !fw.climb.capped() && !st().liftCap, 'cap: winches up to the cap');
+  run(up, 200); check(sS[3] === 0 && fw.climb.capped() && st().liftCap && n('lift time cap') === 1, 'cap: UP held stops at the cap, logged');
+  run(up, 1000); check(sS[3] === 0, 'cap: still held, stays stopped');
+  run(none, 40); run(up, C.MANUAL_LIFT_BURST_MS - 60); check(sS[3] === C.WINCH_UP, 'cap: new press, burst runs');
+  run(up, 100); check(sS[3] === 0, 'cap: burst ends after MANUAL_LIFT_BURST_MS');
+  run(none, 40); run(up, 40); check(sS[3] === C.WINCH_UP && n('lift time cap') === 1, 'cap: another press, another burst; logged once');
+  run(none, 40); run(pad(0,0,0,B.RIGHT), 40); check(sS[4] === C.TRAVERSE_SPEED && st().lifted, 'cap: traverse not affected'); run(none, 40);
+  fresh(); fw.cfg.HAS_LIFT_LIMIT = false; logs = [];
+  check(!fw.climb.capped(), 'cap: a reset clears it');
+  tap(B.START); run(none, C.AUTO_SEAT_MS + C.AUTO_LIFT_MS + C.AUTO_SETTLE_MS + C.AUTO_TRAVERSE_MS + 600);
+  check(ph() === 5 && !fw.climb.capped(), 'cap: auto-climb done below the cap');
+  run(up, C.MANUAL_LIFT_CAP_MS - C.AUTO_LIFT_MS - 100); check(sS[3] === C.WINCH_UP, 'cap: auto time counts, the rest by hand');
+  run(up, 200); check(sS[3] === 0 && fw.climb.capped() && n('lift time cap') === 1, 'cap: then stops');
+  fresh(); fw.cfg.HAS_LIFT_LIMIT = true; liftTop = false; logs = [];
+  run(up, C.MANUAL_LIFT_CAP_MS + 1000);
+  check(sS[3] === C.WINCH_UP && !fw.climb.capped() && !st().liftCap && n('lift time cap') === 0, 'cap: not used with the top switch');
+  run(none, 40); hook = false;
   run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
 }
 

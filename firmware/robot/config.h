@@ -218,6 +218,13 @@ constexpr float    TRAVERSE_PAUSE_DPS   = 60.0f; // IMU: traverse pauses while t
 // stop. The winch stops there (by hand and auto-climb); auto LIFT ends on it. Then set
 // AUTO_LIFT_MS about 0.5 s above the measured time to the top: it only matters if the
 // switch fails. Mega: LIFT_LIMIT_PIN in boards/mega.cpp. ThingBot: PCF8574 expander pin P2.
+// No top switch (HAS_LIFT_LIMIT 0): manual soft cap. D-pad UP held at the top would stall
+// the MG996R (about 2.5 A) until the driver lets go. Once the winch has run MANUAL_LIFT_CAP_MS
+// in this match (auto-climb time included), UP stops; let go and press again for one more
+// MANUAL_LIFT_BURST_MS each time (a robot that slipped can still lift itself back up).
+// Never used with the top switch fitted (the switch is the proper stop).
+constexpr uint16_t MANUAL_LIFT_CAP_MS   = AUTO_LIFT_MS + 1000;  // total winch time, then bursts only
+constexpr uint16_t MANUAL_LIFT_BURST_MS = 300;                  // winch time per press after the cap
 // Bar-end switch (HAS_TRAVERSE_END): a lever ahead of the traverse wheel that closes at
 // the far (Water) end of the bar. Traversing towards it (RIGHT) stops there, auto TRAVERSE
 // ends there (done). Mega: TRAVERSE_END_PIN in boards/mega.cpp. ThingBot: expander pin P3.
@@ -234,6 +241,9 @@ constexpr uint16_t NV_MATCH_ADDR = 0;    // 3 bytes: magic, seconds, check
 // "Robot hangs" survives a restart too: written once when the lift lockout is
 // reached, erased with the timer. After a resume the drive stays locked.
 constexpr uint16_t NV_CLIMB_ADDR = 3;    // 3 bytes: magic, hanging, check
+// The driver's settings survive a restart too (profile, target colour, sort at intake):
+// written when the match starts and when one changes, restored when the match resumes.
+constexpr uint16_t NV_SETTINGS_ADDR = 6; // 3 bytes: magic, settings bits, check
 
 // ---- Status display (HAS_DISPLAY) ------------------------------------------------
 // Four text rows: time left + match state + profile + target, hopper count, climb,
