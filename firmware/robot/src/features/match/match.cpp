@@ -100,15 +100,14 @@ float secondsLeft(uint32_t now) {
   return st == WAIT ? cfg::MATCH_S : 0;
 }
 
-uint8_t rumble(uint32_t now, bool hopperFull) {
+uint8_t rumble(uint32_t now, bool hopperFull, bool battLow) {
   if (st != RUN) return 0;
   if (wasResumed && now - resumeMs < 1500) return (now - resumeMs) % 500 < 250 ? 255 : 0;   // 3 pulses: resumed
   uint32_t s = (now - startMs) / 1000, ms = (now - startMs) % 1000;
   if (s == cfg::WARN_CLIMB_S) return 200;                 // 0:30 left: go climb
   if (s >= cfg::WARN_END_S) return ms < 300 ? 255 : 0;    // last 5 s
   if (hopperFull && ms < 150) return 120;
-  float v = hal_batteryVolts();
-  if (v > 0 && v < cfg::BATT_WARN_V && (s % 10) == 0 && ms < 200) return 160;
+  if (battLow && (s % 10) == 0 && ms < 200) return 160;   // battery low (filtered, robot.cpp)
   return 0;
 }
 }

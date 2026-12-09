@@ -18,7 +18,7 @@ Có hai chế độ: **bình thường** và **leo** (bật/tắt bằng L2 + R2
 | START | nhả **hết** bóng đúng màu (không cần giữ) | **tự leo**: chờ móc vào thanh, kéo tời, chờ hết đung đưa, trượt dọc thanh (mục 1c) |
 | △ / ✕ / ○ | tay cờ: dựng lên / cắm cờ / thu gọn | như bình thường |
 | D-pad ↑ ↓ | chỉnh góc tay cờ ±2° (chỉ khi ở vị trí cắm cờ). **Khi đang giữ R3: ↓ = nhả theo bậc** (1 bóng Slot 1, 1 bóng Slot 2, còn lại Slot 3, xem mục 1b) | ↑ = kéo tời |
-| D-pad ← | bật/tắt **lọc màu khi hút** (tắt = gom hết) | ← → = trượt dọc thanh |
+| D-pad ← | bật/tắt **lọc màu khi hút** (tắt = gom hết) | ← → = trượt dọc thanh (→ tự dừng ở cuối thanh nếu có công tắc cuối thanh) |
 | D-pad → | **đặt hướng "phía trước"**: hướng robot đang quay mặt lúc bấm = hướng ra xa người lái (chỉ khi có IMU) | ← → = trượt dọc thanh |
 | □ (giữ) | nhổ bóng ra (roller quay ngược hết tốc) | như bình thường |
 | R3 (giữ, ấn cần phải xuống) | **tự tới núi và nhả bóng đúng màu** (cần cảm biến khoảng cách hoặc 2 cảm biến vạch, xem mục 1b) | bị chặn |
@@ -33,7 +33,7 @@ Rung tay cầm:
 - Rung mạnh khi chọn profile trước trận: đã nhận profile.
 - Rung ngắn 0.3 s khi đang giữ R3: macro tự tới núi đã nhả xong.
 - Rung ngắn 0.3 s trong chế độ leo: **tự leo xong**. Rung mạnh 0.6 s: **tự leo bị huỷ** (móc chưa vào hoặc tuột khỏi thanh), xem log.
-- **3 nhịp rung ngay sau khi robot khởi động lại**: board vừa khởi động lại giữa trận (sụt áp) và đồng hồ trận đã được khôi phục. Lái tiếp bình thường. Nếu robot đang **treo trên thanh** lúc sụt áp, nó vẫn nhớ là đang treo: chế độ leo bật sẵn, bánh vẫn bị khoá; ← → trượt tiếp, START tự leo tiếp (bỏ qua bước kéo tời, ↑ vẫn kéo tay được).
+- **3 nhịp rung ngay sau khi robot khởi động lại**: board vừa khởi động lại giữa trận (sụt áp) và đồng hồ trận đã được khôi phục. Lái tiếp bình thường. Nếu robot đang **treo trên thanh** lúc sụt áp, nó vẫn nhớ là đang treo: chế độ leo bật sẵn, bánh vẫn bị khoá; ← → trượt tiếp, START tự leo tiếp (bỏ qua bước kéo tời, ↑ vẫn kéo tay được; có công tắc đỉnh thì START kéo tiếp tới đỉnh rồi mới trượt).
 
 ## 1b. Tự tới núi và nhả bóng (giữ R3)
 
@@ -74,11 +74,15 @@ Macro không chạy (ghi log, robot đứng yên) khi: không có cảm biến h
 Tự leo đi qua 4 bước, mỗi bước dựa vào cảm biến nếu có:
 
 1. **Chờ móc vào thanh** (`SEAT`): công tắc móc phải đóng liền 0.15 s (`AUTO_SEAT_MS`). Trong lúc chờ, người lái vẫn lái được để đẩy móc vào thanh (trượt ngang nhẹ). Sau 1.5 s (`AUTO_SEAT_TIMEOUT_MS`) mà móc chưa vào: huỷ, rung mạnh.
-2. **Kéo tời** (`LIFT`): kéo đủ `AUTO_LIFT_MS`. Công tắc móc mở thì tời **dừng ngay**; mở quá 0.25 s (`AUTO_HOOK_LOST_MS`) thì huỷ (móc tuột khỏi thanh).
+2. **Kéo tời** (`LIFT`): kéo đến khi **công tắc đỉnh** đóng (nếu lắp, `HAS_LIFT_LIMIT 1`), không thì kéo đủ `AUTO_LIFT_MS` (cũng là giới hạn khi công tắc đỉnh không đóng). Công tắc móc mở thì tời **dừng ngay**; mở quá 0.25 s (`AUTO_HOOK_LOST_MS`) thì huỷ (móc tuột khỏi thanh).
 3. **Chờ hết đung đưa** (`SETTLE`): có IMU thì chờ robot hết xoay lắc trên móc (tối đa 2 s); không có IMU thì chờ cố định 0.8 s.
-4. **Trượt sang vùng Nước** (`TRAVERSE`): trượt đủ `AUTO_TRAVERSE_MS`. Tạm dừng khi công tắc móc mở hoặc robot xoay lắc mạnh (thời gian dừng không tính).
+4. **Trượt sang vùng Nước** (`TRAVERSE`): trượt đủ `AUTO_TRAVERSE_MS`, hoặc đến khi **công tắc cuối thanh** đóng (nếu lắp, `HAS_TRAVERSE_END 1`; tới cuối thanh là chắc chắn ở vùng Nước). Tạm dừng khi công tắc móc mở hoặc robot xoay lắc mạnh (thời gian dừng không tính).
 
 Bấm ↑ hoặc ← → giữa chừng: huỷ tự leo, chuyển sang điều khiển tay. Bấm START lại: tự leo tiếp từ chỗ đang dừng (đã treo thì bỏ qua bước 1). Mất tay cầm (failsafe) hoặc hết giờ cũng huỷ tự leo.
+
+**Công tắc đỉnh** (tuỳ chọn): khi lắp, tời **tự dừng** ở đỉnh cả lúc giữ ↑ bằng tay, nên giữ ↑ lâu không làm servo tời bị kẹt (kẹt kéo ~2.5 A, có thể làm board khởi động lại). Màn hình dòng 3 hiện `top` thay cho `hang`.
+
+**Công tắc cuối thanh** (tuỳ chọn): khi lắp, giữ → (trượt về phía vùng Nước) thì robot **tự dừng** ở cuối thanh, không đâm vào trụ đỡ; ← vẫn lùi lại được. Màn hình dòng 3 hiện `end`.
 
 ## 1d. Màn hình trạng thái (khi lắp màn OLED, `HAS_DISPLAY 1`)
 
@@ -87,8 +91,8 @@ Bốn dòng, làm mới khoảng 0.4 s một lần. Trình mô phỏng hiện y 
 | Dòng | Ví dụ | Ý nghĩa |
 |---|---|---|
 | 1 | `2:31 RUN  P0 OR sort` | Thời gian còn lại; `WAIT` chưa bắt đầu / `RUN` đang thi / `OVER` hết giờ / `FAIL` mất tay cầm; profile; màu mục tiêu (`OR` cam, `GR` xanh); `sort` lọc màu khi hút, `all` gom hết |
-| 2 | `hop 5 or3 gr2 7.4V +1` | Số bóng robot **nghĩ** là đang có trong phễu (tổng, cam, xanh); điện áp pin nếu robot đo được (Mega có cầu phân áp, `HAS_BATTERY_SENSE 1`). `6.8V!` = pin dưới `BATT_WARN_V` (7.0 V): thay pin sau trận. Không đo được (ThingBot, chưa lắp cầu phân áp) thì không hiện. Số có dấu ở cuối (`+1`, `-2`) = lần **kiểm tra số đếm** gần nhất bị lệch bấy nhiêu bóng (`+` đếm thừa, `−` đếm thiếu, xem log `count was N off` trong [error-handling.md](error-handling.md)); không lệch thì không hiện, và chỉ hiện khi còn chỗ (dòng tối đa 21 ký tự, pin được ưu tiên). Reset (SELECT + START) xoá nó. |
-| 3 | `climb ON SETTLE hang` | Chế độ leo bật/tắt; bước tự leo (`SEAT` chờ móc, `LIFT` kéo, `SETTLE` chờ hết lắc, `TRAV` trượt, `DONE` xong, `-` không chạy); `hang` = đã treo, bánh bị khoá |
+| 2 | `hop 5 or3 gr2 7.4V +1` | Số bóng robot **nghĩ** là đang có trong phễu (tổng, cam, xanh); điện áp pin nếu robot đo được (Mega có cầu phân áp, `HAS_BATTERY_SENSE 1`). `6.8V!` = pin dưới `BATT_WARN_V` (7.0 V): thay pin sau trận. Số đã được làm mượt (khoảng 3 s), nên khi chạy mạnh số không nhảy. Không đo được (ThingBot, chưa lắp cầu phân áp) thì không hiện. Số có dấu ở cuối (`+1`, `-2`) = lần **kiểm tra số đếm** gần nhất bị lệch bấy nhiêu bóng (`+` đếm thừa, `−` đếm thiếu, xem log `count was N off` trong [error-handling.md](error-handling.md)); không lệch thì không hiện, và chỉ hiện khi còn chỗ (dòng tối đa 21 ký tự, pin được ưu tiên). Reset (SELECT + START) xoá nó. |
+| 3 | `climb ON SETTLE hang` | Chế độ leo bật/tắt; bước tự leo (`SEAT` chờ móc, `LIFT` kéo, `SETTLE` chờ hết lắc, `TRAV` trượt, `DONE` xong, `-` không chạy); `hang` = đã treo, bánh bị khoá; `top` = đã treo và tời ở đỉnh (công tắc đỉnh đóng); `end` = ở cuối thanh (công tắc cuối thanh đóng) |
 | 4 | `imu ok FO H ap HOLD` | IMU chạy (`ok`) hay không (`--`); `FO` lái theo sân đang bật; `H` đang giữ hướng; bước tự tới núi (`GO`, `HOLD`, `REL` đang nhả, `DONE`) |
 | 4 (menu đang mở) | `> P1 fire runner` / `> target GR` / `> sort ON` | Mục đang chọn của **menu cài đặt** và giá trị hiện tại (mục 1e) |
 

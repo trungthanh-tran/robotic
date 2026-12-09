@@ -52,6 +52,13 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 | `auto-climb: started` | Bấm START trong chế độ leo | — |
 | `auto-climb: hook not on the bar` | Tự leo bị huỷ vì móc không vào thanh trong `AUTO_SEAT_TIMEOUT_MS` (kèm rung mạnh) | Căn lại vị trí, thử lại. Nếu móc đã chạm mà vẫn báo: kiểm tra công tắc móc. |
 | `auto-climb: hook seated, lifting` | Công tắc móc đóng đủ lâu, bắt đầu kéo tời | — |
+| `climb: top of the lift, winch stopped` | Công tắc đỉnh đóng (`HAS_LIFT_LIMIT`): tời dừng, kể cả khi đang giữ ↑ | — |
+| `auto-climb: top switch, lift done` | Tự leo: công tắc đỉnh đóng, xong bước kéo | — |
+| `auto-climb: top switch not reached, lift stopped by time` | Tự leo: kéo đủ `AUTO_LIFT_MS` mà công tắc đỉnh không đóng | Sau trận: kiểm tra công tắc đỉnh và dây (trên Mega chân 37; ThingBot chân P2 của PCF8574). Nếu robot thật sự chưa tới đỉnh: tăng `AUTO_LIFT_MS`. |
+| `climb: end of the bar, traverse stopped` | Công tắc cuối thanh đóng (`HAS_TRAVERSE_END`): trượt → dừng, ← vẫn chạy | — |
+| `auto-climb: done, end of the bar` | Tự leo: tới cuối thanh trước khi hết `AUTO_TRAVERSE_MS` (kèm rung ngắn) | — |
+| `climb: bar-end switch closed on the floor, ignored (check it)` | Công tắc cuối thanh đóng khi bánh còn trên sàn: kẹt, cần gạt bị cong, hoặc đấu sai. Bị bỏ qua đến khi mở lại; tự leo trượt theo thời gian | Kiểm tra công tắc (thường mở, nối xuống GND; Mega chân 38, ThingBot chân P3 của PCF8574) |
+| `climb: top switch closed on the floor, ignored (check it)` | Công tắc đỉnh đóng khi bánh còn trên sàn: kẹt hoặc đấu sai. Bị bỏ qua đến khi nó mở lại; tời chạy theo thời gian như khi không có công tắc | Kiểm tra công tắc (phải là loại thường mở, nối xuống GND) |
 | `auto-climb: hook slipped off the bar` | Công tắc móc mở > `AUTO_HOOK_LOST_MS` khi đang kéo, bánh còn trên sàn (kèm rung mạnh) | Căn lại móc, bấm START lại. Nếu lặp lại: móc quá nông, hoặc công tắc lỏng. |
 | `auto-climb: hook switch open while hanging` | Đã treo nhưng công tắc móc mở > `AUTO_HOOK_LOST_MS` (kèm rung mạnh) | Trượt tay (← →) sang vùng Nước. Sau trận kiểm tra công tắc / dây. |
 | `auto-climb: settled, traversing` | Hết đung đưa (hoặc hết thời gian chờ), bắt đầu trượt | — |
@@ -60,7 +67,7 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 | `auto-climb: stopped` | Mất tay cầm (failsafe) hoặc hết giờ khi đang tự leo | Có lại tín hiệu: bấm START để tiếp. |
 | `match over: outputs stopped` | Hết 3:00 | — |
 | `match resumed after a restart, N s left` | Board khởi động lại giữa trận, đồng hồ đã khôi phục (kèm 3 nhịp rung) | Lái tiếp. Sau trận tìm nguyên nhân (thường là pin yếu). Nếu thấy log này trong Pit: giữ SELECT + START 2 s. |
-| `climb: still hanging after a restart, drive locked` | Board khởi động lại khi robot đang treo trên thanh: chế độ leo bật lại, bánh vẫn khoá | Lái tiếp trong chế độ leo (← → trượt, START tự leo tiếp). Robot không tự kéo tời thêm: nếu chưa đủ cao, giữ ↑. |
+| `climb: still hanging after a restart, drive locked` | Board khởi động lại khi robot đang treo trên thanh: chế độ leo bật lại, bánh vẫn khoá | Lái tiếp trong chế độ leo (← → trượt, START tự leo tiếp). Không có công tắc đỉnh: robot không tự kéo tời thêm, nếu chưa đủ cao thì giữ ↑. Có công tắc đỉnh: START kéo tiếp tới đỉnh. |
 | `restart after the match end: outputs stopped` | Khởi động lại khi trận đã hết | — |
 | `profile N: tên` | Đã chọn profile | — |
 | `VL53L0X not found: approach macro off` | Không thấy cảm biến khoảng cách (`HAS_DISTANCE 1`) | Kiểm tra dây I²C, nguồn, thư viện VL53L0X. Nếu cảm biến màu cũng lỗi: hai cảm biến trùng địa chỉ 0x29 (xem [layout.md](layout.md)). Giữ R3 sẽ không làm gì. |

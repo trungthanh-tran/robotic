@@ -24,6 +24,7 @@ static uint32_t lastPadOk, lastTick, bootMs;
 static bool     booted;
 static uint32_t lastDisplay;
 static uint8_t  displayRow;
+static uint32_t battMs;                     // last battery reading
 static void step(const Pad& pad, bool padOk, uint32_t now);
 
 static void stopAll() {
@@ -46,11 +47,25 @@ static void updateStatus(uint32_t now) {
   st.approachPhase = approach::phase();
   st.approachSlot = approach::slot();
   st.climbPhase = climb::phase();
+  st.liftTop = climb::atTop();
+  st.barEnd = climb::atEnd();
   for (uint8_t i = 0; i < 4; i++) st.wheel[i] = drive::wheel(i);
   st.fieldOriented = heading::fieldOriented(); st.headingHold = heading::holding(); st.imuOk = heading::ok();
   st.menuItem = menu::item();
-  st.battVolts = hal_batteryVolts();
-  st.battLow = st.battVolts > 0 && st.battVolts < cfg::BATT_WARN_V;
+}
+
+// Battery voltage, once per tick (also in the failsafe): the raw reading sags under
+// load, so it is low-passed (BATT_FILTER_MS) and "low" has a hysteresis (BATT_HYST_V).
+// Status.battVolts < 0: not measured.
+static void batteryStep(uint32_t now) {
+  float v = hal_batteryVolts();
+  uint32_t dtMs = now - battMs;
+  battMs = now;
+  if (!(v > 0)) st.battVolts = -1;                               // no divider / board without an input
+  else if (!(st.battVolts > 0)) st.battVolts = v;                // first reading: start there
+  else st.battVolts += (v - st.battVolts) * dtMs / (float)(cfg::BATT_FILTER_MS + dtMs);
+  bool measured = st.battVolts > 0;
+  st.battLow = measured && st.battVolts < cfg::BATT_WARN_V + (st.battLow ? cfg::BATT_HYST_V : 0);
 }
 
 void robot_reset() {
@@ -93,7 +108,7 @@ void robot_begin() {
 //   1  "hop 5 or3 gr2 7.4V +1"  what the robot believes is in the hopper; battery if measured
 //                               ("6.8V!" = below BATT_WARN_V); last count check if it was
 //                               off (counted - real, intake::countOff()) and still fits
-//   2  "climb ON SETTLE hang"   climb mode, auto-climb phase, hanging
+//   2  "climb ON SETTLE hang"   climb mode, auto-climb phase, hanging ("top": at the top switch, "end": at the bar end)
 //   3  "imu ok FO H ap HOLD"    IMU, field-oriented, heading hold, approach phase
 //      "> P1 fire runner"       ... or, while the settings menu is open, its item:
 //      "> target GR" / "> sort ON"   (long press changes it)
@@ -118,7 +133,7 @@ void statusLine(const Status& s, uint8_t row, char* out, uint8_t size) {
     }
   } else if (row == 2) {
     snprintf(out, size, "climb %s %s%s", s.climbMode ? "ON" : "off", s.climbPhase < 6 ? CLIMB[s.climbPhase] : "?",
-             s.lifted ? " hang" : "");
+             s.barEnd ? " end" : (s.liftTop ? " top" : (s.lifted ? " hang" : "")));
   } else if (s.menuItem == menu::PROFILE) {
     snprintf(out, size, "> P%u %s", s.profile, s.profile < sizeof cfg::PROFILES / sizeof cfg::PROFILES[0] ? cfg::PROFILES[s.profile].name : "?");
   } else if (s.menuItem == menu::TARGET) {
@@ -143,6 +158,7 @@ static void showStatus(uint32_t now) {
 }
 
 void robot_step(const Pad& pad, bool padOk, uint32_t now) {
+  batteryStep(now);
   step(pad, padOk, now);
   showStatus(now);
 }
@@ -185,7 +201,7 @@ static void step(const Pad& pad, bool padOk, uint32_t now) {
       if (FEATURES[i].assist) FEATURES[i].assist(c, t);
     for (uint8_t i = 0; i < FEATURE_COUNT; i++) FEATURES[i].update(c, t);
   }
-  uint8_t buzz = match::rumble(now, intake::total() >= cfg::HOPPER_CAP && !intake::on());
+  uint8_t buzz = match::rumble(now, intake::total() >= cfg::HOPPER_CAP && !intake::on(), st.battLow);
   uint8_t done = approach::rumble(now);                       // macro finished
   if (done > buzz) buzz = done;
   done = climb::rumble(now);                                  // auto-climb done / aborted

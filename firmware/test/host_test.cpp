@@ -60,6 +60,10 @@ static int nvCalls[64];            // hal_nvWrite calls per start address
 static float battV = -1;           // battery volts (-1 = not measured)
 static uint8_t rumbleV;            // last rumble strength
 static bool menuBtn;               // on-board settings button held
+static bool liftTop;               // top-of-lift switch closed (HAS_LIFT_LIMIT)
+static bool barEndSw;              // bar-end switch closed (HAS_TRAVERSE_END)
+static char logBuf[4096]; static size_t logLen;   // recent log lines, for logHas()
+static inline bool logHas(const char* s) { return strstr(logBuf, s) != nullptr; }
 static char screen[4][22];         // fake status screen (HAS_DISPLAY)
 static int screenWrites;
 static char logText[8192];         // every log line since logClear(), '\n'-separated
@@ -67,7 +71,7 @@ static void logKeep(const char* m) {
   size_t n = strlen(logText), k = strlen(m);
   if (n + k + 2 < sizeof logText) { memcpy(logText + n, m, k); logText[n + k] = '\n'; logText[n + k + 1] = 0; }
 }
-static void logClear() { logText[0] = 0; }
+static void logClear() { logText[0] = 0; logLen = 0; logBuf[0] = 0; }
 static int logCount(const char* s) {   // how many log lines contain s
   int n = 0;
   for (const char* p = strstr(logText, s); p; p = strstr(p + 1, s)) n++;
@@ -82,13 +86,20 @@ public:
   void     motor(Motor m, float p) override { ::motor[m] = cfg::MOTOR_INVERT[m] ? -p : p; }   // undo inversion: logical wheel power
   void     servoAngle(ServoCh s, float d) override { servoA[s] = d; }
   void     servoSpeed(ServoCh s, float v) override { servoS[s] = v; }
-  void     log(const char* m) override { printf("    [log] %s\n", m); logKeep(m); }
+  void     log(const char* m) override {
+    printf("    [log] %s\n", m);
+    logKeep(m);
+    size_t n = strlen(m);
+    if (logLen + n + 2 < sizeof logBuf) { memcpy(logBuf + logLen, m, n); logLen += n; logBuf[logLen++] = '\n'; logBuf[logLen] = 0; }
+  }
   Ball     ballColour() override { return ball; }
   bool     colourRaw(ColourRaw& o) override { if (!rawOk) return false; o = raw; return true; }
   bool     hookSwitch() override { return hook; }
   bool     hopperBeam() override { return beam; }
   float    batteryVolts() override { return battV; }
   bool     menuButton() override { return menuBtn; }
+  bool     liftLimit() override { return liftTop; }
+  bool     traverseEnd() override { return barEndSw; }
   void     rumble(uint8_t s) override { rumbleV = s; }
   float    headingDeg() override { return heading; }
   int16_t  distanceMm() override { return dist; }
@@ -913,9 +924,18 @@ int main() {
 #if HAS_HOOK_SWITCH
     hook = true;
 #endif
+#if HAS_LIFT_LIMIT
+    tap(B_START);                                          // auto-climb: lifts on, up to the top switch
+    run(pad(), 100);
+    CHECK(robot_status().climbPhase == climb::LIFT && servoS[S_WINCH] == cfg::WINCH_UP);
+    liftTop = true; run(pad(), 40);
+    CHECK(robot_status().climbPhase == climb::SETTLE && servoS[S_WINCH] == 0);
+    liftTop = false;
+#else
     tap(B_START);                                          // auto-climb: lift counted as done, no more winching
     run(pad(), 100);
     CHECK(robot_status().climbPhase == climb::SETTLE && servoS[S_WINCH] == 0);
+#endif
     run(pad(), cfg::AUTO_SETTLE_MAX_MS + cfg::AUTO_TRAVERSE_MS + 2000);
     CHECK(robot_status().climbPhase == climb::DONE && robot_status().lifted);
 
@@ -959,7 +979,7 @@ int main() {
     CHECK(robot_status().battVolts < 0 && !robot_status().battLow);
     battV = 8.1f; run(pad(), 100);
     CHECK(fabsf(robot_status().battVolts - 8.1f) < 0.01f && !robot_status().battLow);
-    battV = cfg::BATT_WARN_V - 0.2f; run(pad(), 100);
+    battV = cfg::BATT_WARN_V - 0.2f; run(pad(), 4 * cfg::BATT_FILTER_MS);   // low-passed: takes a few seconds
     CHECK(robot_status().battLow);
 #if HAS_DISPLAY
     run(pad(), 4 * cfg::DISPLAY_MS);
@@ -970,11 +990,46 @@ int main() {
     int buzz = 0;
     for (int t = 0; t < 10000; t += cfg::LOOP_MS) { run(pad(0, 1), cfg::LOOP_MS); if (rumbleV == 160) buzz++; }
     CHECK(buzz >= 150 / cfg::LOOP_MS && buzz <= 250 / cfg::LOOP_MS);
-    battV = 8.0f; buzz = 0;
+    battV = 8.0f; run(pad(0, 1), 4 * cfg::BATT_FILTER_MS); buzz = 0;
     for (int t = 0; t < 10000; t += cfg::LOOP_MS) { run(pad(0, 1), cfg::LOOP_MS); if (rumbleV == 160) buzz++; }
     CHECK(buzz == 0);
     battV = -1;
     run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  }
+
+  // ---- battery smoothing tests ----
+  {
+    puts("battery: load sags are smoothed: no low warning, steady screen value");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+    battV = -1; run(pad(), 40);
+    CHECK(robot_status().battVolts < 0 && !robot_status().battLow);   // not measured: shown as nothing at once
+    battV = 7.6f; run(pad(), 40);
+    CHECK(fabsf(robot_status().battVolts - 7.6f) < 0.01f);             // first reading: no ramp from 0
+    float lo = 99, hi = 0; bool low = false;
+    for (int t = 0; t < 10000; t += cfg::LOOP_MS) {                   // 300 ms sag to 6.4 V every second (motors + winch)
+      battV = (t % 1000) < 300 ? 6.4f : 7.6f; run(pad(), cfg::LOOP_MS);
+      float v = robot_status().battVolts;
+      if (t >= 5000) { if (v < lo) lo = v; if (v > hi) hi = v; }     // ripple once settled (raw: 1.2 V)
+      low = low || robot_status().battLow;
+    }
+    CHECK(!low && lo > 7.1f && hi - lo < 0.15f);
+    puts("battery: a real drop is reported after a few seconds; low clears only above BATT_WARN_V + BATT_HYST_V");
+    battV = 6.6f; run(pad(), cfg::BATT_FILTER_MS / 2);
+    CHECK(!robot_status().battLow);
+    run(pad(), 4 * cfg::BATT_FILTER_MS);
+    CHECK(robot_status().battLow && fabsf(robot_status().battVolts - 6.6f) < 0.05f);
+    battV = cfg::BATT_WARN_V + cfg::BATT_HYST_V / 2; run(pad(), 6 * cfg::BATT_FILTER_MS);
+    CHECK(robot_status().battLow);                                       // inside the hysteresis band: stays low
+    int flips = 0; bool was = robot_status().battLow;
+    for (int t = 0; t < 10000; t += cfg::LOOP_MS) {                   // noise around the threshold
+      battV = cfg::BATT_WARN_V + ((t / 200) % 2 ? 0.06f : -0.04f); run(pad(), cfg::LOOP_MS);
+      if (robot_status().battLow != was) { flips++; was = robot_status().battLow; }
+    }
+    CHECK(flips == 0);
+    battV = cfg::BATT_WARN_V + 3 * cfg::BATT_HYST_V; run(pad(), 6 * cfg::BATT_FILTER_MS);
+    CHECK(!robot_status().battLow);
+    battV = -1; run(pad(), 40);
+    CHECK(robot_status().battVolts < 0 && !robot_status().battLow);
   }
 
   // ---- settings menu tests (board button, before the match) ----
@@ -1316,6 +1371,218 @@ int main() {
     CHECK(robot_status().matchRunning);
     run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 100);
     CHECK(!robot_status().matchRunning && logCount("reset") == 1 && robot_status().targetOrange == tgt);
+  }
+
+  // ---- battery smoothing tests ----
+  {
+    puts("battery: load sags are smoothed: no low warning, steady screen value");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+    battV = -1; run(pad(), 40);
+    CHECK(robot_status().battVolts < 0 && !robot_status().battLow);   // not measured: shown as nothing at once
+    battV = 7.6f; run(pad(), 40);
+    CHECK(fabsf(robot_status().battVolts - 7.6f) < 0.01f);             // first reading: no ramp from 0
+    float lo = 99, hi = 0; bool low = false;
+    for (int t = 0; t < 10000; t += cfg::LOOP_MS) {                   // 300 ms sag to 6.4 V every second (motors + winch)
+      battV = (t % 1000) < 300 ? 6.4f : 7.6f; run(pad(), cfg::LOOP_MS);
+      float v = robot_status().battVolts;
+      if (t >= 5000) { if (v < lo) lo = v; if (v > hi) hi = v; }     // ripple once settled (raw: 1.2 V)
+      low = low || robot_status().battLow;
+    }
+    CHECK(!low && lo > 7.1f && hi - lo < 0.15f);
+    puts("battery: a real drop is reported after a few seconds; low clears only above BATT_WARN_V + BATT_HYST_V");
+    battV = 6.6f; run(pad(), cfg::BATT_FILTER_MS / 2);
+    CHECK(!robot_status().battLow);
+    run(pad(), 4 * cfg::BATT_FILTER_MS);
+    CHECK(robot_status().battLow && fabsf(robot_status().battVolts - 6.6f) < 0.05f);
+    battV = cfg::BATT_WARN_V + cfg::BATT_HYST_V / 2; run(pad(), 6 * cfg::BATT_FILTER_MS);
+    CHECK(robot_status().battLow);                                       // inside the hysteresis band: stays low
+    int flips = 0; bool was = robot_status().battLow;
+    for (int t = 0; t < 10000; t += cfg::LOOP_MS) {                   // noise around the threshold
+      battV = cfg::BATT_WARN_V + ((t / 200) % 2 ? 0.06f : -0.04f); run(pad(), cfg::LOOP_MS);
+      if (robot_status().battLow != was) { flips++; was = robot_status().battLow; }
+    }
+    CHECK(flips == 0);
+    battV = cfg::BATT_WARN_V + 3 * cfg::BATT_HYST_V; run(pad(), 6 * cfg::BATT_FILTER_MS);
+    CHECK(!robot_status().battLow);
+    battV = -1; run(pad(), 40);
+    CHECK(robot_status().battVolts < 0 && !robot_status().battLow);
+  }
+
+  // ---- settings menu tests (board button, before the match) ----
+  {
+    puts("settings menu: row 3 texts");
+    Status s = {};
+    s.imuOk = true; s.approachPhase = approach::IDLE;
+    char l[22];
+    s.menuItem = menu::CLOSED; statusLine(s, 3, l, sizeof l); CHECK(strncmp(l, "imu ok", 6) == 0);
+    s.menuItem = menu::PROFILE; s.profile = 2; statusLine(s, 3, l, sizeof l); CHECK(strcmp(l, "> P2 mountain sower") == 0);
+    s.menuItem = menu::TARGET; s.targetOrange = false; statusLine(s, 3, l, sizeof l); CHECK(strcmp(l, "> target GR") == 0);
+    s.menuItem = menu::SORT; s.sortAtIntake = true; statusLine(s, 3, l, sizeof l); CHECK(strcmp(l, "> sort ON") == 0);
+
+    puts("settings menu: short press = next item, long press = change it");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // fresh match, profile 0
+    CHECK(robot_status().profile == 0 && robot_status().menuItem == menu::CLOSED);
+    #define MENU_PRESS(ms) do { menuBtn = true; run(pad(), (ms)); menuBtn = false; run(pad(), 100); } while (0)
+    MENU_PRESS(cfg::MENU_DEBOUNCE_MS / 2);                          // bounce: ignored
+    CHECK(robot_status().menuItem == menu::CLOSED);
+    MENU_PRESS(200);                                                // opens on the profile item, changes nothing
+    CHECK(robot_status().menuItem == menu::PROFILE && robot_status().profile == 0);
+    MENU_PRESS(cfg::MENU_LONG_MS + 200);                            // next profile
+    CHECK(robot_status().profile == 1 && robot_status().targetOrange && robot_status().sortAtIntake);
+    MENU_PRESS(cfg::MENU_LONG_MS + 200);
+    CHECK(robot_status().profile == 2 && !robot_status().targetOrange && !robot_status().sortAtIntake);   // profile's target and sorting
+    CHECK(!robot_status().matchRunning);                            // the menu never starts the timer
+    MENU_PRESS(200);
+    CHECK(robot_status().menuItem == menu::TARGET);
+    MENU_PRESS(cfg::MENU_LONG_MS + 200);
+    CHECK(robot_status().targetOrange && robot_status().profile == 2);
+    MENU_PRESS(200);
+    CHECK(robot_status().menuItem == menu::SORT);
+    MENU_PRESS(cfg::MENU_LONG_MS + 200);
+    CHECK(robot_status().sortAtIntake);
+    menuBtn = true; run(pad(), 3 * cfg::MENU_LONG_MS); menuBtn = false; run(pad(), 100);   // held long: one change only
+    CHECK(!robot_status().sortAtIntake);
+    MENU_PRESS(200);
+    CHECK(robot_status().menuItem == menu::PROFILE);                // wraps round
+#if HAS_DISPLAY
+    run(pad(), 4 * cfg::DISPLAY_MS);
+    CHECK(strcmp(screen[3], "> P2 mountain sower") == 0);
+#endif
+    run(pad(), cfg::MENU_SHOW_MS);
+    CHECK(robot_status().menuItem == menu::CLOSED);                 // closes by itself
+
+    puts("settings menu: works without a controller, the PS2 quick config still works");
+    run(pad(), 200, false);                                         // failsafe, no controller
+    menuBtn = true; run(pad(), 200, false); menuBtn = false; run(pad(), 100, false);              // open
+    menuBtn = true; run(pad(), cfg::MENU_LONG_MS + 200, false); menuBtn = false; run(pad(), 100, false);   // profile 3
+    run(pad(), 200);
+    CHECK(robot_status().profile == 3 && robot_status().menuItem == menu::PROFILE);
+    run(pad(0, 0, 0, B_START), 40); run(pad(0, 0, 0, B_START | B_CIR), 40); run(pad(), 40);   // START + CIRCLE
+    CHECK(robot_status().profile == 1 && robot_status().targetOrange && robot_status().sortAtIntake);
+
+    puts("settings menu: choices carry into the match; the button does nothing during the match");
+    MENU_PRESS(200); CHECK(robot_status().menuItem == menu::TARGET);
+    MENU_PRESS(cfg::MENU_LONG_MS + 200); CHECK(!robot_status().targetOrange);
+    run(pad(0, 1), 500);                                            // match starts
+    CHECK(robot_status().matchRunning && !robot_status().targetOrange && robot_status().menuItem == menu::CLOSED);
+    MENU_PRESS(200); MENU_PRESS(cfg::MENU_LONG_MS + 200); MENU_PRESS(cfg::MENU_LONG_MS + 200);
+    CHECK(robot_status().menuItem == menu::CLOSED && robot_status().profile == 1 && !robot_status().targetOrange);
+
+    puts("settings menu: a button held through a reset must be let go first");
+    menuBtn = true;
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), cfg::MENU_LONG_MS + 400);
+    CHECK(!robot_status().matchRunning && robot_status().menuItem == menu::CLOSED);
+    menuBtn = false; run(pad(), 100);
+    CHECK(robot_status().menuItem == menu::CLOSED);
+    MENU_PRESS(200); CHECK(robot_status().menuItem == menu::PROFILE);
+    #undef MENU_PRESS
+    run(pad(0, 0, 0, B_START), 40); run(pad(0, 0, 0, B_START | B_TRI), 40); run(pad(), 40);   // back to profile 0
+    run(pad(), cfg::MENU_SHOW_MS);
+  }
+
+  // ---- top-of-lift switch tests (HAS_LIFT_LIMIT) ----
+  {
+    puts("status screen: row 2 shows top at the top switch");
+    Status s = {};
+    s.climbMode = true; s.climbPhase = climb::LIFT; s.lifted = true; s.liftTop = true;
+    char l[22];
+    statusLine(s, 2, l, sizeof l); CHECK(strcmp(l, "climb ON LIFT top") == 0);
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // fresh match
+    run(pad(0, 1), 500); tap(B_L2 | B_R2);
+    CHECK(robot_status().climbMode && !robot_status().lifted);
+    hook = true; heading = NAN;
+#if HAS_LIFT_LIMIT
+    puts("top switch: closed while on the floor = stuck: ignored, logged");
+    liftTop = true; logClear();
+    run(pad(0, 0, 0, B_UP), cfg::LIFT_LOCKOUT_MS + 200);
+    CHECK(servoS[S_WINCH] == cfg::WINCH_UP && robot_status().lifted && !climb::atTop());
+    CHECK(logHas("top switch closed on the floor") && !logHas("top of the lift"));
+    puts("top switch: once it has opened it counts: the manual winch stops at the top");
+    liftTop = false; run(pad(0, 0, 0, B_UP), 200);
+    CHECK(servoS[S_WINCH] == cfg::WINCH_UP);
+    liftTop = true; logClear(); run(pad(0, 0, 0, B_UP), 40);
+    CHECK(servoS[S_WINCH] == 0 && climb::atTop() && robot_status().liftTop && logHas("climb: top of the lift, winch stopped"));
+    logClear();
+    run(pad(0, 0, 0, B_UP), 500); run(pad(), 40); run(pad(0, 0, 0, B_UP), 200);
+    CHECK(servoS[S_WINCH] == 0 && !logHas("top of the lift"));       // UP again: stays stopped, logged once
+    liftTop = false; run(pad(0, 0, 0, B_UP), 40);
+    CHECK(servoS[S_WINCH] == cfg::WINCH_UP && !climb::atTop());       // slipped below the top: lifts again
+    run(pad(), 40);
+    puts("top switch: auto LIFT ends on the switch, not on AUTO_LIFT_MS");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+    run(pad(0, 1), 500); tap(B_L2 | B_R2); liftTop = false; logClear();
+    tap(B_START); run(pad(), cfg::AUTO_SEAT_MS + 800);
+    CHECK(climb::phase() == climb::LIFT && servoS[S_WINCH] == cfg::WINCH_UP);
+    liftTop = true; run(pad(), 40);
+    CHECK(climb::phase() == climb::SETTLE && servoS[S_WINCH] == 0 && logHas("auto-climb: top switch, lift done"));
+    run(pad(), cfg::AUTO_SETTLE_MAX_MS + cfg::AUTO_TRAVERSE_MS + 400);
+    CHECK(climb::phase() == climb::DONE && servoS[S_WINCH] == 0 && robot_status().lifted);
+    puts("top switch: never closes -> AUTO_LIFT_MS stops the lift, logged");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+    run(pad(0, 1), 500); tap(B_L2 | B_R2); liftTop = false; logClear();
+    tap(B_START); run(pad(), cfg::AUTO_SEAT_MS + cfg::AUTO_LIFT_MS + 100);
+    CHECK(climb::phase() == climb::SETTLE && servoS[S_WINCH] == 0 && logHas("top switch not reached, lift stopped by time"));
+#else
+    puts("top switch: not fitted, the input is ignored");
+    liftTop = false;
+    run(pad(0, 0, 0, B_UP), cfg::LIFT_LOCKOUT_MS + 200);
+    liftTop = true; run(pad(0, 0, 0, B_UP), 200);                     // would stop the winch if fitted
+    CHECK(servoS[S_WINCH] == cfg::WINCH_UP && robot_status().lifted && !climb::atTop() && !robot_status().liftTop);
+#endif
+    liftTop = false; hook = false;
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  }
+
+  // ---- bar-end switch tests (HAS_TRAVERSE_END) ----
+  {
+    puts("status screen: row 2 shows end at the bar-end switch");
+    Status s = {};
+    s.climbMode = true; s.climbPhase = climb::DONE; s.lifted = true; s.liftTop = true; s.barEnd = true;
+    char l[22];
+    statusLine(s, 2, l, sizeof l); CHECK(strcmp(l, "climb ON DONE end") == 0);
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // fresh match
+    run(pad(0, 1), 500); tap(B_L2 | B_R2);
+    hook = true; heading = NAN; liftTop = false;
+#if HAS_TRAVERSE_END
+    puts("bar-end switch: closed while on the floor = stuck: ignored, logged");
+    barEndSw = true; logClear();
+    run(pad(0, 0, 0, B_RIGHT), 200);
+    CHECK(servoS[S_TRAVERSE] == cfg::TRAVERSE_SPEED && !climb::atEnd() && logHas("bar-end switch closed on the floor"));
+    run(pad(0, 0, 0, B_UP), cfg::LIFT_LOCKOUT_MS + 200);              // hanging, switch still stuck: still ignored
+    run(pad(0, 0, 0, B_RIGHT), 100);
+    CHECK(robot_status().lifted && servoS[S_TRAVERSE] == cfg::TRAVERSE_SPEED && !climb::atEnd());
+    puts("bar-end switch: once it has opened it counts: RIGHT stops at the end, LEFT backs off");
+    barEndSw = false; run(pad(0, 0, 0, B_RIGHT), 100);
+    CHECK(servoS[S_TRAVERSE] == cfg::TRAVERSE_SPEED);
+    barEndSw = true; logClear(); run(pad(0, 0, 0, B_RIGHT), 40);
+    CHECK(servoS[S_TRAVERSE] == 0 && climb::atEnd() && robot_status().barEnd && logHas("climb: end of the bar, traverse stopped"));
+    logClear(); run(pad(0, 0, 0, B_RIGHT), 500);
+    CHECK(servoS[S_TRAVERSE] == 0 && !logHas("end of the bar"));        // held: stays stopped, logged once
+    run(pad(0, 0, 0, B_LEFT), 40);
+    CHECK(servoS[S_TRAVERSE] == -cfg::TRAVERSE_SPEED);                 // backing off is allowed
+    barEndSw = false; run(pad(0, 0, 0, B_RIGHT), 40);
+    CHECK(servoS[S_TRAVERSE] == cfg::TRAVERSE_SPEED && !climb::atEnd());
+    run(pad(), 40);
+    puts("bar-end switch: auto TRAVERSE ends at the end of the bar (done)");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+    run(pad(0, 1), 500); tap(B_L2 | B_R2); barEndSw = false; logClear();
+    tap(B_START); run(pad(), cfg::AUTO_SEAT_MS + cfg::AUTO_LIFT_MS + cfg::AUTO_SETTLE_MAX_MS + 200);
+    CHECK(climb::phase() == climb::TRAVERSE && servoS[S_TRAVERSE] == cfg::TRAVERSE_SPEED);
+    barEndSw = true; run(pad(), 40);
+    CHECK(climb::phase() == climb::DONE && servoS[S_TRAVERSE] == 0 && logHas("auto-climb: done, end of the bar"));
+    CHECK(climb::rumble(now_ms) == 200);                                 // done: short buzz
+    puts("bar-end switch: START again at the end finishes at once, no traverse");
+    tap(B_START); run(pad(), cfg::AUTO_SETTLE_MAX_MS + 200);
+    CHECK(climb::phase() == climb::DONE && servoS[S_TRAVERSE] == 0);
+#else
+    puts("bar-end switch: not fitted, the input is ignored");
+    barEndSw = false;
+    run(pad(0, 0, 0, B_UP), cfg::LIFT_LOCKOUT_MS + 200);
+    barEndSw = true; run(pad(0, 0, 0, B_RIGHT), 100);
+    CHECK(robot_status().lifted && servoS[S_TRAVERSE] == cfg::TRAVERSE_SPEED && !climb::atEnd() && !robot_status().barEnd);
+#endif
+    barEndSw = false; hook = false;
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
   }
 
   printf(fails ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", fails);

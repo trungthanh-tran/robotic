@@ -66,7 +66,9 @@ Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện 
 | Cột leo + móc | **Thẳng trên trọng tâm** robot | Khi treo, robot không bị nghiêng, móc không trượt khỏi thanh. |
 | Tời (S4) | Chân cột, thấp | Thấp thì trọng tâm thấp. Có **bánh cóc cơ khí**: tời chỉ kéo lên, cóc giữ robot ≥ 5 s sau khi tắt nguồn (P13). Không dùng lò xo, dây thun (RC04). |
 | Động cơ trượt (S5) | Trong móc, bánh lăn trên thanh | Trượt từ vùng Đất sang vùng Nước. |
+| Công tắc cuối thanh (tuỳ chọn, `HAS_TRAVERSE_END`) | Cần gạt nhô ra trước bánh trượt, phía vùng Nước | Công tắc cần gạt thường mở, nối xuống GND. Đóng khi cần gạt chạm trụ đỡ ở đầu thanh, trước khi bánh trượt chạm. Chỉ một đầu (phía Nước): trượt ← thì người lái tự dừng. Mega: chân 38. ThingBot: chân P3 của module PCF8574. |
 | Công tắc móc | Đáy trong của móc | Chỉ đóng khi thanh nằm đúng trong móc, để code biết khi nào được kéo tời. |
+| Công tắc đỉnh (tuỳ chọn, `HAS_LIFT_LIMIT`) | Đầu trên cột leo, cụm móc đè vào khi tới điểm chặn trên | Công tắc hành trình thường mở, nối xuống GND. Đóng **trước** điểm chặn cơ khí vài mm để tời dừng mà không kẹt. Mega: chân 37. ThingBot: chân P2 của module PCF8574 (cổng I²C), **không** dùng IO0 (chân khởi động: nếu công tắc đang đóng lúc board khởi động lại, board không chạy). |
 
 **Chưa giải quyết được:** luật giới hạn cao 500 mm (kể cả móc), nhưng thanh leo cao 650 mm. Robot không thể chạm thanh khi bánh còn trên sàn nếu tuân theo luật viết. **Hỏi BTC trước khi làm cơ cấu leo** (robot-features.md §6).
 
@@ -80,8 +82,9 @@ Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện 
 | VL53L0X | SDA 20, SCL 21 (chung bus với TCS34725), VIN 5 V (module có ổn áp), GND. Chân XSHUT để trống. **Trùng địa chỉ 0x29 với TCS34725:** code đổi VL53L0X sang 0x30 lúc khởi động (trước khi bật cảm biến màu). Nếu một trong hai cảm biến báo "not found": nối XSHUT của VL53L0X vào một chân số, hoặc dùng mạch chia I²C TCA9548A. |
 | Cảm biến vạch | Chân ra số (DO) của cảm biến trái vào **D34**, phải vào **D35** (Mega). VCC 5 V, GND. Chỉnh biến trở trên module tại sân. ThingBot: qua module mở rộng PCF8574 ở cổng I²C (trái P0, phải P1, VCC 3.3 V), xem firmware/README.md. |
 | Nguồn | Dây đỏ/đen to hơn dây tín hiệu. Công tắc nằm trên dây dương, ngay sau pin. |
+| Công tắc leo | Công tắc móc: Mega D32, ThingBot cổng cảm biến IO4. Công tắc đỉnh (tuỳ chọn): Mega D37, ThingBot chân P2 của PCF8574. Công tắc cuối thanh (tuỳ chọn): Mega D38, ThingBot chân P3 của PCF8574. Cả ba là loại thường mở, nối xuống GND. Dây chạy dọc cột leo, buộc chặt để không vướng thanh khi trượt. |
 | Nút menu | ThingBot: nút **SW** có sẵn trên board (GPIO 3), không cần nối gì. Mega (tuỳ chọn): một nút nhấn từ chân `MENU_PIN` (ví dụ D36, đặt trong `src/hal/boards/mega.cpp`) xuống GND. Đặt nút ở chỗ bấm được khi robot đứng trong khu xuất phát, không bị tay cờ che. |
-| ThingBot | Động cơ vào M1–M4 (FL, FR, RL, RR), servo vào S1–S5 (ARM, INTAKE, GATE, WINCH, TRAVERSE), PS2 vào cổng PS2, công tắc móc vào cổng cảm biến IO4, mọi cảm biến I²C vào cổng I²C (cần hub/dây chia nếu nhiều cảm biến). Pin 2×18650 cắm vào jack nguồn, công tắc ON/OFF trên Shield. Logic 3.3 V: module cảm biến phải chịu 3.3 V. Chi tiết: firmware/README.md. |
+| ThingBot | Động cơ vào M1–M4 (FL, FR, RL, RR), servo vào S1–S5 (ARM, INTAKE, GATE, WINCH, TRAVERSE), PS2 vào cổng PS2, công tắc móc vào cổng cảm biến IO4, mọi cảm biến I²C vào cổng I²C (công tắc đỉnh / cuối thanh và cảm biến vạch qua module PCF8574 trên cổng I²C) (cần hub/dây chia nếu nhiều cảm biến). Pin 2×18650 cắm vào jack nguồn, công tắc ON/OFF trên Shield. Logic 3.3 V: module cảm biến phải chịu 3.3 V. Chi tiết: firmware/README.md. |
 
 ## 4. Góp ý thiết kế
 

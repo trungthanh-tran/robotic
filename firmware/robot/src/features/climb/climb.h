@@ -6,21 +6,36 @@
 //   SEAT      hook switch closed for AUTO_SEAT_MS in a row (the driver may still
 //             nudge the robot); not seated within AUTO_SEAT_TIMEOUT_MS -> abort.
 //             Skipped when the robot already hangs.
-//   LIFT      winch until AUTO_LIFT_MS of winch time. The winch pauses while the
-//             hook switch is open; open for AUTO_HOOK_LOST_MS -> abort.
+//   LIFT      winch until the top-of-lift switch closes (HAS_LIFT_LIMIT), or
+//             AUTO_LIFT_MS of winch time (no switch, or as the limit if it never
+//             closes). The winch pauses while the hook switch is open; open for
+//             AUTO_HOOK_LOST_MS -> abort.
 //   SETTLE    let the swing die down. IMU: yaw rate below SETTLE_RATE_DPS for
 //             SETTLE_STILL_MS (at most AUTO_SETTLE_MAX_MS). No IMU: AUTO_SETTLE_MS.
-//   TRAVERSE  AUTO_TRAVERSE_MS of traverse time. Pauses while the hook switch is
+//   TRAVERSE  AUTO_TRAVERSE_MS of traverse time, or until the bar-end switch
+//             closes (HAS_TRAVERSE_END). Pauses while the hook switch is
 //             open or (IMU) the robot twists faster than TRAVERSE_PAUSE_DPS.
 //   DONE      short rumble. An abort gives a long rumble and a log line.
 // Without hook switch and IMU this is the plain timed sequence.
 // Manual winch / traverse input, leaving climb mode, failsafe and the match
 // end cancel it; START again continues from where the robot is.
 //
+// Top-of-lift switch (HAS_LIFT_LIMIT, hal_liftLimit()): the winch stops when it
+// closes, by hand (D-pad UP) and in auto LIFT, so it never stalls against the
+// top stop. Read only in climb mode; closed while the robot is still on the
+// floor = stuck switch: logged once and ignored until it opens.
+// Bar-end switch (HAS_TRAVERSE_END, hal_traverseEnd()): a lever ahead of the
+// traverse wheel that closes at the far (Water) end of the bar. Traversing
+// towards the end (RIGHT, +) stops while it is closed, by hand and in auto
+// TRAVERSE, which then ends (done). Backing off (LEFT) still works. Same rules
+// as the top switch: climb mode only, ignored while stuck closed on the floor.
+//
 // Hanging survives a board restart: the first time lifted() becomes true a
 // small record is saved next to the match timer (NV_CLIMB_ADDR). When the match
 // resumes after a restart, resume() turns climb mode on and counts the lift as
-// done, so the drive stays locked. match::forget() erases the record.
+// done (with HAS_LIFT_LIMIT: only the lockout, so auto-climb lifts on to the top
+// switch), so the drive stays locked. The height itself is not saved.
+// match::forget() erases the record.
 #pragma once
 #include "../../core/feature.h"
 
@@ -32,6 +47,8 @@ void stop();
 bool mode();
 bool lifted();                  // wheels have left the floor: drive must stay off
 uint8_t phase();                // auto-climb Phase (IDLE when not running)
+bool atTop();                   // top-of-lift switch closed (HAS_LIFT_LIMIT), last tick
+bool atEnd();                   // bar-end switch closed (HAS_TRAVERSE_END), last tick
 bool running();                 // SEAT, LIFT, SETTLE or TRAVERSE
 uint8_t rumble(uint32_t now);   // short buzz when auto-climb is done, long one when it aborts
 bool resume();                  // at boot, match resumed: restore "hanging" if it was saved; true if so

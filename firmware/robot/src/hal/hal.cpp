@@ -32,5 +32,7 @@ uint8_t  hal_lineSensors() { return board().lineSensors() & 3; }
 void     hal_log(const char* m) { board().log(m); }
 void     hal_display(uint8_t r, const char* t) { board().display(r, t); }
 bool     hal_menuButton() { return board().menuButton(); }
+bool     hal_liftLimit() { return board().liftLimit(); }
+bool     hal_traverseEnd() { return board().traverseEnd(); }
 bool     hal_nvRead(uint16_t a, uint8_t* b, uint8_t n) { return board().nvRead(a, b, n); }
 void     hal_nvWrite(uint16_t a, const uint8_t* b, uint8_t n) { board().nvWrite(a, b, n); }

@@ -13,6 +13,9 @@ static float    lastDeg = NAN;               // IMU yaw last tick (NAN: none)
 static uint32_t endMs;                       // when auto-climb last ended (0: not yet)
 static bool     aborted;                     // ... and whether it failed
 static bool     savedHang;                   // the "hanging" record is in storage (written once per match)
+static bool     top;                         // top-of-lift switch closed (HAS_LIFT_LIMIT), trusted reading
+static bool     topStuck;                    // ... read closed while on the floor: ignored until it opens
+static bool     barEnd, endStuck;            // bar-end switch (HAS_TRAVERSE_END): the same two
 
 // Saved record, next to the match timer: {HANG_MAGIC, 1, check}. Written once,
 // when the robot first hangs; erased together with the timer (match::forget()).
@@ -24,19 +27,25 @@ static uint8_t hangCheck() { return (uint8_t)(HANG_MAGIC ^ 1 ^ 0xFF); }
 void reset(const cfg::Profile&) {
   climbMode = false; ph = IDLE; winchMs = phaseMs = travMs = 0;
   hookClosedMs = hookOpenMs = stillMs = 0; lastDeg = NAN; endMs = 0; aborted = false; savedHang = false;
+  top = topStuck = false; barEnd = endStuck = false;
 }
 bool mode() { return climbMode; }
 bool lifted() { return winchMs >= cfg::LIFT_LOCKOUT_MS; }
 uint8_t phase() { return ph; }
+bool atTop() { return top; }
+bool atEnd() { return barEnd; }
 
 bool resume() {
   uint8_t rec[3];
   if (!hal_nvRead(cfg::NV_CLIMB_ADDR, rec, 3)) return false;
   if (rec[0] != HANG_MAGIC || rec[1] != 1 || rec[2] != hangCheck()) return false;
-  // How high the robot hangs is not saved: count the lift as done, so auto-climb
-  // never winches on into the top stop (D-pad UP still lifts by hand).
+  // How high the robot hangs is not saved. Without a top switch: count the lift as
+  // done, so auto-climb never winches on into the top stop (D-pad UP still lifts by
+  // hand). With one (HAS_LIFT_LIMIT): count only the lockout, so auto-climb finishes
+  // the lift up to the switch (at once if it is already closed).
   climbMode = true; savedHang = true;
-  winchMs = cfg::AUTO_LIFT_MS > cfg::LIFT_LOCKOUT_MS ? cfg::AUTO_LIFT_MS : cfg::LIFT_LOCKOUT_MS;
+  winchMs = HAS_LIFT_LIMIT ? cfg::LIFT_LOCKOUT_MS
+          : (cfg::AUTO_LIFT_MS > cfg::LIFT_LOCKOUT_MS ? cfg::AUTO_LIFT_MS : cfg::LIFT_LOCKOUT_MS);
   hal_log("climb: still hanging after a restart, drive locked");
   return true;
 }
@@ -97,8 +106,12 @@ static void autoStep(bool hook, float rate, bool haveRate, const Tick& t, float&
     return;
   }
   if (ph == LIFT) {
-    if (winchMs < cfg::AUTO_LIFT_MS) { if (hook) winch = cfg::WINCH_UP; return; }   // pauses while the switch is open
-    go(SETTLE);
+    if (top) { go(SETTLE); hal_log("auto-climb: top switch, lift done"); }
+    else if (winchMs < cfg::AUTO_LIFT_MS) { if (hook) winch = cfg::WINCH_UP; return; }   // pauses while the switch is open
+    else {                                                        // timer: fallback and limit
+      go(SETTLE);
+      if (HAS_LIFT_LIMIT) hal_log("auto-climb: top switch not reached, lift stopped by time");
+    }
   }
   if (ph == SETTLE) {
     bool settled = haveRate ? (stillMs >= cfg::SETTLE_STILL_MS || phaseMs >= cfg::AUTO_SETTLE_MAX_MS)
@@ -107,11 +120,21 @@ static void autoStep(bool hook, float rate, bool haveRate, const Tick& t, float&
     go(TRAVERSE); hal_log("auto-climb: settled, traversing");
   }
   if (ph == TRAVERSE) {
+    if (barEnd) { finish(true, "auto-climb: done, end of the bar", t.now); return; }   // as far as it goes: surely in Water
     // twisting hard: wait, but never more than AUTO_SETTLE_MAX_MS of waiting in total
     bool twisting = haveRate && fabsf(rate) > cfg::TRAVERSE_PAUSE_DPS && phaseMs < travMs + cfg::AUTO_SETTLE_MAX_MS;
     if (hook && !twisting) { trav = cfg::TRAVERSE_SPEED; travMs += dtMs; }
     if (travMs >= cfg::AUTO_TRAVERSE_MS) { trav = 0; finish(true, "auto-climb: done", t.now); }
   }
+}
+
+// A limit switch can only close once the robot hangs. Closed while the wheels are
+// still on the floor = stuck or miswired: log once, ignore it until it opens again
+// (the timers then work as without the switch).
+static bool limitClosed(bool closed, bool& stuck, const char* why) {
+  if (!closed) { stuck = false; return false; }
+  if (!lifted() && !stuck) { stuck = true; hal_log(why); }
+  return !stuck;
 }
 
 void update(const Cmd& c, const Tick& t) {
@@ -126,6 +149,17 @@ void update(const Cmd& c, const Tick& t) {
   bool haveRate = !isnan(deg) && !isnan(lastDeg) && t.dt > 0;
   float rate = haveRate ? wrap180(deg - lastDeg) / t.dt : 0;     // yaw rate, deg/s
   lastDeg = deg;
+  // top of the lift (HAS_LIFT_LIMIT): the winch never drives into the top stop
+  // (a stalled MG996R draws about 2.5 A and can brown the board out)
+  bool wasTop = top;
+  top = HAS_LIFT_LIMIT && climbMode &&
+        limitClosed(hal_liftLimit(), topStuck, "climb: top switch closed on the floor, ignored (check it)");
+  if (top && !wasTop) hal_log("climb: top of the lift, winch stopped");
+  // end of the bar (HAS_TRAVERSE_END): never traverse further towards it
+  bool wasEnd = barEnd;
+  barEnd = HAS_TRAVERSE_END && climbMode &&
+           limitClosed(hal_traverseEnd(), endStuck, "climb: bar-end switch closed on the floor, ignored (check it)");
+  if (barEnd && !wasEnd) hal_log("climb: end of the bar, traverse stopped");
 
   float winch = 0, trav = 0;
   if (climbMode) {
@@ -140,6 +174,8 @@ void update(const Cmd& c, const Tick& t) {
       trav = c.traverse * cfg::TRAVERSE_SPEED;
     }
   }
+  if (top) winch = 0;                             // manual and auto: stop at the top
+  if (barEnd && trav > 0) trav = 0;               // ... and at the bar end (backing off is allowed)
   if (winch > 0) winchMs += dtMs;
   if (!savedHang && lifted()) saveHang();         // once per match: survives a brown-out
   hal_servoSpeed(S_WINCH, winch);

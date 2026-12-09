@@ -32,6 +32,8 @@ File: `firmware/robot/config.h`. Sửa, lưu, nạp lại. Trình mô phỏng c�
 | `BOARD` | `BOARD_MEGA` | Đổi sang `BOARD_THINGBOT` (ESP32-C3, xem firmware/README.md: cài board esp32 và PS2X_lib cho ESP32) hoặc `BOARD_CUSTOM` |
 | `HAS_COLOUR_SENSOR` | 1 | Chưa lắp cảm biến màu. Khi đó hút gom hết, không lọc màu được, và R2 / L2 / START / R3 nhả **mọi** bóng theo thời gian: có cảm biến tia thì tới khi số đếm về 0, không có thì `HOPPER_CAP` × `RELEASE_MS_PER_BALL` (3 s). Xem [edge-cases.md](edge-cases.md). |
 | `HAS_HOOK_SWITCH` | 1 | Chưa lắp công tắc trong móc. Khi đó tời chạy mà không cần biết móc đã chạm thanh chưa: cẩn thận. |
+| `HAS_LIFT_LIMIT` | 0 | Đặt **1** khi đã lắp **công tắc đỉnh** (công tắc hành trình đóng khi cụm móc tới điểm chặn trên của cột leo, xem [layout.md](layout.md)). Tời tự dừng ở đỉnh (tay và tự leo), tự leo kết thúc bước kéo khi công tắc đóng. Mega: chân 37 (`LIFT_LIMIT_PIN`); ThingBot: chân P2 của module PCF8574. Trình mô phỏng để sẵn `true`. |
+| `HAS_TRAVERSE_END` | 0 | Đặt **1** khi đã lắp **công tắc cuối thanh** (công tắc cần gạt phía trước bánh trượt, đóng khi chạm trụ đỡ ở đầu thanh phía vùng Nước, xem [layout.md](layout.md)). Trượt → dừng ở cuối thanh (tay và tự leo), tự leo xong khi tới đó. Mega: chân 38 (`TRAVERSE_END_PIN`); ThingBot: chân P3 của module PCF8574. Trình mô phỏng để sẵn `true`. |
 | `HAS_DISTANCE` | 0 | Đặt **1** khi đã lắp cảm biến khoảng cách VL53L0X ở mặt trước (xem [layout.md](layout.md)) và cài thư viện **VL53L0X** (Pololu). Bật macro tự tới núi (giữ R3). Trình mô phỏng để sẵn `true`. |
 | `HAS_IMU` | 0 | Đặt 1 khi đã lắp IMU MPU6050 (GY-521) trên bus I²C: bật **lái theo sân** (L3) và **giữ hướng**. Robot phải đứng yên khoảng 0.5 s sau khi bật nguồn để đo sai số con quay. Xem mục "Lái theo sân và giữ hướng" bên dưới. |
 | `HAS_LINE_SENSORS` | 0 | Đặt **1** khi đã lắp 2 cảm biến vạch IR (module TCRT5000) dưới hai góc trước (xem [layout.md](layout.md)). Giữ R3: tự xoay vuông góc với vạch trước khi nhả; không có cảm biến khoảng cách thì bò tới vạch rồi nhả. Trình mô phỏng có sẵn cảm biến: đặt `HAS_LINE_SENSORS: true` trong tab "Mã robot" để thử. |
@@ -131,12 +133,12 @@ Kiểm tra nhanh sau khi lắp: Serial Monitor phải **không** có dòng `MPU6
 
 ### Tự leo (START trong chế độ leo)
 
-Công tắc móc (`HAS_HOOK_SWITCH`) xác nhận móc đã vào thanh và huỷ khi móc tuột. IMU (`HAS_IMU`) cho biết robot đã hết xoay lắc trên móc. Thiếu cảm biến nào thì bước đó chạy theo thời gian.
+Công tắc móc (`HAS_HOOK_SWITCH`) xác nhận móc đã vào thanh và huỷ khi móc tuột. Công tắc đỉnh (`HAS_LIFT_LIMIT`) kết thúc bước kéo đúng lúc tới đỉnh. Công tắc cuối thanh (`HAS_TRAVERSE_END`) chặn trượt quá cuối thanh. IMU (`HAS_IMU`) cho biết robot đã hết xoay lắc trên móc. Thiếu cảm biến nào thì bước đó chạy theo thời gian.
 
 | Cài đặt | Mặc định | Ý nghĩa | Chỉnh khi |
 |---|---|---|---|
-| `AUTO_LIFT_MS` | 2500 | Thời gian kéo tời | Robot chưa đủ cao: tăng |
-| `AUTO_TRAVERSE_MS` | 3000 | Thời gian trượt (không tính lúc tạm dừng) | Dừng trước vạch vùng Nước: tăng |
+| `AUTO_LIFT_MS` | 2500 | Thời gian kéo tời. Có công tắc đỉnh: chỉ là giới hạn khi công tắc không đóng | Robot chưa đủ cao: tăng. Có công tắc đỉnh: đặt bằng thời gian đo được tới đỉnh + 0.5 s |
+| `AUTO_TRAVERSE_MS` | 3000 | Thời gian trượt (không tính lúc tạm dừng). Có công tắc cuối thanh: tự leo có thể xong sớm hơn khi tới cuối thanh | Dừng trước vạch vùng Nước: tăng |
 | `AUTO_SEAT_MS` | 150 | Công tắc móc phải đóng liền bấy nhiêu ms mới kéo | Công tắc rung, kéo quá sớm: tăng (250) |
 | `AUTO_SEAT_TIMEOUT_MS` | 1500 | Chờ móc vào tối đa | Cần thêm thời gian căn: tăng (2500) |
 | `AUTO_HOOK_LOST_MS` | 250 | Công tắc mở lâu hơn: huỷ (ngắn hơn: chỉ tạm dừng) | Huỷ oan khi robot lắc: tăng (400) |
@@ -150,7 +152,9 @@ Công tắc móc (`HAS_HOOK_SWITCH`) xác nhận móc đã vào thanh và huỷ 
 
 | Cài đặt | Mặc định | Ý nghĩa |
 |---|---|---|
-| `BATT_WARN_V` | 7.0 | Ngưỡng pin yếu (chỉ khi đo được pin): rung mỗi 10 s trong trận và `!` sau số vôn trên màn. Pack 2S: 8.4 V đầy, dưới 7.0 V là gần cạn. |
+| `BATT_WARN_V` | 7.0 | Ngưỡng pin yếu (so với số đã làm mượt) (chỉ khi đo được pin): rung mỗi 10 s trong trận và `!` sau số vôn trên màn. Pack 2S: 8.4 V đầy, dưới 7.0 V là gần cạn. |
+| `BATT_FILTER_MS` | 3000 | Số vôn được làm mượt (lọc thông thấp, hằng số thời gian 3 s): pin sụt nhất thời khi động cơ, tời kéo mạnh không làm số trên màn nhảy hay báo pin yếu oan. Pin yếu thật được báo sau vài giây. Báo chậm quá: giảm (1500); số vẫn nhảy: tăng (5000). |
+| `BATT_HYST_V` | 0.1 | Đã báo yếu thì chỉ hết báo khi pin lên trên `BATT_WARN_V` + 0.1 V, để `!` không nhấp nháy quanh ngưỡng. |
 | `DISPLAY_MS` | 100 | Mỗi lần gửi **một** dòng (4 dòng làm mới mỗi 0.4 s). Không gửi cả màn một lúc để vòng lặp 50 Hz không bị chậm. Dòng không đổi thì không gửi. |
 | `DISPLAY_ADDR` | 0x3C | Địa chỉ I²C của màn. Một số màn là 0x3D (xem chữ in sau màn). |
 | `DISPLAY_COL_OFFSET` | 0 | 0 = SSD1306 (0.96"). Màn 1.3" (SH1106) thì đặt 2, nếu không chữ bị lệch / có cột rác. |
