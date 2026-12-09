@@ -1617,7 +1617,8 @@ function hud() {
   $('bd').innerHTML = rows.map(([a, b]) => '<tr><td>' + a + '</td><td>' + b + '</td></tr>').join('');
   const st = fw ? fw.status() : {};
   const real = S.r.hopper.concat(S.r.throat ? [S.r.throat] : []), ro = real.filter(c => c === 'or').length;
-  $('hop').textContent = ro + ' cam + ' + (real.length - ro) + ' xanh · đếm ' + (st.nOrange ?? '?') + ' + ' + (st.nGreen ?? '?');
+  $('hop').textContent = ro + ' cam + ' + (real.length - ro) + ' xanh · đếm ' + (st.nOrange ?? '?') + ' + ' + (st.nGreen ?? '?') +
+    (st.countOff ? ' · lần kiểm tra trước lệch ' + (st.countOff > 0 ? '+' : '') + st.countOff : '');
   $('tgt').innerHTML = (st.targetOrange === false ? '<i class="dot" style="background:var(--gr)"></i>Xanh' : '<i class="dot" style="background:var(--or)"></i>Cam') +
     (st.sortAtIntake === false ? ' · gom hết' : ' · lọc màu') + ' · P' + (st.profile ?? 0);
   $('arm').textContent = Math.round(S.r.armDeg) + '° · cờ ' + ({robot:'trên robot', planted:'đã cắm', dropped:'rơi'}[S.r.flag] || S.r.flag);
