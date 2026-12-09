@@ -51,6 +51,8 @@ static void ballIn(Ball b, int ms = 60) {
 // variables, so the tests also exercise hal.cpp (clamping, MOTOR_INVERT).
 static uint8_t nv[64];             // fake EEPROM: survives robot_begin()
 static int nvWrites;
+static char screen[4][22];         // fake status screen (HAS_DISPLAY)
+static int screenWrites;
 class TestBoard : public Board {
 public:
   const char* name() const override { return "test"; }
@@ -66,6 +68,7 @@ public:
   bool     hopperBeam() override { return beam; }
   float    headingDeg() override { return heading; }
   int16_t  distanceMm() override { return dist; }
+  void     display(uint8_t r, const char* t) override { if (r < 4) { strncpy(screen[r], t, 21); screen[r][21] = 0; screenWrites++; } }
   bool     nvRead(uint16_t a, uint8_t* b, uint8_t n) override { memcpy(b, nv + a, n); return true; }
   void     nvWrite(uint16_t a, const uint8_t* b, uint8_t n) override { for (int i = 0; i < n; i++) if (nv[a + i] != b[i]) { nv[a + i] = b[i]; nvWrites++; } }
 };
@@ -623,6 +626,44 @@ int main() {
     CHECK(robot_status().matchOver && !climb::running() && servoS[S_WINCH] == 0 && servoS[S_TRAVERSE] == 0);
     run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
     hook = false; heading = NAN;
+  }
+
+  // ---- status display tests (HAS_DISPLAY) ----
+  {
+    puts("status screen: row texts");
+    Status s = {};
+    s.secondsLeft = 151.2f; s.matchRunning = true; s.profile = 2; s.targetOrange = false; s.sortAtIntake = false;
+    s.hopper = 5; s.nOrange = 3; s.nGreen = 2; s.climbMode = true; s.climbPhase = climb::SETTLE; s.lifted = true;
+    s.imuOk = true; s.fieldOriented = true; s.headingHold = false; s.approachPhase = approach::HOLD;
+    char l[22];
+    statusLine(s, 0, l, sizeof l); CHECK(strcmp(l, "2:32 RUN  P2 GR all") == 0);
+    statusLine(s, 1, l, sizeof l); CHECK(strcmp(l, "hop 5 or3 gr2") == 0);
+    statusLine(s, 2, l, sizeof l); CHECK(strcmp(l, "climb ON SETTLE hang") == 0);
+    statusLine(s, 3, l, sizeof l); CHECK(strcmp(l, "imu ok FO - ap HOLD") == 0);
+    s.failsafe = true; s.secondsLeft = 0; s.climbMode = false; s.climbPhase = 0; s.lifted = false; s.imuOk = false; s.fieldOriented = false;
+    statusLine(s, 0, l, sizeof l); CHECK(strcmp(l, "0:00 FAIL P2 GR all") == 0);
+    statusLine(s, 2, l, sizeof l); CHECK(strcmp(l, "climb off -") == 0);
+    statusLine(s, 3, l, sizeof l); CHECK(strcmp(l, "imu -- -- - ap HOLD") == 0);
+    for (uint8_t r = 0; r < 4; r++) { statusLine(s, r, l, sizeof l); CHECK(strlen(l) <= 21); }
+#if HAS_DISPLAY
+    puts("status screen: one row per DISPLAY_MS, all four rows refreshed");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+    memset(screen, 0, sizeof screen); screenWrites = 0;
+    run(pad(), 1000);
+    CHECK(screenWrites >= 1000 / cfg::DISPLAY_MS - 1 && screenWrites <= 1000 / cfg::DISPLAY_MS + 1);
+    CHECK(strcmp(screen[0], "3:00 WAIT P0 OR sort") == 0);
+    CHECK(strcmp(screen[1], "hop 0 or0 gr0") == 0 && strcmp(screen[2], "climb off -") == 0);
+    run(pad(0, 1), 2000);                          // match runs
+    CHECK(strncmp(screen[0], "2:5", 3) == 0 && strstr(screen[0], "RUN") != nullptr);
+    run(pad(0, 1), 500, false);                    // controller lost: the screen still updates
+    CHECK(strstr(screen[0], "FAIL") != nullptr);
+    run(pad(), 200);
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+#else
+    puts("status screen: off without HAS_DISPLAY");
+    screenWrites = 0; run(pad(), 500);
+    CHECK(screenWrites == 0);
+#endif
   }
 
   printf(fails ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", fails);

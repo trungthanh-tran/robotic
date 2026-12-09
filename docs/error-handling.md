@@ -30,6 +30,7 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 | `field-oriented drive: IMU was lost, press D-pad RIGHT to re-zero` | Bấm L3 sau khi IMU bị mất rồi chạy lại | Quay robot ra xa người lái, bấm D-pad →, rồi L3. |
 | `intake jam: reversing` | Bóng kẹt ở cổ hút > 1.5 s, roller tự quay ngược | Nếu lặp lại liên tục: kiểm tra khe hở cổ hút, bóng móp. |
 | `release: hopper empty` | Không còn bóng tới cảm biến | Bình thường khi phễu rỗng. Nếu phễu còn bóng: đáy phễu chưa đủ dốc, hoặc tăng `FEED_TIMEOUT_MS`. |
+| `OLED not found: no status screen` | `HAS_DISPLAY 1` nhưng không thấy màn ở `DISPLAY_ADDR` | Kiểm tra dây I²C, địa chỉ (0x3C / 0x3D). Robot vẫn chạy bình thường, chỉ không có màn hình. |
 | `PCA9685 not found: no motors, no servos` | ThingBot: không thấy chip PCA9685 trên bus I²C | Kiểm tra ThingBot Core cắm chặt vào Shield. Không dùng IO8/IO9 cho việc khác. Một cảm biến I²C chập có thể giữ cả bus: rút từng cảm biến ra thử. |
 | `auto-climb: started` | Bấm START trong chế độ leo | — |
 | `auto-climb: hook not on the bar` | Tự leo bị huỷ vì móc không vào thanh trong `AUTO_SEAT_TIMEOUT_MS` (kèm rung mạnh) | Căn lại vị trí, thử lại. Nếu móc đã chạm mà vẫn báo: kiểm tra công tắc móc. |

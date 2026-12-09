@@ -48,6 +48,7 @@ Code tính năng (`core/`, `features/`) **không bao giờ** gọi chân trực 
 | Cảm biến màu TCS34725 | SDA 20, SCL 21, 5 V, GND |
 | Cảm biến khoảng cách VL53L0X (tuỳ chọn) | SDA 20, SCL 21 (chung bus), 5 V, GND. Code tự đổi địa chỉ sang 0x30 (xem [docs/layout.md](../docs/layout.md)). |
 | IMU MPU6050 / GY-521 (tuỳ chọn, `HAS_IMU 1`) | SDA 20, SCL 21 (chung bus I²C với cảm biến màu), 5 V, GND, chân AD0 để trống |
+| Màn OLED 128×64 SSD1306 (tuỳ chọn, `HAS_DISPLAY 1`) | SDA 20, SCL 21 (chung bus I²C), 5 V, GND. Không cần thư viện. |
 | Đo pin (tuỳ chọn) | A0 qua cầu phân áp 20k/10k |
 
 Bảng chân nằm trong `src/hal/boards/mega.cpp`.

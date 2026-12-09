@@ -25,8 +25,10 @@
 //   hopper beam   (HAS_HOPPER_BEAM) sensor port GPIO 0. GPIO 0 is a boot strapping pin:
 //                 it must be HIGH at power-up, so the beam receiver must not pull it LOW
 //                 then (no ball in the beam while switching on).
-//   I2C port      TCS34725 colour sensor, optional MPU6050 / VL53L0X / OLED (3.3 V parts or
-//                 modules with a regulator: the ESP32-C3 pins are not 5 V tolerant).
+//   I2C port      TCS34725 colour sensor, optional MPU6050 / VL53L0X / OLED status screen
+//                 (HAS_DISPLAY: the vendor's 0.96" SSD1306 at 0x3C; a 1.3" SH1106 needs DISPLAY_COL_OFFSET 2)
+//                 Use 3.3 V parts or modules with a regulator: the ESP32-C3 pins are not
+//                 5 V tolerant.
 //
 // Libraries: PS2X_lib with ESP32 support. The stock Bill Porter PS2X_lib is timed for
 // AVR; use the copy shipped with the vendor's block IDE (ESP32 branch: CTRL_CLK 5,
@@ -47,6 +49,7 @@
 #include "../drivers/eeprom_store.h"
 #include "../drivers/imu_mpu6050.h"
 #include "../drivers/tof_vl53l0x.h"
+#include "../drivers/oled_ssd1306.h"
 
 namespace {
 const uint8_t  I2C_SDA = 8, I2C_SCL = 9;
@@ -83,6 +86,9 @@ public:
     pinMode(HOOK_PIN, INPUT_PULLUP);
 #if HAS_HOPPER_BEAM
     pinMode(BEAM_PIN, INPUT_PULLUP);
+#endif
+#if HAS_DISPLAY
+    if (!oled.begin(cfg::DISPLAY_ADDR, cfg::DISPLAY_COL_OFFSET)) Serial.println(F("OLED not found: no status screen"));
 #endif
 #if HAS_COLOUR_SENSOR
     if (!colour.begin()) Serial.println(F("TCS34725 not found: colour sorting off"));
@@ -127,6 +133,9 @@ public:
 #endif
   bool nvRead(uint16_t a, uint8_t* b, uint8_t n) override { return store.read(a, b, n); }
   void nvWrite(uint16_t a, const uint8_t* b, uint8_t n) override { store.write(a, b, n); }
+#if HAS_DISPLAY
+  void display(uint8_t row, const char* text) override { oled.line(row, text); }   // OLED on the I2C port
+#endif
 
 private:
   Pca9685        pca;
@@ -135,6 +144,7 @@ private:
   EepromStore    store;
   ImuMpu6050     imu;
   TofVl53l0x     tof;
+  OledSsd1306    oled;
 };
 
 static ThingBotBoard theBoard;

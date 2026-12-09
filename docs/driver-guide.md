@@ -65,6 +65,19 @@ Tự leo đi qua 4 bước, mỗi bước dựa vào cảm biến nếu có:
 
 Bấm ↑ hoặc ← → giữa chừng: huỷ tự leo, chuyển sang điều khiển tay. Bấm START lại: tự leo tiếp từ chỗ đang dừng (đã treo thì bỏ qua bước 1). Mất tay cầm (failsafe) hoặc hết giờ cũng huỷ tự leo.
 
+## 1d. Màn hình trạng thái (khi lắp màn OLED, `HAS_DISPLAY 1`)
+
+Bốn dòng, làm mới khoảng 0.4 s một lần. Trình mô phỏng hiện y hệt ở ô "Màn hình robot".
+
+| Dòng | Ví dụ | Ý nghĩa |
+|---|---|---|
+| 1 | `2:31 RUN  P0 OR sort` | Thời gian còn lại; `WAIT` chưa bắt đầu / `RUN` đang thi / `OVER` hết giờ / `FAIL` mất tay cầm; profile; màu mục tiêu (`OR` cam, `GR` xanh); `sort` lọc màu khi hút, `all` gom hết |
+| 2 | `hop 5 or3 gr2` | Số bóng robot **nghĩ** là đang có trong phễu (tổng, cam, xanh) |
+| 3 | `climb ON SETTLE hang` | Chế độ leo bật/tắt; bước tự leo (`SEAT` chờ móc, `LIFT` kéo, `SETTLE` chờ hết lắc, `TRAV` trượt, `DONE` xong, `-` không chạy); `hang` = đã treo, bánh bị khoá |
+| 4 | `imu ok FO H ap HOLD` | IMU chạy (`ok`) hay không (`--`); `FO` lái theo sân đang bật; `H` đang giữ hướng; bước tự tới núi (`GO`, `HOLD`, `REL` đang nhả, `DONE`) |
+
+Màn chủ yếu để kiểm tra trong khu Pit và trước trận (profile, màu mục tiêu, IMU). Khi lái thì nhìn robot, không nhìn màn.
+
 ## 2. Quy trình một trận
 
 **Trong Pit (trước khi gọi tên):**

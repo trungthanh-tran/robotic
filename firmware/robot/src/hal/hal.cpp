@@ -28,5 +28,6 @@ int16_t  hal_distanceMm() {
   return (d < 0) ? -1 : (d > cfg::DIST_MAX_MM ? cfg::DIST_MAX_MM : d);
 }
 void     hal_log(const char* m) { board().log(m); }
+void     hal_display(uint8_t r, const char* t) { board().display(r, t); }
 bool     hal_nvRead(uint16_t a, uint8_t* b, uint8_t n) { return board().nvRead(a, b, n); }
 void     hal_nvWrite(uint16_t a, const uint8_t* b, uint8_t n) { board().nvWrite(a, b, n); }

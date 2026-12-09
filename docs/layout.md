@@ -38,6 +38,7 @@ Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện 
 | Tay cờ (MG996R 180°, S1) | Trục quay ở giữa, hơi về phía trước, trên phễu | Tay quay ra trước để cắm cờ. Khi cắm, đầu tay vươn ra trước: tổng chiều dài robot phải ≤ 500 mm. |
 | Board (Mega/ThingBot) | Giữa thân, phía trên pin | Dây tới 4 góc ngắn như nhau. Cổng USB quay ra mép để nạp code không cần tháo. |
 | Bộ thu PS2 | Cao, xa động cơ, không bị kim loại che | Giảm mất tín hiệu. |
+| Màn OLED (tuỳ chọn, `HAS_DISPLAY 1`) | Mặt trên, phía sau, mặt màn quay lên / về phía người lái | Đọc được trong Pit mà không cần máy tính. Không đặt ở chỗ bóng hoặc tay cờ đập vào. Dây I²C chung bus với cảm biến màu. |
 | IMU MPU6050 / GY-521 (tuỳ chọn, `HAS_IMU 1`) | **Nằm phẳng**, gần tâm xoay của robot (giữa 4 bánh), cách động cơ TT, servo và dây nguồn ≥ 5 cm. Mặt linh kiện quay lên | Code chỉ dùng góc xoay quanh trục đứng (Z): mạch nghiêng là đo sai. Gần tâm thì ít rung. Xa động cơ để tránh rung và nhiễu từ. Bắt chặt bằng vít (có thể thêm đệm cao su mỏng), không dùng băng dính xốp dày làm mạch lắc. Nếu buộc phải lắp úp ngược: `IMU_INVERT true`. Dây I²C ngắn, chung bus với cảm biến màu. |
 | Pin 2×18650 | Thấp nhất, giữa, hộp pin chắc chắn | Trọng tâm thấp và ở giữa: chạy ổn, treo cân. |
 | Công tắc nguồn | Mép sau, dễ bấm | Luật bắt buộc có công tắc. Trọng tài phải tắt được nhanh. |

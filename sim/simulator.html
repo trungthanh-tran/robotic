@@ -42,6 +42,7 @@ button.go{background:var(--yel);color:#1a1300;border-color:var(--yel)}
 .chip{background:#0e1640;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 .chip small{display:block;color:var(--dim);font-size:13px}
 .chip span{font-weight:700;font-variant-numeric:tabular-nums}
+.chip.oled pre{margin:4px 0 0;padding:6px 8px;background:#000;color:#7fd7ff;font:13px/1.35 ui-monospace,Consolas,monospace;border-radius:4px;white-space:pre}
 .dot{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-right:6px}
 details summary{cursor:pointer;color:var(--dim);font-weight:600}
 .keys{font-size:13px;color:var(--dim);columns:2;column-gap:16px;margin:8px 0 0;padding:0;list-style:none}
@@ -106,6 +107,7 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
         <div class="chip"><small>Leo</small><span id="clb">tắt</span></div>
         <div class="chip"><small>Tay cầm</small><span id="pad">bàn phím</span></div>
         <div class="chip"><small>Bóng của Human Player</small><span id="hp">0 cam · 0 xanh</span></div>
+        <div class="chip oled"><small>Màn hình robot (HAS_DISPLAY)</small><pre id="oled"></pre></div>
       </div>
       <details open><summary>Điều khiển (bàn phím / PS2 / tay cầm USB)</summary>
         <ul class="keys">
@@ -169,7 +171,7 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
 // HAL: hal_millis(), hal_motor(M_FL..M_RR, -1..1), hal_servoAngle(S_ARM|S_GATE, deg),
 // hal_servoSpeed(S_INTAKE|S_WINCH|S_TRAVERSE, -1..1), hal_hopperBeam(), hal_ballColour() -> BALL_NONE|
 // BALL_ORANGE|BALL_GREEN|BALL_UNKNOWN, hal_hookSwitch(), hal_batteryVolts(),
-// hal_rumble(0..255), hal_log(text), hal_nvRead(addr, n) -> bytes, hal_nvWrite(addr, bytes) (EEPROM). Buttons: B.SELECT B.START B.UP B.RIGHT B.DOWN
+// hal_rumble(0..255), hal_log(text), hal_display(row 0..3, text) (status screen), hal_nvRead(addr, n) -> bytes, hal_nvWrite(addr, bytes) (EEPROM). Buttons: B.SELECT B.START B.UP B.RIGHT B.DOWN
 // B.LEFT B.L2 B.R2 B.L1 B.R1 B.TRI B.CIR B.CRO B.SQU
 
 // ===== config.h: QUICK CONFIG =====
@@ -202,6 +204,8 @@ const cfg = {
   HAS_HOOK_SWITCH: true, HAS_COLOUR_SENSOR: true, HAS_HOPPER_BEAM: false,   // beam: exact ball count (set true to try it)
   HAS_IMU: false,                        // yaw sensor (the simulator has one: set true to try)
   HAS_DISTANCE: true,                    // front distance sensor: the simulator has one (config.h default is 0 until it is fitted)
+  HAS_DISPLAY: true,                     // status screen: the simulator shows it under the field (config.h default is 0)
+  DISPLAY_MS: 100,                       // one screen row every DISPLAY_MS
   DIST_MAX_MM: 2000,                     // distance readings above this are "nothing in range"
   // approach: hold R3 = drive to the mountain, release the target colour (needs HAS_DISTANCE)
   APPROACH_RANGE_MM: 600, APPROACH_TARGET_MM: 50, APPROACH_TOL_MM: 20,   // start range, release distance (simulator: <= 85), +-
@@ -743,7 +747,7 @@ function updateStatus(now) {
     sortAtIntake: intake.sortAtIntake, profile: match.profile, hopper: intake.total(),
     nOrange: intake.nOr, nGreen: intake.nGr, armDeg: arm.now, matchState: match.state,
     resumed: match.resumed, secondsLeft: match.secondsLeft(now) });
-  st.fieldOriented = heading.fieldOriented(); st.headingHold = heading.holding();
+  st.fieldOriented = heading.fieldOriented(); st.headingHold = heading.holding(); st.imuOk = heading.ok();
   st.approachPhase = approach.phase;
   st.climbPhase = climb.phase;
 }
@@ -757,7 +761,35 @@ function robot_begin() {
   bootMs = lastTick = lastPadOk = hal_millis();
   match.begin(bootMs);                              // resume the timer after a mid-match restart
 }
+// Status screen text, one row (at most 21 characters):
+//   0 "2:31 RUN  P0 OR sort"  1 "hop 5 or3 gr2"  2 "climb ON SETTLE hang"  3 "imu ok FO H ap HOLD"
+function statusLine(s, row) {
+  const CLIMB = ['-', 'SEAT', 'LIFT', 'SETTLE', 'TRAV', 'DONE'], APPR = ['-', 'GO', 'HOLD', 'REL', 'DONE'];
+  let t;
+  if (row === 0) {
+    const left = Math.max(0, Math.ceil(s.secondsLeft));
+    const state = s.failsafe ? 'FAIL' : (s.matchState === 'over' ? 'OVER' : (s.matchState === 'run' ? 'RUN' : 'WAIT'));
+    t = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + ' ' + state.padEnd(4) + ' P' + s.profile + ' ' +
+        (s.targetOrange ? 'OR' : 'GR') + ' ' + (s.sortAtIntake ? 'sort' : 'all');
+  } else if (row === 1) t = 'hop ' + s.hopper + ' or' + s.nOrange + ' gr' + s.nGreen;
+  else if (row === 2) t = 'climb ' + (s.climbMode ? 'ON' : 'off') + ' ' + (CLIMB[s.climbPhase] || '?') + (s.lifted ? ' hang' : '');
+  else t = 'imu ' + (s.imuOk ? 'ok' : '--') + ' ' + (s.fieldOriented ? 'FO' : '--') + ' ' + (s.headingHold ? 'H' : '-') + ' ap ' + (APPR[s.approachPhase] || '?');
+  return t.slice(0, 21);
+}
+let lastDisplay = 0, displayRow = 0;
+// one screen row every DISPLAY_MS (the board skips unchanged rows)
+function showStatus(now) {
+  if (!cfg.HAS_DISPLAY || now - lastDisplay < cfg.DISPLAY_MS) return;
+  lastDisplay = now;
+  updateStatus(now);
+  hal_display(displayRow, statusLine(st, displayRow));
+  displayRow = (displayRow + 1) & 3;
+}
 function robot_step(pad, padOk, now) {
+  step(pad, padOk, now);
+  showStatus(now);
+}
+function step(pad, padOk, now) {
   const dtMs = now - lastTick, dt = dtMs / 1000;
   lastTick = now;
   if (padOk) lastPadOk = now;
@@ -830,7 +862,7 @@ function seedBalls() {
 
 // ===================== firmware (flashed program) =====================
 const HAL_NAMES = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_hopperBeam',
-  'hal_batteryVolts','hal_headingDeg','hal_distanceMm','hal_log','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH',
+  'hal_batteryVolts','hal_headingDeg','hal_distanceMm','hal_log','hal_display','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH',
   'S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN'];
 const BTN = {SELECT:1,START:2,UP:4,RIGHT:8,DOWN:16,LEFT:32,L2:64,R2:128,L1:256,R1:512,TRI:1024,CIR:2048,CRO:4096,SQU:8192,L3:16384,R3:32768};
 const nvMem = new Uint8Array(64);     // the board's EEPROM: survives restarts and flashing
@@ -847,13 +879,15 @@ const hal = {
   hal_headingDeg: () => { const d = ((S.r.h + S.r.swing) * 180 / Math.PI) % 360; return d > 180 ? d - 360 : (d < -180 ? d + 360 : d); },   // yaw, + = clockwise
   hal_distanceMm: () => frontDistance(),
   hal_log: m => log(String(m)),
+  hal_display: (row, text) => { if (row >= 0 && row < 4) oled[row] = String(text).slice(0, 21); },   // the robot's status screen
   hal_rumble: v => { rumble = v; },
   hal_nvRead: (a, n) => Array.from(nvMem.slice(a, a + n)),
   hal_nvWrite: (a, bytes) => { bytes.forEach((v, i) => { nvMem[a + i] = v & 0xFF; }); },
 };
 const HAL_VALUES = [hal.hal_millis, hal.hal_motor, hal.hal_servoAngle, hal.hal_servoSpeed, hal.hal_ballColour,
-  hal.hal_hookSwitch, hal.hal_hopperBeam, hal.hal_batteryVolts, hal.hal_headingDeg, hal.hal_distanceMm, hal.hal_log, hal.hal_rumble, hal.hal_nvRead, hal.hal_nvWrite, BTN, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3];
+  hal.hal_hookSwitch, hal.hal_hopperBeam, hal.hal_batteryVolts, hal.hal_headingDeg, hal.hal_distanceMm, hal.hal_log, hal.hal_display, hal.hal_rumble, hal.hal_nvRead, hal.hal_nvWrite, BTN, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3];
 let rumble = 0;
+const oled = ['', '', '', ''];       // status screen rows (hal_display)
 window.__fwLoad = factory => { flashing = factory; };
 function flash(src, quiet) {
   flashing = null; let synErr = null;
@@ -1271,6 +1305,7 @@ function hud() {
   $('pad').textContent = unplugged ? 'ĐÃ RÚT (failsafe)' : (st.failsafe ? 'failsafe' : padName) + (st.fieldOriented ? ' · lái theo sân' : '') + (fwCrashed ? ' · chương trình lỗi' : '') +
     (st.approachPhase ? ' · tự tới núi: ' + (['', 'đang tới', 'căn khoảng cách', 'đang nhả', 'xong'][st.approachPhase] || st.approachPhase) : '');
   $('hp').textContent = S.hpStock.or + ' cam · ' + S.hpStock.gr + ' xanh';
+  $('oled').textContent = oled.map(l => l.padEnd(21)).join(String.fromCharCode(10));
 }
 
 // ===================== touch controls =====================

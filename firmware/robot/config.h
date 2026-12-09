@@ -43,6 +43,9 @@
 #ifndef HAS_BATTERY_SENSE
 #define HAS_BATTERY_SENSE 0   // Mega only: divider 20k/10k into A0 (ask BTC first)
 #endif
+#ifndef HAS_DISPLAY
+#define HAS_DISPLAY       0   // I2C OLED 128x64 (SSD1306, 0x3C): status screen (ThingBot kits ship one)
+#endif
 #define DEBUG_SERIAL      1   // print status at 115200 baud
 #define RESUME_MATCH_AFTER_RESET 1  // a board restart mid-match (brown-out) resumes the match timer
 
@@ -157,6 +160,14 @@ constexpr uint16_t RESET_HOLD_MS = 2000; // SELECT+START held: reset the match (
 // while the match runs (about 180 one-byte writes per match; EEPROM lasts 100 000).
 constexpr uint16_t RESUME_GAP_MS = 1500 + (HAS_IMU ? IMU_CAL_MS : 0); // time lost while the board restarts (bootloader + start-up + IMU calibration)
 constexpr uint16_t NV_MATCH_ADDR = 0;    // 3 bytes: magic, seconds, check
+
+// ---- Status display (HAS_DISPLAY) ------------------------------------------------
+// Four text rows: time left + match state + profile + target, hopper count, climb,
+// IMU / field-oriented / approach. One row is sent every DISPLAY_MS (a full screen
+// write would stall the 50 Hz loop), and the driver skips rows that did not change.
+constexpr uint16_t DISPLAY_MS = 100;
+constexpr uint8_t  DISPLAY_ADDR = 0x3C;  // SSD1306 I2C address (0x3D on some modules)
+constexpr uint8_t  DISPLAY_COL_OFFSET = 0;  // 0 = SSD1306 (0.96"), 2 = SH1106 (1.3")
 
 // ---- Quick-config profiles ----------------------------------------------------
 // Before the match (timer not started), hold START and press a face button:

@@ -32,6 +32,7 @@ File: `firmware/robot/config.h`. Sửa, lưu, nạp lại. Trình mô phỏng c�
 | `HAS_HOOK_SWITCH` | 1 | Chưa lắp công tắc trong móc. Khi đó tời chạy mà không cần biết móc đã chạm thanh chưa: cẩn thận. |
 | `HAS_DISTANCE` | 0 | Đặt **1** khi đã lắp cảm biến khoảng cách VL53L0X ở mặt trước (xem [layout.md](layout.md)) và cài thư viện **VL53L0X** (Pololu). Bật macro tự tới núi (giữ R3). Trình mô phỏng để sẵn `true`. |
 | `HAS_IMU` | 0 | Đặt 1 khi đã lắp IMU MPU6050 (GY-521) trên bus I²C: bật **lái theo sân** (L3) và **giữ hướng**. Robot phải đứng yên khoảng 0.5 s sau khi bật nguồn để đo sai số con quay. Xem mục "Lái theo sân và giữ hướng" bên dưới. |
+| `HAS_DISPLAY` | 0 | Đặt **1** khi đã cắm màn OLED 128×64 I²C (SSD1306, bộ ThingBot có kèm) để xem trạng thái robot (mục "Màn hình trạng thái" bên dưới). Trình mô phỏng để sẵn `true`. |
 | `HAS_BATTERY_SENSE` | 0 | Đặt 1 khi đã lắp cầu phân áp (và BTC cho phép). Rung cảnh báo khi pin < `BATT_WARN_V`. |
 | `RESUME_MATCH_AFTER_RESET` | 1 | Không muốn robot nhớ đồng hồ trận qua lần khởi động lại (board không có EEPROM). Xem [edge-cases.md](edge-cases.md). |
 | `DEBUG_SERIAL` | 1 | In trạng thái mỗi 0.5 s ra Serial Monitor (115200). Để 1 khi tập, có thể để 1 cả khi thi. |
@@ -115,6 +116,16 @@ Công tắc móc (`HAS_HOOK_SWITCH`) xác nhận móc đã vào thanh và huỷ 
 | `SETTLE_STILL_MS` | 300 | ... trong bấy nhiêu ms liền | — |
 | `AUTO_SETTLE_MAX_MS` | 2000 | Có IMU: chờ tối đa (cũng là tổng thời gian tạm dừng khi trượt) | — |
 | `TRAVERSE_PAUSE_DPS` | 60 | Có IMU: xoay nhanh hơn mức này thì tạm dừng trượt | Trượt bị dừng liên tục: tăng (90) |
+
+### Màn hình trạng thái (`HAS_DISPLAY 1`)
+
+| Cài đặt | Mặc định | Ý nghĩa |
+|---|---|---|
+| `DISPLAY_MS` | 100 | Mỗi lần gửi **một** dòng (4 dòng làm mới mỗi 0.4 s). Không gửi cả màn một lúc để vòng lặp 50 Hz không bị chậm. Dòng không đổi thì không gửi. |
+| `DISPLAY_ADDR` | 0x3C | Địa chỉ I²C của màn. Một số màn là 0x3D (xem chữ in sau màn). |
+| `DISPLAY_COL_OFFSET` | 0 | 0 = SSD1306 (0.96"). Màn 1.3" (SH1106) thì đặt 2, nếu không chữ bị lệch / có cột rác. |
+
+Ý nghĩa các dòng: xem [driver-guide.md](driver-guide.md) mục 1d.
 
 ### Tạo profile riêng
 

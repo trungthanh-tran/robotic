@@ -8,13 +8,14 @@ new Function(main);   // syntax check of the page script (not run)
 
 const B = {SELECT:1,START:2,UP:4,RIGHT:8,DOWN:16,LEFT:32,L2:64,R2:128,L1:256,R1:512,TRI:1024,CIR:2048,CRO:4096,SQU:8192,L3:16384,R3:32768};
 let now = 0, motor = [0,0,0,0], sA = [], sS = [], ball = 0, hook = false, logs = [];
+let screen = ['', '', '', ''], screenWrites = 0;   // status screen (hal_display)
 let heading = NaN, dist = -1;   // IMU yaw (NaN = none), front distance mm (-1 = none)
 let queue = [], mechOn = false, throatMs = 0, outOr = 0, outGr = 0;
-const names = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_hopperBeam','hal_batteryVolts','hal_headingDeg','hal_distanceMm','hal_log','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH','S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN'];
+const names = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_hopperBeam','hal_batteryVolts','hal_headingDeg','hal_distanceMm','hal_log','hal_display','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH','S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN'];
 const nv = new Uint8Array(64); let nvWrites = 0;      // fake EEPROM: survives a restart
-const boot = () => new Function(...names, '"use strict";\n' + fwSrc + '\nreturn {begin:robot_begin, step:robot_step, status:robot_status, cfg, FEATURES, drive, controls, approach, climb};')(
+const boot = () => new Function(...names, '"use strict";\n' + fwSrc + '\nreturn {begin:robot_begin, step:robot_step, status:robot_status, cfg, FEATURES, drive, controls, approach, climb, statusLine};')(
   () => now, (i, p) => { motor[i] = p; }, (s, d) => { sA[s] = d; }, (s, v) => { sS[s] = v; }, () => ball, () => hook, () => false, () => -1, () => heading, () => dist,
-  m => logs.push(m), () => {}, (a, n) => Array.from(nv.slice(a, a + n)),
+  m => logs.push(m), (r, t) => { if (r >= 0 && r < 4) { screen[r] = String(t); screenWrites++; } }, () => {}, (a, n) => Array.from(nv.slice(a, a + n)),
   (a, b) => b.forEach((v, i) => { if (nv[a + i] !== v) { nv[a + i] = v; nvWrites++; } }),
   B, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3);
 let fw = boot();
@@ -154,7 +155,7 @@ console.log('(separator)');
 // ---- approach feature tests (mountain release macro) go here ----
 {
   console.log('approach feature');
-  restart(0); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);   // new match
+  restart(0); run(pad(), 400); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);   // new match
   check(fw.cfg.HAS_DISTANCE === true, 'simulator has the distance sensor');
   check(fw.FEATURES.indexOf(fw.approach) >= 0 && fw.FEATURES.indexOf(fw.approach) < fw.FEATURES.indexOf(fw.drive), 'approach registered before drive');
   // fake world: a wall `wall` mm in front of the sensor; the robot moves 680 mm/s at full power
@@ -227,7 +228,7 @@ console.log('(separator)');
 // ---- climb tests (closed-loop auto-climb: hook switch, swing) ----
 {
   console.log('auto-climb: closed loop');
-  restart(0); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);   // new match
+  restart(0); run(pad(), 400); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);   // new match
   const C = fw.cfg, ph = () => fw.climb.phase, none = pad();
   const logged = s => logs.some(m => m.indexOf(s) >= 0);
   const enterClimb = () => { run(pad(0,0,0,B.L2|B.R2), 40); run(pad(), 40); };
@@ -251,7 +252,7 @@ console.log('(separator)');
   check(ph() === 0 && sS[3] === 0 && st().failsafe, 'auto-climb: failsafe stops it'); run(none, 100);
 
   const fullRun = imu => {
-    restart(0); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);   // robot back on the floor
+    restart(0); run(pad(), 400); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);   // robot back on the floor
     fw.cfg.HAS_IMU = imu; heading = imu ? 0 : NaN; hook = true;
     enterClimb(); check(!st().lifted && st().climbMode, 'climb: on the floor');
     tap(B.START); run(none, C.AUTO_LIFT_MS + C.AUTO_SEAT_MS + 40);
@@ -285,6 +286,29 @@ console.log('(separator)');
   check(st().matchState === 'over' && !fw.climb.running() && sS[3] === 0 && sS[4] === 0, 'auto-climb: match end stops it');
   fullRun(true);
   fw.cfg.HAS_IMU = false; heading = NaN; hook = false;
+}
+
+// ---- status display tests (HAS_DISPLAY) ----
+{
+  console.log('status screen');
+  const s = { secondsLeft: 151.2, matchState: 'run', failsafe: false, profile: 2, targetOrange: false, sortAtIntake: false,
+    hopper: 5, nOrange: 3, nGreen: 2, climbMode: true, climbPhase: 3, lifted: true, imuOk: true, fieldOriented: true, headingHold: false, approachPhase: 2 };
+  check(fw.statusLine(s, 0) === '2:32 RUN  P2 GR all', 'screen row 0: ' + fw.statusLine(s, 0));
+  check(fw.statusLine(s, 1) === 'hop 5 or3 gr2', 'screen row 1');
+  check(fw.statusLine(s, 2) === 'climb ON SETTLE hang', 'screen row 2');
+  check(fw.statusLine(s, 3) === 'imu ok FO - ap HOLD', 'screen row 3');
+  Object.assign(s, { failsafe: true, secondsLeft: 0, climbMode: false, climbPhase: 0, lifted: false, imuOk: false, fieldOriented: false });
+  check(fw.statusLine(s, 0) === '0:00 FAIL P2 GR all' && fw.statusLine(s, 2) === 'climb off -' && fw.statusLine(s, 3) === 'imu -- -- - ap HOLD', 'screen rows, failsafe');
+  check([0, 1, 2, 3].every(r => fw.statusLine(s, r).length <= 21), 'screen rows fit 21 characters');
+  restart(0); run(pad(), 400); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+  check(fw.cfg.HAS_DISPLAY === true, 'simulator has the status screen');
+  screen = ['', '', '', '']; screenWrites = 0; run(pad(), 1000);
+  check(screenWrites >= 1000 / fw.cfg.DISPLAY_MS - 1 && screenWrites <= 1000 / fw.cfg.DISPLAY_MS + 1, 'one row per DISPLAY_MS');
+  check(screen[0] === '3:00 WAIT P0 OR sort' && screen[1] === 'hop 0 or0 gr0' && screen[2] === 'climb off -', 'screen before the match: ' + screen.join('|'));
+  run(pad(0, 1), 2000); check(screen[0].startsWith('2:5') && screen[0].includes('RUN'), 'screen while running: ' + screen[0]);
+  run(pad(0, 1), 500, false); check(screen[0].includes('FAIL'), 'screen shows the failsafe');
+  run(pad(), 200); fw.cfg.HAS_DISPLAY = false; screenWrites = 0; run(pad(), 500); check(screenWrites === 0, 'HAS_DISPLAY false: no screen writes');
+  restart(0); run(pad(), 400); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
 }
 
 console.log(fails ? fails + ' FAILED' : 'all checks passed'); process.exit(fails ? 1 : 0);
