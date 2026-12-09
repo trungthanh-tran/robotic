@@ -41,6 +41,15 @@ Facts and decisions that are not obvious from the code. Newest first inside each
 - Line sensors: firmware + simulator only; the field's lines and the module thresholds are unverified. `LINE_PIVOT` must be measured on the built robot. Line mode cannot tell lines apart. ThingBot has no `lineSensors()` yet.
 - Not built yet: settings on the ThingBot display. In progress: distance-based mountain release macro. IMU heading feature: tested on host and in the simulator only; MPU6050 driver never run on hardware (gains, drift and sign need a real check).
 
+## Proposals (ball handling, not built)
+Ideas from the 2026-12-09 ball-handling pass, ranked by value. None is implemented; each needs a decision first.
+- Elevated outlet (hardware, highest value): a ramp from the hopper gate up and over the front edge so released balls reach Slots 2/3. Without it the slot steps, the approach distances and most green points are theoretical (see Known issues). Design it before any more release code.
+- Measure `BALL_PASS_MS` on the robot: log the time each lone ball (bounded by gaps) is seen while pulling in, with DEBUG_SERIAL, and set the setting to the median. Could become automatic (running median of lone sightings), but a wrong learned value would double-count, so start manual.
+- Colour calibration step in the pit: hold a green and an orange ball at the sensor, read R/G/clear over DEBUG_SERIAL, set `ORANGE_R_OVER_G` / `GREEN_G_OVER_R` / `BALL_MIN_CLEAR`. A doc procedure (quick-config) is enough; no new button.
+- Fire Zone release with the line sensors: hold R3 facing a Fire Zone, stop at its edge and release orange only. Today the macro releases the target colour of the current mode; a "release target by zone" rule needs to know which zone the robot faces, which line sensors cannot tell. Skip unless the field has distinct line colours.
+- Count check at release: compare `intake::ejected()` against the colour counts when the hopper reports empty, and log the difference ("count was N off") so the driver learns to trust or distrust the HUD count. Cheap; useful for tuning `BALL_PASS_MS`.
+- Rejected: auto-collect (drive to balls with a camera or extra sensors) — too much for the hardware and the rules on autonomy are unclear; a second colour sensor at the hopper — the beam already fixes counting for one IR part.
+
 ## Strategy conclusions (docs/strategy.md)
 - Travel between field areas is 1–4 s; trips are limited by collecting and releasing, about 20–25 s each.
 - Climbing in Water (+0.20 × mission points) is the best action once mission points exceed about 300; every robot should climb. Start at 0:35.
