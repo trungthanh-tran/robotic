@@ -74,7 +74,8 @@ Khi cảm biến màu mất (log `colour sensor lost`), robot tự chuyển sang
 | Sau khi khởi động lại, robot dừng sớm hoặc muộn hơn 3:00 thật | `RESUME_GAP_MS` | Đặt bằng thời gian đo được từ lúc mất điện đến khi robot chạy lại (mặc định 1500 ms) |
 | Bản ghi EEPROM đè lên dữ liệu khác của đội | `NV_MATCH_ADDR` (3 byte, mặc định 0), `NV_CLIMB_ADDR` (3 byte "đang treo", mặc định 3), `NV_SETTINGS_ADDR` (3 byte profile / màu mục tiêu / lọc màu, mặc định 6) | Dời sang vùng trống; các bản ghi không được chồng lên nhau. ThingBot chỉ có 64 byte. |
 | Tự leo dừng trước khi qua vạch | `AUTO_TRAVERSE_MS` | Tăng |
-| Tự leo chưa nhấc bánh khỏi sàn | `AUTO_LIFT_MS`, `LIFT_LOCKOUT_MS` | Tăng |
+| Tự leo chưa nhấc bánh khỏi sàn | `AUTO_LIFT_MS` | Tăng (đo lại `T_TOP`, mục Tự leo) |
+| Bánh còn quay khi robot đã rời sàn (robot xoay trên móc) | `LIFT_LOCKOUT_MS` | Giảm: phải nhỏ hơn thời gian kéo đến lúc bánh rời sàn (mục Tự leo) |
 | Tự leo báo `hook not on the bar` dù móc đã vào | `AUTO_SEAT_TIMEOUT_MS`, `AUTO_SEAT_MS` | Tăng thời gian chờ; giảm `AUTO_SEAT_MS` nếu công tắc rung nhiều |
 | Tự leo huỷ vì công tắc móc chớp mở khi robot lắc | `AUTO_HOOK_LOST_MS` | Tăng (400) |
 | Tự leo trượt khi robot còn lắc (có IMU) | `SETTLE_RATE_DPS`, `SETTLE_STILL_MS` | Giảm tốc độ xoay coi là đứng yên / tăng thời gian đứng yên |
@@ -150,6 +151,7 @@ Công tắc móc (`HAS_HOOK_SWITCH`) xác nhận móc đã vào thanh và huỷ 
 |---|---|---|---|
 | `AUTO_LIFT_MS` | 2500 | Thời gian kéo tời. Có công tắc đỉnh: chỉ là giới hạn khi công tắc không đóng. **Số tạm**, phải đo trên robot thật (xem "Đo thời gian kéo tới đỉnh" bên dưới) | Không có công tắc đỉnh: đặt **bằng** thời gian đo được tới đỉnh (`T_TOP`). Có công tắc đỉnh: `T_TOP` + 0.5 s |
 | `MANUAL_LIFT_CAP_MS` | `AUTO_LIFT_MS` + 1000 (3500) | Chỉ khi **không** có công tắc đỉnh: tời đã chạy tổng cộng bấy nhiêu ms trong trận (tính cả tự leo) thì giữ ↑ không kéo nữa (tránh servo tời kẹt ở đỉnh, ~2.5 A). Có công tắc đỉnh: không dùng | Mặc định đã là `AUTO_LIFT_MS` + 1 s, nên chỉ cần đo và đặt đúng `AUTO_LIFT_MS`. Robot chưa tới đỉnh mà tời đã dừng: `AUTO_LIFT_MS` đang ngắn hơn thời gian thật, đo lại |
+| `LIFT_LOCKOUT_MS` | 250 | Tời đã kéo bấy nhiêu ms thì robot coi là đang treo: **khoá bánh**, ghi "đang treo" vào EEPROM, tời không cần công tắc móc nữa. Phải **nhỏ hơn** thời gian kéo đến lúc cả 4 bánh rời sàn | Đo: móc lên thanh, bấm ↑ từng nhịp ngắn, ghi thời gian kéo tổng khi cả 4 bánh vừa hở sàn (`T_OFF`), đặt khoảng `T_OFF` − 100. Đừng đặt quá nhỏ: tời bỏ qua công tắc móc sớm hơn |
 | `MANUAL_LIFT_BURST_MS` | 300 | Sau giới hạn trên: mỗi lần nhả rồi bấm lại ↑ được kéo thêm bấy nhiêu ms | Kéo lại sau khi tụt quá chậm: tăng (500) |
 | `AUTO_TRAVERSE_MS` | 3000 | Thời gian trượt (không tính lúc tạm dừng). Có công tắc cuối thanh: tự leo có thể xong sớm hơn khi tới cuối thanh | Dừng trước vạch vùng Nước: tăng |
 | `AUTO_SEAT_MS` | 150 | Công tắc móc phải đóng liền bấy nhiêu ms mới kéo | Công tắc rung, kéo quá sớm: tăng (250) |

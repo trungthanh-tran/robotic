@@ -44,7 +44,7 @@ Cột "Kiểm chứng":
 | Bấm tự leo khi móc chưa chạm thanh | Chờ tối đa 1.5 s cho móc vào (người lái được trượt để căn), tời không chạy. Không vào: huỷ, rung mạnh, log "auto-climb: hook not on the bar". | Test |
 | Công tắc móc rung (đóng/mở chớp nhoáng) khi căn móc | Đếm lại từ đầu: phải đóng liền 0.15 s mới kéo tời. | Test |
 | Kéo tời bằng tay khi móc chưa chạm | Tời không chạy (khoá theo công tắc móc). | Test |
-| Robot đã treo (tời chạy ≥ 0.4 s) | Khoá bánh xe để không tự quay khi treo. | Test |
+| Robot đã treo (tời chạy ≥ `LIFT_LOCKOUT_MS`, 0.25 s) | Khoá bánh xe để không tự quay khi treo. Khoá phải đến **trước** lúc bánh rời sàn (mô phỏng: bánh rời sàn ở 20 mm = 0.33 s kéo), nên không có lệnh bánh nào khi bánh đang lơ lửng. | Test, e2e |
 | Giữ ↑ (kéo tay) khi tời đã tới đỉnh | Có công tắc đỉnh (`HAS_LIFT_LIMIT`): tời dừng ngay khi công tắc đóng, log "climb: top of the lift, winch stopped" một lần (chỉ khi công tắc dừng tời đang chạy), servo không bị kẹt. Robot tụt khỏi đỉnh (công tắc mở): ↑ kéo lại được. Không có công tắc: giới hạn mềm, tời dừng khi đã chạy tổng cộng `MANUAL_LIFT_CAP_MS` (3.5 s, tính cả tự leo) trong trận, log "climb: lift time cap" một lần, màn hình `cap`; nhả rồi bấm lại ↑ được kéo thêm từng nhịp `MANUAL_LIFT_BURST_MS` (0.3 s). Trước giới hạn đó tời vẫn có thể kẹt ở điểm chặn trên tối đa khoảng 1 s. | Test, mô phỏng |
 | Tự leo: công tắc đỉnh không đóng (hỏng, đứt dây) | Bước kéo dừng sau `AUTO_LIFT_MS` như khi không có công tắc, log "top switch not reached". | Test |
 | Board khởi động lại khi robot treo **ở đỉnh** (công tắc đỉnh đóng) hoặc **ở cuối thanh** | Công tắc đọc là đóng ngay từ lần đọc đầu, tời / trượt về phía cuối bị chặn như trước, màn hình hiện `top` / `end`. **Không** log "winch stopped" / "traverse stopped" (lúc đó tời và trượt không chạy, log cũ nói sai). Robot tụt xuống rồi ↑ kéo lại tới đỉnh: log như thường. | Test, mô phỏng (e2e `balanced`: sụt áp khi treo ở đỉnh) |
@@ -53,7 +53,7 @@ Cột "Kiểm chứng":
 | Công tắc đỉnh đóng khi robot còn trên sàn (kẹt, đấu sai) | Bị bỏ qua (log một lần) đến khi nó mở lại, nên không làm robot treo thấp. | Test |
 | Đang tự leo mà người lái bấm ↑ hoặc ← → | Huỷ tự leo, chuyển sang điều khiển tay. | Test |
 | Móc chạm thanh rồi trượt ra khi đang kéo (tự leo) | Tời dừng ngay khi công tắc mở. Mở quá 0.25 s: huỷ tự leo, rung mạnh, log "auto-climb: hook slipped off the bar". | Test |
-| Móc chạm thanh rồi trượt ra khi kéo tay (↑) | Sau 0.4 s kéo, khoá không còn dựa vào công tắc (để công tắc rung không làm robot rơi). Người lái phải dừng. | Chưa |
+| Móc chạm thanh rồi trượt ra khi kéo tay (↑) | Sau `LIFT_LOCKOUT_MS` (0.25 s) kéo, khoá không còn dựa vào công tắc (để công tắc rung không làm robot rơi). Người lái phải dừng. | Chưa |
 | Đang treo mà công tắc móc mở (tự leo) | Dừng trượt. Mở quá 0.25 s: huỷ, log "auto-climb: hook switch open while hanging". Trượt tay (← →) vẫn chạy. | Test |
 | Robot đung đưa / xoay lắc trên móc sau khi kéo | Có IMU: chờ hết xoay lắc (tối đa 2 s) rồi mới trượt; xoay mạnh khi đang trượt thì tạm dừng trượt. Không IMU: chờ cố định 0.8 s. IMU chỉ đo xoay quanh trục đứng, không đo lắc trước/sau. | Test, mô phỏng |
 | Mất tay cầm khi đang tự leo | Tời và trượt dừng, tự leo bị huỷ (không tự chạy tiếp khi có lại tín hiệu). Bấm START để tiếp. | Test |

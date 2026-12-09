@@ -1834,6 +1834,31 @@ int main() {
 #endif
   }
 
+  // ---- drive locked before lift-off tests ----
+  {
+    // the simulator's page physics (sim/simulator.html LIFT_OFF, WINCH_MM_S; fw_test.js reads them there)
+    const float LIFT_OFF_MM = 20, WINCH_MM_S = 60, OFF_MS = LIFT_OFF_MM / WINCH_MM_S * 1000;
+    puts("lift-off: LIFT_LOCKOUT_MS locks the drive before the wheels leave the floor");
+    CHECK(cfg::LIFT_LOCKOUT_MS + cfg::LOOP_MS < OFF_MS);
+    for (int autoClimb = 0; autoClimb < 2; autoClimb++) {
+      run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // fresh match
+      run(pad(0, 1), 500); tap(B_L2 | B_R2);
+      hook = true; heading = NAN; liftTop = false; barEndSw = false;
+      if (autoClimb) tap(B_START);
+      float lift = 0; int inAir = 0, wheelsInAir = 0;
+      for (int t = 0; t < 1500; t += cfg::LOOP_MS) {
+        run(pad(0.5f, 1, 0.3f, autoClimb ? 0 : B_UP), cfg::LOOP_MS);    // the driver keeps the stick pushed
+        if (servoS[S_WINCH] > 0) lift += servoS[S_WINCH] * WINCH_MM_S * cfg::LOOP_MS / 1000.0f;
+        bool wheels = false;
+        for (int i = 0; i < 4; i++) if (motor[i] != 0) wheels = true;
+        if (lift > LIFT_OFF_MM) { inAir++; if (wheels) wheelsInAir++; }
+      }
+      CHECK(inAir > 0 && wheelsInAir == 0);
+      run(pad(), 40); hook = false;
+      run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+    }
+  }
+
   printf(fails ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", fails);
   return fails ? 1 : 0;
 }

@@ -29,7 +29,7 @@ const E2E = (() => {
     if (now >= 180.1 && anyOut) { M.outAfterEnd++; if (M.outAfterEndAt === null) M.outAfterEndAt = now; }
     const wheels = o.motors.some(m => Math.abs(m) > 1e-6);
     if (S.lifted && wheels) M.driveWhileHanging++;                      // the robot's rule: locked once lifted()
-    if (r.onBar && r.lift > 20 && !S.lifted && wheels) M.wheelsInAir++;  // simulator: wheels off the floor, robot not yet "lifted"
+    if (r.onBar && r.lift > 20 && wheels) M.wheelsInAir++;               // simulator: wheels off the floor (LIFT_OFF 20 mm) but driven
     if (o.winch < -1e-6) M.winchDown++;
     if (s.unplugged) { if (M.unplugAt === null) M.unplugAt = now; if (now - M.unplugAt > 0.15 && anyOut) M.failsafeOut++; } else M.unplugAt = null;
     // what the robot believes vs what is really in the hopper
@@ -187,6 +187,7 @@ const E2E = (() => {
     check('no JS error, program never crashed', !window.__e2eErrors.length && !M.crash, window.__e2eErrors.join(' | '));
     check('all outputs off after 3:00', M.outAfterEnd === 0, M.outAfterEnd + ' ticks with output, first at ' + M.outAfterEndAt);
     check('drive locked while hanging', M.driveWhileHanging === 0, M.driveWhileHanging + ' ticks');
+    check('no wheel output once the wheels are off the floor (LIFT_LOCKOUT_MS before the simulated lift-off)', M.wheelsInAir === 0, M.wheelsInAir + ' ticks');
     check('winch never driven down', M.winchDown === 0, M.winchDown + ' ticks');
     check('controller unplugged: outputs off after 100 ms', M.failsafeOut === 0, M.failsafeOut + ' ticks');
     check('status screen row 1 matches the status', M.hopMismatch === 0, M.hopMismatch + ' ticks, last ' + M.hopMismatchInfo);
@@ -195,7 +196,6 @@ const E2E = (() => {
     const summary = 'score ' + sc.total + ' (= ' + sc.pts + ' x ' + sc.mult.toFixed(2) + '; fire or ' + sc.fireOr + ' gr ' + sc.fireGr +
       ', slots ' + sc.slot.join('/') + ', flags ' + sc.flags + ', wrong ' + (sc.fireGr + sc.orMtn) + '), climb ' + sc.climbTxt +
       '; robot added ' + (sc.pts - (M.basePts || 0)) + ' pts';
-    if (M.wheelsInAir) note('wheel outputs while the simulator already lifts the wheels (lift > 20 mm) but the robot is not yet lifted() (LIFT_LOCKOUT_MS): ' + M.wheelsInAir + ' ticks');
     note('robot timer vs page clock, largest difference ' + M.timerDiffMax.toFixed(2) + ' s (+ = robot ahead)');
     note('largest count error ' + M.countErrMax + (M.countErrAt ? ' at ' + M.countErrAt : ''));
     note('lowest battery ' + M.battMin.toFixed(2) + ' V; final status ' + JSON.stringify({ state: S.matchState, hopper: S.hopper, or: S.nOrange, gr: S.nGreen, climb: S.climbPhase, lifted: S.lifted }));

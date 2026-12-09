@@ -206,7 +206,7 @@ const cfg = {
   FIELD_ORIENTED_AT_START: false, HEADING_HOLD: true, HOLD_KP: 0.02, HOLD_KD: 0.001, HOLD_MAX_W: 0.35,
   HOLD_DEADBAND_DEG: 1.0, HOLD_SETTLE_MS: 300,
   // climb
-  WINCH_UP: 1.0, TRAVERSE_SPEED: 0.8, LIFT_LOCKOUT_MS: 400,
+  WINCH_UP: 1.0, TRAVERSE_SPEED: 0.8, LIFT_LOCKOUT_MS: 250,
   AUTO_LIFT_MS: 2500, AUTO_TRAVERSE_MS: 3000,
   MANUAL_LIFT_CAP_MS: 3500, MANUAL_LIFT_BURST_MS: 300,   // no top switch: UP stops after this much winch time, then one burst per press
   // auto-climb sensors: hook switch seats / aborts, IMU yaw rate = swing settled (see features/climb)
@@ -1245,6 +1245,9 @@ const LIFT_TOP = 150;     // mm: the winch's top stop (the lift switch closes in
 // is 2.5 s of winching from the hook (= AUTO_LIFT_MS, the time the team measures on the real robot;
 // MANUAL_LIFT_CAP_MS = AUTO_LIFT_MS + 1000). fw_test.js checks that these numbers stay consistent.
 const WINCH_MM_S = 60;
+// The wheels leave the floor at LIFT_OFF mm of lift (slack + tyres): 0.33 s of winching. The robot locks
+// its drive at LIFT_LOCKOUT_MS of winch time, which must come first (lock before lift-off, never after).
+const LIFT_OFF = 20;
 const MTN = [[850,850],[1550,850],[850,1550],[1550,1550]].map(([x,y]) => ({x, y, slots:[[],[],[]], flag:false}));
 const SLOT_CAP = [22, 12, 8], SLOT_PTS = [5, 10, 15];
 const START = {red:{x:500,y:2100,w:700,h:300}, blue:{x:1200,y:2100,w:700,h:300}};
@@ -1429,14 +1432,14 @@ function onMarking(x, y) {
 }
 function lineSensors() {
   const r = S.r;
-  if (r.lift > 20) return 0;
+  if (r.lift > LIFT_OFF) return 0;
   return (onMarking(...world(r, LINE_FWD, -LINE_SIDE)) ? 1 : 0) | (onMarking(...world(r, LINE_FWD, LINE_SIDE)) ? 2 : 0);
 }
 // top-of-lift microswitch: closed when the hook carriage is at the top stop
 function liftAtTop() { return !!S.r.onBar && S.r.lift >= LIFT_TOP - 3; }
 // bar-end lever switch ahead of the traverse wheel: closed in the last 8 mm before the end stop (Water end)
 const BAR_STOP = 30;      // mm: the traverse wheel stops this far from each bar end (support)
-function atBarEnd() { const r = S.r; return !!r.onBar && r.lift > 20 && r.onBar.s >= r.onBar.B.L - BAR_STOP - 8; }
+function atBarEnd() { const r = S.r; return !!r.onBar && r.lift > LIFT_OFF && r.onBar.s >= r.onBar.B.L - BAR_STOP - 8; }
 function mountainAt(x, y, pad) { return MTN.find(m => Math.abs(x - m.x) <= 200 + pad && Math.abs(y - m.y) <= 200 + pad); }
 // Where a released ball ends up on the stepped mountain. The outlet sits above Slot 3
 // and throws the ball LAND_REACH mm in front of the robot's front face, so the slot
@@ -1462,17 +1465,17 @@ function stepRobot(dt) {
     if (!r.onBar) { r.onBar = hc; r.illegal = hc.s > TAPE; }
     const was = r.lift;
     r.lift = Math.min(LIFT_TOP, r.lift + r.winch * WINCH_MM_S * dt);
-    if (was <= 20 && r.lift > 20) { r.swingA = 0.35; r.swingT = 0; }   // wheels leave the floor: the robot twists on the hook (rad)
+    if (was <= LIFT_OFF && r.lift > LIFT_OFF) { r.swingA = 0.35; r.swingT = 0; }   // wheels leave the floor: the robot twists on the hook (rad)
   }
   // twist on the hook: damped oscillation, period 1.2 s, the traverse kicks it a little
-  if (r.onBar && r.lift > 20) {
+  if (r.onBar && r.lift > LIFT_OFF) {
     r.swingT += dt; r.swingA *= Math.exp(-dt / 0.9);
     if (Math.abs(r.trav) > 0.05) r.swingA = Math.max(r.swingA, 0.02);
     if (r.winchPrev > 0 && r.winch <= 0) r.swingA = Math.max(r.swingA, 0.15);   // winch stops, ratchet catches: a jerk
     r.winchPrev = r.winch;
     r.swing = r.swingA * Math.sin(r.swingT * 2 * Math.PI / 1.2);
   } else { r.swing = 0; r.swingA = 0; }
-  if (r.onBar && r.lift > 20) {
+  if (r.onBar && r.lift > LIFT_OFF) {
     const B = r.onBar.B;
     r.onBar.s = Math.max(BAR_STOP, Math.min(B.L - BAR_STOP, r.onBar.s + r.trav * 150 * dt));
     r.x = B.a[0] + B.u[0]*r.onBar.s; r.y = B.a[1] + B.u[1]*r.onBar.s;
@@ -1508,7 +1511,7 @@ function stepRobot(dt) {
 function outlet(col) {
   // a ball leaving the front: onto a mountain if the robot is against one, else onto the floor
   const r = S.r, [x, y] = world(r, RH + 25, 0), f = fwd(r.h), [lx, ly] = world(r, RH + LAND_REACH, 0);
-  const mt = r.lift < 20 && r.gate > 35 && mountainAt(lx, ly, 0);
+  const mt = r.lift < LIFT_OFF && r.gate > 35 && mountainAt(lx, ly, 0);
   if (mt && dropOnMountain(mt, col, landingSlot(mt, lx, ly))) return;
   const sp = r.gate > 35 ? 150 : 500;
   addFloorBall(x + f[0] * 15, y + f[1] * 15, f[0] * sp, f[1] * sp, col);
@@ -1536,7 +1539,7 @@ function stepMechanisms(dt) {
     if (i >= 0) { S.hpStock[S.balls[i].c]++; S.balls.splice(i, 1); S.hpT = 0; }
   }
   const z = LOAD.red, near = r.x + RH > z.x && r.x - RH < z.x + z.w && r.y + RH > z.y && r.y - RH < z.y + z.h;
-  if (near && r.lift < 20 && !r.throat && r.roller > 0.2 && S.loadT > 0.6 && fw) {
+  if (near && r.lift < LIFT_OFF && !r.throat && r.roller > 0.2 && S.loadT > 0.6 && fw) {
     const col = (fw.status().targetOrange !== false) ? 'or' : 'gr';
     if (S.hpStock[col] > 0) { S.hpStock[col]--; r.throat = col; r.throatT = 0; S.loadT = 0; }
   }
@@ -1610,8 +1613,8 @@ function scoreNow() {
   const r = S.r, own = r.onBar && r.onBar.B.c === 'red';
   let climb = 0, climbTxt = 'không';
   if (r.onBar && !own) climbTxt = 'sai thanh';
-  else if (own && r.lift > 20 && r.illegal) climbTxt = 'bám ở vùng Nước (0)';
-  else if (own && r.lift > 20) { const water = r.onBar.s - 20 > TAPE; climb = water ? 0.2 : 0.1; climbTxt = water ? 'vùng Nước' : 'vùng Đất'; }
+  else if (own && r.lift > LIFT_OFF && r.illegal) climbTxt = 'bám ở vùng Nước (0)';
+  else if (own && r.lift > LIFT_OFF) { const water = r.onBar.s - 20 > TAPE; climb = water ? 0.2 : 0.1; climbTxt = water ? 'vùng Nước' : 'vùng Đất'; }
   else { const hc = hookContact(); if (hc && hc.B.c === 'red') { climb = 0.05; climbTxt = 'chạm thanh'; } }
   const mult = 1 + climb;
   return { fireOr, fireGr, slot, orMtn, flags, pts, climb, climbTxt, mult, total: Math.max(0, Math.ceil(pts * mult - 1e-9)) };

@@ -993,4 +993,29 @@ console.log('(separator)');
   run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
 }
 
+// ---- drive locked before lift-off tests (page physics: LIFT_OFF, WINCH_MM_S) ----
+{
+  console.log('drive locked before the wheels leave the floor');
+  const C = fw.cfg, num = n => +main.match(new RegExp('const ' + n + ' = ([0-9.]+)'))[1];
+  const liftOff = num('LIFT_OFF'), speed = num('WINCH_MM_S'), offMs = liftOff / speed * 1000;
+  check(C.LIFT_LOCKOUT_MS + 20 < offMs, 'lift-off: LIFT_LOCKOUT_MS (+ one tick) comes before the simulated lift-off (' + offMs.toFixed(0) + ' ms)');
+  // the driver holds the stick while winching (by hand, then auto-climb): integrate the lift like the page
+  for (const auto of [false, true]) {
+    restart(0); run(pad(), 400); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400); run(pad(0, 1), 500); tap(B.L2|B.R2);
+    hook = true; heading = NaN; liftTop = false; barEndSw = false;
+    if (auto) tap(B.START);
+    let lift = 0, inAir = 0, driven = 0;
+    for (let t = 0; t < 1500; t += 20) {
+      run(pad(0.5, 1, 0.3, auto ? 0 : B.UP), 20);
+      lift += Math.max(0, sS[3]) * speed * 0.02;
+      const wheels = motor.some(v => Math.abs(v) > 1e-6);
+      if (!auto && t < 200 && wheels) driven++;
+      if (lift > liftOff) { inAir++; if (wheels) driven = -1000; }
+    }
+    check(inAir > 0 && driven >= 0, 'lift-off: no wheel output once the wheels are off the floor (' + (auto ? 'auto-climb' : 'UP by hand') + ')');
+    run(pad(), 40); hook = false;
+    run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+  }
+}
+
 console.log(fails ? fails + ' FAILED' : 'all checks passed'); process.exit(fails ? 1 : 0);

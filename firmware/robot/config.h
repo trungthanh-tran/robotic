@@ -200,7 +200,12 @@ constexpr uint8_t  LINE_EXP_PIN[2]       = {0, 1}; // expander pins P0 = left, P
 // ---- Climb (MG996R 360 winch + MG996R 360 traverse) ------------------------
 constexpr float    WINCH_UP        = 1.0f;   // never driven down: ratchet holds
 constexpr float    TRAVERSE_SPEED  = 0.8f;
-constexpr uint16_t LIFT_LOCKOUT_MS = 400;    // winch time until wheels leave floor
+// Drive lock: after LIFT_LOCKOUT_MS of winch time the robot counts as hanging (lifted()): drive
+// locked, "hanging" saved, the winch no longer needs the hook switch. It must come BEFORE the
+// wheels leave the floor (wheels driven in the air twist the robot on the hook). Measure: hook on
+// the bar, tap UP in 50 ms steps and note the winch time when all four wheels are clear (T_OFF);
+// set about T_OFF - 100. Simulator: wheels clear at 20 mm = 333 ms of winching.
+constexpr uint16_t LIFT_LOCKOUT_MS = 250;    // winch time until the drive locks (just before the wheels leave the floor)
 // Lift time: measure on the real robot. Hook on the bar, battery full, hold D-pad UP and time
 // from the winch starting until the hook carriage reaches the top stop (T_TOP; video or a
 // stopwatch, best of 3). Without the top switch: AUTO_LIFT_MS = T_TOP (shorter leaves the robot
