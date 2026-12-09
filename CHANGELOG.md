@@ -7,6 +7,13 @@ Version = `VERSION` file = `FW_VERSION` in `firmware/robot/config.h`. The robot 
 - MINOR: new feature or setting.
 - PATCH: fix or tuning.
 
+## 0.2.0 (2026-12-09)
+
+- The match timer survives a board restart (brown-out): elapsed seconds are saved to EEPROM once per second and resumed at boot, so the robot still stops at 3:00. Three rumble pulses signal a resume.
+- SELECT+START held 2 s resets the match at any time (before: only after 3:00). Use it in the Pit after a test run: a power-cycle alone now resumes the old timer.
+- `hal.h`: `hal_nvRead` / `hal_nvWrite` (EEPROM; ESP32 uses flash emulation). New settings `RESUME_MATCH_AFTER_RESET`, `RESUME_GAP_MS`, `NV_MATCH_ADDR`.
+- Simulator: "Sụt áp" button restarts the board mid-match; the climb chip shows a resumed timer.
+
 ## 0.1.0 (2026-12-09)
 
 First version.

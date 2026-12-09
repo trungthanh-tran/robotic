@@ -94,6 +94,7 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
         <button class="b" id="btnReset">Đặt lại sân</button>
         <button class="b" id="btnPause">Tạm dừng</button>
         <button class="b" id="btnUnplug" aria-pressed="false">Rút tay PS2</button>
+        <button class="b" id="btnBrownout" title="Board khởi động lại giữa trận, như khi pin bị sụt áp">Sụt áp</button>
       </div>
       <div class="score"><b id="score">0</b><span class="phase">điểm trận <span id="formula"></span></span></div>
       <table><tbody id="bd"></tbody></table>
@@ -123,6 +124,7 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
           <li><kbd>T</kbd> chế độ leo (L2+R2)</li>
           <li><kbd>↑</kbd> chỉnh tay cờ / kéo tời khi leo</li>
           <li><kbd>← →</kbd> trượt dọc thanh khi leo</li>
+          <li><kbd>C</kbd>+<kbd>Enter</kbd> giữ 2 s: đặt lại trận (SELECT+START)</li>
           <li><kbd>P</kbd> tạm dừng, <kbd>R</kbd> đặt lại sân</li>
         </ul>
       </details>
@@ -163,7 +165,7 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
 // HAL: hal_millis(), hal_motor(M_FL..M_RR, -1..1), hal_servoAngle(S_ARM|S_GATE, deg),
 // hal_servoSpeed(S_INTAKE|S_WINCH|S_TRAVERSE, -1..1), hal_ballColour() -> BALL_NONE|
 // BALL_ORANGE|BALL_GREEN|BALL_UNKNOWN, hal_hookSwitch(), hal_batteryVolts(),
-// hal_rumble(0..255), hal_log(text). Buttons: B.SELECT B.START B.UP B.RIGHT B.DOWN
+// hal_rumble(0..255), hal_log(text), hal_nvRead(addr, n) -> bytes, hal_nvWrite(addr, bytes) (EEPROM). Buttons: B.SELECT B.START B.UP B.RIGHT B.DOWN
 // B.LEFT B.L2 B.R2 B.L1 B.R1 B.TRI B.CIR B.CRO B.SQU
 
 // ===== config.h: QUICK CONFIG =====
@@ -184,6 +186,8 @@ const cfg = {
   AUTO_LIFT_MS: 2500, AUTO_TRAVERSE_MS: 3000,
   // match
   MATCH_S: 180, WARN_CLIMB_S: 150, WARN_END_S: 175, RESET_HOLD_MS: 2000, BATT_WARN_V: 7.0,
+  // the match timer survives a board restart (saved to EEPROM once per second)
+  RESUME_MATCH_AFTER_RESET: true, RESUME_GAP_MS: 1500, NV_MATCH_ADDR: 0,
   // fitted hardware
   HAS_HOOK_SWITCH: true, HAS_COLOUR_SENSOR: true,
   // quick-config profiles: before the match hold START + TRIANGLE/CIRCLE/CROSS/SQUARE
@@ -387,11 +391,25 @@ const climb = {
   },
 };
 
-// ===== src/features/match: timer, quick config, rumble =====
+// ===== src/features/match: timer, quick config, rumble, resume after a restart =====
+// While the match runs, the elapsed seconds are saved to EEPROM once per second.
+// If the board restarts mid-match (brown-out), robot_begin() resumes the timer.
+const MATCH_MAGIC = 0xA5;
 const match = {
-  state: 'wait', start: 0, resetHeldSince: 0, profile: 0, prevHeldAtCfg: 0,
-  reset() { this.state = 'wait'; this.resetHeldSince = 0; },        // profile survives a reset
+  state: 'wait', start: 0, resetHeldSince: 0, profile: 0, prevHeldAtCfg: 0, resumed: false, resumeMs: 0, savedSec: -1,
+  reset() { this.state = 'wait'; this.resetHeldSince = 0; this.resumed = false; this.savedSec = -1; },   // profile survives a reset
   current() { return cfg.PROFILES[this.profile]; },
+  save(sec) { hal_nvWrite(cfg.NV_MATCH_ADDR, [MATCH_MAGIC, sec, (MATCH_MAGIC ^ sec ^ 0xFF) & 0xFF]); this.savedSec = sec; },
+  forget() { hal_nvWrite(cfg.NV_MATCH_ADDR, [0, 0, 0]); this.savedSec = -1; },
+  begin(now) {
+    if (!cfg.RESUME_MATCH_AFTER_RESET) return;
+    const rec = hal_nvRead(cfg.NV_MATCH_ADDR, 3);
+    if (!rec || rec[0] !== MATCH_MAGIC || rec[2] !== ((MATCH_MAGIC ^ rec[1] ^ 0xFF) & 0xFF)) return;
+    const elapsed = rec[1] * 1000 + cfg.RESUME_GAP_MS;
+    if (elapsed >= cfg.MATCH_S * 1000) { this.state = 'over'; this.forget(); hal_log('restart after the match end: outputs stopped'); return; }
+    Object.assign(this, { state: 'run', start: now - elapsed, resumed: true, resumeMs: now, savedSec: rec[1] });
+    hal_log('match resumed after a restart, ' + Math.floor(cfg.MATCH_S - elapsed / 1000) + ' s left');
+  },
   preMatch(pad, c) {
     if (this.state !== 'wait' || !(pad.held & B.START)) { this.prevHeldAtCfg = 0; return false; }
     const sq = (pad.held & B.SQU) && !(this.prevHeldAtCfg & B.SQU);
@@ -403,15 +421,21 @@ const match = {
   },
   update(c, now) {
     if (this.state === 'wait' && c.anyInput) { this.state = 'run'; this.start = now; }
-    if (this.state === 'run' && now - this.start >= cfg.MATCH_S * 1000) { this.state = 'over'; hal_log('match over: outputs stopped'); }
+    if (this.state === 'run' && now - this.start >= cfg.MATCH_S * 1000) { this.state = 'over'; this.forget(); hal_log('match over: outputs stopped'); }
+    if (cfg.RESUME_MATCH_AFTER_RESET && this.state === 'run') {
+      const sec = Math.floor((now - this.start) / 1000);
+      if (sec !== this.savedSec) this.save(sec);
+    }
   },
-  resetRequested(pad, now) {
+  resetRequested(pad, now) {                         // SELECT+START held: reset, at any time
     if (!((pad.held & B.SELECT) && (pad.held & B.START))) { this.resetHeldSince = 0; return false; }
     if (!this.resetHeldSince) this.resetHeldSince = now;
     return now - this.resetHeldSince >= cfg.RESET_HOLD_MS;
   },
+  secondsLeft(now) { return this.state === 'run' ? cfg.MATCH_S - (now - this.start) / 1000 : (this.state === 'wait' ? cfg.MATCH_S : 0); },
   rumble(now, hopperFull) {
     if (this.state !== 'run') return 0;
+    if (this.resumed && now - this.resumeMs < 1500) return (now - this.resumeMs) % 500 < 250 ? 255 : 0;   // 3 pulses: resumed
     const s = Math.floor((now - this.start) / 1000), ms = (now - this.start) % 1000;
     if (s === cfg.WARN_CLIMB_S) return 200;                         // 0:30 left: go climb
     if (s >= cfg.WARN_END_S) return ms < 300 ? 255 : 0;             // last 5 s
@@ -423,11 +447,21 @@ const match = {
 // ===== src/core/robot.cpp: runs every feature each tick + safety rules =====
 let st = {}, prevHeld = 0, lastPadOk = 0, lastTick = 0, bootMs = 0;
 function stopAll() { drive.stop(); intake.stop(); climb.stop(); arm.hold(); }
+function updateStatus(now) {
+  Object.assign(st, { climbMode: climb.mode, lifted: climb.lifted(), targetOrange: intake.targetOrange,
+    sortAtIntake: intake.sortAtIntake, profile: match.profile, hopper: intake.total(),
+    nOrange: intake.nOr, nGreen: intake.nGr, armDeg: arm.now, matchState: match.state,
+    resumed: match.resumed, secondsLeft: match.secondsLeft(now) });
+}
 function robot_reset() {
   const pf = match.current();
   drive.reset(); intake.reset(pf.targetOrange, pf.sortAtIntake); arm.reset(); climb.reset(); match.reset();
 }
-function robot_begin() { robot_reset(); bootMs = lastTick = lastPadOk = hal_millis(); }
+function robot_begin() {
+  robot_reset();
+  bootMs = lastTick = lastPadOk = hal_millis();
+  match.begin(bootMs);                              // resume the timer after a mid-match restart
+}
 function robot_step(pad, padOk, now) {
   const dtMs = now - lastTick, dt = dtMs / 1000;
   lastTick = now;
@@ -441,10 +475,12 @@ function robot_step(pad, padOk, now) {
   const c = controls.decode(pad, prevHeld, climb.mode);
   prevHeld = pad.held;
   if (match.preMatch(pad, c)) { intake.reset(match.current().targetOrange, match.current().sortAtIntake); return; }
+  if (match.resetRequested(pad, now)) {             // SELECT+START held: reset, at any time
+    robot_reset(); match.forget(); stopAll(); hal_log('reset'); updateStatus(now); return;
+  }
   match.update(c, now);
   if (match.state === 'over') {
     stopAll();
-    if (match.resetRequested(pad, now)) { robot_reset(); hal_log('reset'); }
   } else {
     climb.update(c, dtMs);
     arm.update(c, dt);
@@ -452,10 +488,7 @@ function robot_step(pad, padOk, now) {
     drive.update(c, dt, match.current(), arm.now, climb.lifted());
   }
   hal_rumble(match.rumble(now, intake.total() >= cfg.HOPPER_CAP && !intake.on));
-
-  Object.assign(st, { climbMode: climb.mode, lifted: climb.lifted(), targetOrange: intake.targetOrange,
-    sortAtIntake: intake.sortAtIntake, profile: match.profile, hopper: intake.total(),
-    nOrange: intake.nOr, nGreen: intake.nGr, armDeg: arm.now, matchState: match.state });
+  updateStatus(now);
 }
 function robot_status() { return st; }
 </script>
@@ -501,9 +534,10 @@ function seedBalls() {
 
 // ===================== firmware (flashed program) =====================
 const HAL_NAMES = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch',
-  'hal_batteryVolts','hal_log','hal_rumble','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH',
+  'hal_batteryVolts','hal_log','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH',
   'S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN'];
 const BTN = {SELECT:1,START:2,UP:4,RIGHT:8,DOWN:16,LEFT:32,L2:64,R2:128,L1:256,R1:512,TRI:1024,CIR:2048,CRO:4096,SQU:8192};
+const nvMem = new Uint8Array(64);     // the board's EEPROM: survives restarts and flashing
 let fw = null, fwCrashed = false, fwPrev = null, flashing = null;
 const hal = {
   hal_millis: () => S.clockMs,
@@ -515,9 +549,11 @@ const hal = {
   hal_batteryVolts: () => -1,
   hal_log: m => log(String(m)),
   hal_rumble: v => { rumble = v; },
+  hal_nvRead: (a, n) => Array.from(nvMem.slice(a, a + n)),
+  hal_nvWrite: (a, bytes) => { bytes.forEach((v, i) => { nvMem[a + i] = v & 0xFF; }); },
 };
 const HAL_VALUES = [hal.hal_millis, hal.hal_motor, hal.hal_servoAngle, hal.hal_servoSpeed, hal.hal_ballColour,
-  hal.hal_hookSwitch, hal.hal_batteryVolts, hal.hal_log, hal.hal_rumble, BTN, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3];
+  hal.hal_hookSwitch, hal.hal_batteryVolts, hal.hal_log, hal.hal_rumble, hal.hal_nvRead, hal.hal_nvWrite, BTN, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3];
 let rumble = 0;
 window.__fwLoad = factory => { flashing = factory; };
 function flash(src, quiet) {
@@ -768,7 +804,8 @@ function scoreNow() {
 }
 
 // ===================== match flow =====================
-function resetField() { S = newState(); fwPrevHeld = 0; flash(codeEl.value, true); log('field reset'); render(); }
+function resetField() { S = newState(); fwPrevHeld = 0; nvMem.fill(0); flash(codeEl.value, true); log('field reset'); render(); }
+function brownout() { log('--- brown-out: the board restarts ---'); flash(codeEl.value, true); }
 function startMatch() { if (S.phase !== 'ready') return; S.phase = 'setup'; S.phaseT = 0; seedBalls(); log('setup: Human Player opens the dispenser (10 s, robots stay still)'); }
 function togglePause() { S.paused = !S.paused; $('btnPause').textContent = S.paused ? 'Tiếp tục' : 'Tạm dừng'; }
 let fwPrevHeld = 0, fwAcc = 0, last = performance.now();
@@ -910,7 +947,7 @@ function hud() {
   $('tgt').innerHTML = (st.targetOrange === false ? '<i class="dot" style="background:var(--gr)"></i>Xanh' : '<i class="dot" style="background:var(--or)"></i>Cam') +
     (st.sortAtIntake === false ? ' · gom hết' : ' · lọc màu') + ' · P' + (st.profile ?? 0);
   $('arm').textContent = Math.round(S.r.armDeg) + '° · cờ ' + ({robot:'trên robot', planted:'đã cắm', dropped:'rơi'}[S.r.flag] || S.r.flag);
-  $('clb').textContent = (st.climbMode ? 'BẬT' : 'tắt') + (S.r.onBar ? ' · trên thanh ' + Math.round(S.r.lift) + ' mm' : (hookContact() ? ' · móc chạm thanh' : ''));
+  $('clb').textContent = (st.resumed ? 'đồng hồ khôi phục · ' : '') + (st.climbMode ? 'BẬT' : 'tắt') + (S.r.onBar ? ' · trên thanh ' + Math.round(S.r.lift) + ' mm' : (hookContact() ? ' · móc chạm thanh' : ''));
   $('pad').textContent = unplugged ? 'ĐÃ RÚT (failsafe)' : (st.failsafe ? 'failsafe' : padName) + (fwCrashed ? ' · chương trình lỗi' : '');
   $('hp').textContent = S.hpStock.or + ' cam · ' + S.hpStock.gr + ' xanh';
 }
@@ -942,6 +979,7 @@ $('btnDefault').onclick = () => { undoSrc = codeEl.value; $('btnUndo').disabled 
 ['match', 'code'].forEach(n => $('t-' + n).onclick = () => {
   ['match', 'code'].forEach(o => { $('t-' + o).setAttribute('aria-selected', o === n); $('p-' + o).classList.toggle('on', o === n); });
 });
+$('btnBrownout').onclick = brownout;
 $('btnStart').onclick = startMatch; $('btnReset').onclick = resetField; $('btnPause').onclick = togglePause;
 $('btnUnplug').onclick = () => { unplugged = !unplugged; $('btnUnplug').setAttribute('aria-pressed', unplugged); $('btnUnplug').textContent = unplugged ? 'Cắm lại tay PS2' : 'Rút tay PS2'; };
 

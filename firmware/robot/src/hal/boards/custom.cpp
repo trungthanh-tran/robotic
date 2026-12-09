@@ -59,5 +59,9 @@ Ball hal_ballColour() { return BALL_NONE; }   // map its colour read: see hal_co
 bool hal_hookSwitch() { return false; }
 float hal_batteryVolts() { return -1; }
 void hal_log(const char* msg) { Serial.println(msg); }
+// Storage for the match timer. Return false if the board has none: the timer
+// then restarts from 3:00 after a reset. On AVR boards EEPROM.h works as in hal_common.cpp.
+bool hal_nvRead(uint16_t, uint8_t*, uint8_t) { return false; }
+void hal_nvWrite(uint16_t, const uint8_t*, uint8_t) {}
 
 #endif // BOARD_CUSTOM

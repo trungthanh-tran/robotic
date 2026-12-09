@@ -3,6 +3,7 @@
 Facts and decisions that are not obvious from the code. Newest first inside each section. Update when something is decided or learned.
 
 ## Decisions
+- 2026-12-09 (0.2.0): Match timer survives a board restart: elapsed seconds in EEPROM (3-byte record at `NV_MATCH_ADDR`), resumed in `robot_begin()`. We cannot tell a brown-out from a deliberate power-cycle (the Mega bootloader clears MCUSR), so a power-cycle also resumes; SELECT+START held 2 s now resets at any time and erases the record. Pit routine depends on this.
 - 2026-12-09: Docs in Vietnamese; code, settings and logs in English; simulator UI in Vietnamese.
 - 2026-12-09: No competition name or logo anywhere. Simulator and docs stay local (no hosted copies).
 - 2026-12-09: Hardware layer = `hal.h` interface + shared drivers (`hal_common.cpp`) + one file per board. Board with only a pinout: pin table. Board with existing code (vendor library, another team's ThingBot program): `BOARD_CUSTOM` adapter in `boards/custom.cpp`.
@@ -27,7 +28,7 @@ Facts and decisions that are not obvious from the code. Newest first inside each
 - Travel between field areas is 1–4 s; trips are limited by collecting and releasing, about 20–25 s each.
 - Climbing in Water (+0.20 × mission points) is the best action once mission points exceed about 300; every robot should climb. Start at 0:35.
 - Green into Slot 3/2 is worth about 6 pts/s; orange into a Fire Zone about 3 pts/s. Not yet verified: whether a robot can choose which slot a ball lands in.
-- Next features by value: keep the match timer across brown-out resets (EEPROM), IR ball counter in the hopper, distance-based mountain release macro, IMU field-oriented drive.
+- Next features by value: IR ball counter in the hopper, distance-based mountain release macro, IMU field-oriented drive. (Timer across restarts: done in 0.2.0.)
 
 ## Field and scoring facts used in the code
 - Field 2400 mm; balls Ø40: 100 orange, 200 green.

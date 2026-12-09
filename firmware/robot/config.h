@@ -11,7 +11,7 @@
 #pragma once
 #include <stdint.h>
 
-#define FW_VERSION "0.1.0"   // keep in step with /VERSION and CHANGELOG.md
+#define FW_VERSION "0.2.0"   // keep in step with /VERSION and CHANGELOG.md
 
 #define BOARD_MEGA     1   // Arduino Mega 2560 + 2x TB6612FNG + PS2 receiver
 #define BOARD_THINGBOT 2   // ThingBot (required at the National Final)
@@ -26,6 +26,7 @@
 #define HAS_HOOK_SWITCH   1   // microswitch inside the climb hook
 #define HAS_BATTERY_SENSE 0   // Mega only: divider 20k/10k into A0 (ask BTC first)
 #define DEBUG_SERIAL      1   // print status at 115200 baud
+#define RESUME_MATCH_AFTER_RESET 1  // a board restart mid-match (brown-out) resumes the match timer
 
 namespace cfg {
 
@@ -84,7 +85,11 @@ constexpr uint16_t AUTO_TRAVERSE_MS = 3000;  // auto-climb: traverse time
 constexpr uint16_t MATCH_S      = 180;  // 3:00
 constexpr uint16_t WARN_CLIMB_S = 150;  // rumble at 0:30 left
 constexpr uint16_t WARN_END_S   = 175;  // pulses from 0:05 left
-constexpr uint16_t RESET_HOLD_MS = 2000; // SELECT+START after the match
+constexpr uint16_t RESET_HOLD_MS = 2000; // SELECT+START held: reset the match (any time)
+// Timer survives a restart: elapsed seconds are saved to EEPROM once per second
+// while the match runs (about 180 one-byte writes per match; EEPROM lasts 100 000).
+constexpr uint16_t RESUME_GAP_MS = 1500; // time lost while the board restarts (bootloader + start-up)
+constexpr uint16_t NV_MATCH_ADDR = 0;    // 3 bytes: magic, seconds, check
 
 // ---- Quick-config profiles ----------------------------------------------------
 // Before the match (timer not started), hold START and press a face button:

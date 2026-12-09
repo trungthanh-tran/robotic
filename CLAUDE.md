@@ -17,7 +17,7 @@ A school-competition robot: Arduino Mega 2560 + PS2 now, ThingBot later. Mecanum
 6. **Hardware only through `hal.h`.** Feature code never touches pins, `Serial`, `millis()` or libraries. Board specifics go in `src/hal/boards/` (pin table) or `boards/custom.cpp` (adapter).
 7. **C++ and JS stay in step.** A logic change to `firmware/robot/src/**` must be mirrored in the program inside `sim/simulator.html` (`<script id="fw-default">`, same object/function names), and the other way round.
 8. **Arduino constraints:** C++11, avr-gcc, no STL, no exceptions, no dynamic allocation, no `String`. Keep RAM small (Mega has 8 KB).
-9. **Safety behaviour must not regress:** PS2 failsafe (100 ms), soft start, stop at 3:00, winch only up (ratchet holds), winch interlocked on the hook switch, drive locked while hanging.
+9. **Safety behaviour must not regress:** PS2 failsafe (100 ms), soft start, stop at 3:00 (also after a restart: timer saved in EEPROM), winch only up (ratchet holds), winch interlocked on the hook switch, drive locked while hanging.
 
 ## Before you say "done"
 ```sh

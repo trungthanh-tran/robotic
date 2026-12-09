@@ -6,8 +6,46 @@ static State    st = WAIT;
 static uint32_t startMs, resetHeldSince;
 static uint8_t  prof;
 static uint16_t prevHeldAtCfg;
+static bool     wasResumed;
+static uint32_t resumeMs;
+static int16_t  savedSec = -1;                     // last second written to storage
 
-void reset() { st = WAIT; resetHeldSince = 0; }   // the profile survives a reset
+// Saved record: {MAGIC, elapsed seconds, check}. Written only while the match runs.
+static const uint8_t MAGIC = 0xA5;
+static void save(uint8_t sec) {
+  uint8_t rec[3] = {MAGIC, sec, (uint8_t)(MAGIC ^ sec ^ 0xFF)};
+  hal_nvWrite(cfg::NV_MATCH_ADDR, rec, 3);
+  savedSec = sec;
+}
+
+void forget() {
+  uint8_t rec[3] = {0, 0, 0};
+  hal_nvWrite(cfg::NV_MATCH_ADDR, rec, 3);
+  savedSec = -1;
+}
+
+void reset() { st = WAIT; resetHeldSince = 0; wasResumed = false; savedSec = -1; }   // the profile survives a reset
+bool resumed() { return wasResumed; }
+
+void begin(uint32_t now) {
+#if RESUME_MATCH_AFTER_RESET
+  uint8_t rec[3];
+  if (!hal_nvRead(cfg::NV_MATCH_ADDR, rec, 3)) return;
+  if (rec[0] != MAGIC || rec[2] != (uint8_t)(MAGIC ^ rec[1] ^ 0xFF)) return;
+  uint32_t elapsed = rec[1] * 1000UL + cfg::RESUME_GAP_MS;
+  char buf[56];
+  if (elapsed >= cfg::MATCH_S * 1000UL) {          // the match ended while the board was off
+    st = OVER; forget();
+    hal_log("restart after the match end: outputs stopped");
+    return;
+  }
+  st = RUN; startMs = now - elapsed; wasResumed = true; resumeMs = now; savedSec = rec[1];
+  snprintf(buf, sizeof buf, "match resumed after a restart, %d s left", (int)(cfg::MATCH_S - elapsed / 1000));
+  hal_log(buf);
+#else
+  (void)now;
+#endif
+}
 State state() { return st; }
 uint8_t profile() { return prof; }
 const cfg::Profile& currentProfile() { return cfg::PROFILES[prof]; }
@@ -32,8 +70,15 @@ void update(const Cmd& c, uint32_t now) {
   if (st == WAIT && c.anyInput) { st = RUN; startMs = now; }
   if (st == RUN && now - startMs >= cfg::MATCH_S * 1000UL) {
     st = OVER;
+    forget();
     hal_log("match over: outputs stopped");
   }
+#if RESUME_MATCH_AFTER_RESET
+  if (st == RUN) {
+    uint32_t sec = (now - startMs) / 1000;
+    if ((int16_t)sec != savedSec) save((uint8_t)sec);
+  }
+#endif
 }
 
 bool resetRequested(const Pad& pad, uint32_t now) {
@@ -50,6 +95,7 @@ float secondsLeft(uint32_t now) {
 
 uint8_t rumble(uint32_t now, bool hopperFull) {
   if (st != RUN) return 0;
+  if (wasResumed && now - resumeMs < 1500) return (now - resumeMs) % 500 < 250 ? 255 : 0;   // 3 pulses: resumed
   uint32_t s = (now - startMs) / 1000, ms = (now - startMs) % 1000;
   if (s == cfg::WARN_CLIMB_S) return 200;                 // 0:30 left: go climb
   if (s >= cfg::WARN_END_S) return ms < 300 ? 255 : 0;    // last 5 s

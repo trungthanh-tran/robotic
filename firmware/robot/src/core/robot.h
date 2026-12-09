@@ -25,7 +25,7 @@ struct Cmd {
 };
 
 struct Status {
-  bool  padOk, failsafe, matchRunning, matchOver, climbMode, lifted, targetOrange, sortAtIntake;
+  bool  padOk, failsafe, matchRunning, matchOver, resumed, climbMode, lifted, targetOrange, sortAtIntake;
   uint8_t hopper, nOrange, nGreen, profile;   // what the robot believes is in the hopper
   float armDeg, secondsLeft;
   float wheel[4];

@@ -7,11 +7,14 @@
 
 namespace match {
 enum State : uint8_t { WAIT, RUN, OVER };
-void reset();
+void reset();                 // back to WAIT (does not touch the saved timer)
+void begin(uint32_t now);      // at boot: resume a match the board was running when it restarted
+void forget();                 // erase the saved timer (match reset or over)
+bool resumed();                // this run of the match was resumed after a restart
 // Returns true if this tick was used for quick config (skip the features).
 bool preMatch(const Pad& pad, const Cmd& c);
 void update(const Cmd& c, uint32_t now);
-bool resetRequested(const Pad& pad, uint32_t now);   // SELECT+START held after the match
+bool resetRequested(const Pad& pad, uint32_t now);   // SELECT+START held RESET_HOLD_MS
 State state();
 float secondsLeft(uint32_t now);
 uint8_t profile();

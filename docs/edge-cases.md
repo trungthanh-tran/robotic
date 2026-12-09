@@ -50,8 +50,10 @@ Cột "Kiểm chứng":
 | Chạm cần trong 10 s chuẩn bị | Đồng hồ robot **bắt đầu chạy** và sẽ dừng sớm. Không được chạm. | Test |
 | Chọn profile (START + nút hình) trước trận | Đồng hồ không chạy. | Test |
 | Hết 3:00 | Dừng mọi động cơ và roller. Tay cờ giữ góc hiện tại. Mọi nút bị bỏ qua. | Test |
-| Muốn chơi lại sau trận | Giữ SELECT + START 2 s: reset tất cả, giữ profile. | Test |
+| Muốn chơi lại (sau trận, hoặc sau khi thử robot trong Pit) | Giữ SELECT + START 2 s, **bất cứ lúc nào**: reset tất cả, xoá đồng hồ đã lưu, giữ profile. | Test |
 | Mất tín hiệu PS2 > 100 ms | Dừng tất cả. Khi có tín hiệu lại thì chạy tiếp, đồng hồ trận vẫn chạy. | Test |
 | Tay cầm chưa kết nối lúc bật nguồn | Thử kết nối lại mỗi 1 s. Robot đứng yên cho đến khi có tín hiệu. | Chưa (cần phần cứng) |
-| Board khởi động lại giữa trận (sụt áp) | Đồng hồ trận về 3:00, chạy lại khi chạm cần. Board Mega in nguyên nhân khởi động lại. **Robot sẽ không dừng đúng 3:00 của trận.** Xem error-handling.md. | Chưa |
+| Board khởi động lại giữa trận (sụt áp) | Đọc số giây đã chạy từ EEPROM (lưu mỗi giây), cộng thêm `RESUME_GAP_MS` cho thời gian khởi động lại, chạy tiếp đồng hồ. Rung 3 nhịp, log "match resumed after a restart". Vẫn dừng đúng 3:00 (sai số ≈ 1 s). | Test, mô phỏng (nút "Sụt áp") |
+| Khởi động lại khi trận đáng lẽ đã hết | Dừng luôn, log "restart after the match end". | Test |
+| Tắt/bật nguồn trong Pit sau khi thử robot | Robot coi như khởi động lại giữa trận và **chạy tiếp đồng hồ cũ**. Phải giữ SELECT + START 2 s trước khi ra sân. | Test |
 | Hai đội dùng tay cầm cùng kênh, nhiễu | Gói tin hỏng bị bỏ qua. Nếu mất > 100 ms: dừng. | Chưa |

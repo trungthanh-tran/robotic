@@ -21,6 +21,21 @@ static void stopAll() {
   arm::hold();
 }
 
+static void updateStatus(uint32_t now) {
+  st.matchRunning = match::state() == match::RUN;
+  st.matchOver = match::state() == match::OVER;
+  st.resumed = match::resumed();
+  st.secondsLeft = match::secondsLeft(now);
+  st.climbMode = climb::mode();
+  st.lifted = climb::lifted();
+  st.targetOrange = intake::targetOrange();
+  st.sortAtIntake = intake::sortAtIntake();
+  st.profile = match::profile();
+  st.hopper = intake::total(); st.nOrange = intake::nOrange(); st.nGreen = intake::nGreen();
+  st.armDeg = arm::angle();
+  for (uint8_t i = 0; i < 4; i++) st.wheel[i] = drive::wheel(i);
+}
+
 void robot_reset() {
   const cfg::Profile& pf = match::currentProfile();
   drive::reset();
@@ -33,6 +48,7 @@ void robot_reset() {
 void robot_begin() {
   robot_reset();
   bootMs = lastTick = lastPadOk = hal_millis();
+  match::begin(bootMs);                     // resume the timer after a mid-match restart
   booted = true;
 }
 
@@ -56,10 +72,17 @@ void robot_step(const Pad& pad, bool padOk, uint32_t now) {
     intake::reset(match::currentProfile().targetOrange, match::currentProfile().sortAtIntake);
     return;
   }
+  if (match::resetRequested(pad, now)) {    // SELECT+START held: reset, at any time
+    robot_reset();
+    match::forget();
+    stopAll();
+    hal_log("reset");
+    updateStatus(now);
+    return;
+  }
   match::update(c, now);
   if (match::state() == match::OVER) {
     stopAll();
-    if (match::resetRequested(pad, now)) { robot_reset(); hal_log("reset"); }
   } else {
     climb::update(c, dtMs);
     arm::update(c, dt);
@@ -68,17 +91,7 @@ void robot_step(const Pad& pad, bool padOk, uint32_t now) {
   }
   hal_rumble(match::rumble(now, intake::total() >= cfg::HOPPER_CAP && !intake::on()));
 
-  st.matchRunning = match::state() == match::RUN;
-  st.matchOver = match::state() == match::OVER;
-  st.secondsLeft = match::secondsLeft(now);
-  st.climbMode = climb::mode();
-  st.lifted = climb::lifted();
-  st.targetOrange = intake::targetOrange();
-  st.sortAtIntake = intake::sortAtIntake();
-  st.profile = match::profile();
-  st.hopper = intake::total(); st.nOrange = intake::nOrange(); st.nGreen = intake::nGreen();
-  st.armDeg = arm::angle();
-  for (uint8_t i = 0; i < 4; i++) st.wheel[i] = drive::wheel(i);
+  updateStatus(now);
 }
 
 const Status& robot_status() { return st; }

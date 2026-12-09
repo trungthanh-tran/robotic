@@ -15,7 +15,7 @@ firmware/
     src/features/arm/         tay cờ
     src/features/climb/       leo thanh
     src/features/match/       đồng hồ trận, profile, rung
-    src/hal/hal.h             giao diện phần cứng chung (11 hàm)
+    src/hal/hal.h             giao diện phần cứng chung (13 hàm, gồm lưu EEPROM)
     src/hal/hal_common.cpp    driver dùng chung: PS2, cầu H, servo, cảm biến màu
     src/hal/boards/           mỗi board một file: bảng chân, hoặc adapter
   test/host_test.cpp          test chạy trên máy tính (phần cứng giả)
@@ -74,7 +74,7 @@ g++ -std=c++11 -Wall -Wextra host_test.cpp $(find ../robot/src/core ../robot/src
 ./host_test.exe
 ```
 
-Kết quả phải là `all checks passed`. Test giả lập phần cứng và phễu bóng, kiểm tra: chạy, failsafe, lọc màu, nhả chọn màu, xả sai màu, kẹt bóng, phễu rỗng, tay cờ, leo, hết giờ, reset, profile.
+Kết quả phải là `all checks passed`. Test giả lập phần cứng, phễu bóng và EEPROM, kiểm tra: chạy, failsafe, lọc màu, nhả chọn màu, xả sai màu, kẹt bóng, phễu rỗng, tay cờ, leo, hết giờ, reset, profile, khôi phục đồng hồ sau khi khởi động lại.
 
 ## Trình mô phỏng
 

@@ -24,6 +24,8 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 | `release: hopper empty` | Không còn bóng tới cảm biến | Bình thường khi phễu rỗng. Nếu phễu còn bóng: đáy phễu chưa đủ dốc, hoặc tăng `FEED_TIMEOUT_MS`. |
 | `auto-climb: hook not on the bar` | Tự leo bị huỷ vì móc chưa chạm thanh | Căn lại vị trí, thử lại. Nếu móc đã chạm mà vẫn báo: kiểm tra công tắc móc. |
 | `match over: outputs stopped` | Hết 3:00 | — |
+| `match resumed after a restart, N s left` | Board khởi động lại giữa trận, đồng hồ đã khôi phục (kèm 3 nhịp rung) | Lái tiếp. Sau trận tìm nguyên nhân (thường là pin yếu). Nếu thấy log này trong Pit: giữ SELECT + START 2 s. |
+| `restart after the match end: outputs stopped` | Khởi động lại khi trận đã hết | — |
 | `profile N: tên` | Đã chọn profile | — |
 | `reset` | Đã reset sau trận | — |
 
@@ -40,13 +42,14 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 | Số đếm thiếu | Cảm biến thấy bóng chưa đếm | Tự cộng vào số đếm. |
 | Móc chưa chạm thanh | Công tắc móc mở | Không cho chạy tời. |
 | Hết giờ | Đồng hồ robot ≥ 3:00 | Dừng tất cả, bỏ qua mọi nút. |
+| Board khởi động lại giữa trận | Có bản ghi đồng hồ trong EEPROM lúc khởi động | Chạy tiếp đồng hồ trận, vẫn dừng đúng 3:00. |
 | Giá trị điều khiển ngoài khoảng | Mọi lệnh | Giới hạn: động cơ −1..1, servo 0–180°. |
 
 ## Lỗi robot **không** tự xử lý được
 
 | Lỗi | Hậu quả | Phòng tránh |
 |---|---|---|
-| Board khởi động lại giữa trận | Đồng hồ robot bắt đầu lại, robot có thể chạy quá 3:00 (bị phạt G12) | Pin đầy mỗi trận. Không cho nhiều servo MG996R kẹt cùng lúc. Nếu xảy ra: người lái tự dừng ở 3:00 theo đồng hồ trọng tài. |
+| Board khởi động lại giữa trận | Mất ≈ 1.5 s điều khiển, tay cờ về △, hút tắt, số đếm bóng về 0. Đồng hồ được khôi phục (robot vẫn dừng ở 3:00). | Pin đầy mỗi trận. Không cho nhiều servo MG996R kẹt cùng lúc. Bật lại hút (R1) và dựng tay cờ nếu cần. |
 | Một bánh không quay (đứt dây, hỏng hộp số) | Robot chạy lệch | Kiểm tra 4 hướng trước mỗi trận. Mang động cơ dự phòng (R08 cho phép thay cùng loại). |
 | Cảm biến màu đọc sai do ánh sáng | Nhả nhầm màu, −3 mỗi bóng | Hiệu chỉnh tại sân (quick-config.md §3), ống che sáng. |
 | Công tắc móc hỏng (luôn mở) | Không leo được | Đặt `HAS_HOOK_SWITCH 0` và nạp lại (leo bằng mắt). |
@@ -63,4 +66,4 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 5. Giữ R2: bóng cam ra.
 6. △ ✕ ○: tay cờ đúng góc.
 7. Chế độ leo: bấm tay vào công tắc móc, ↑ thì tời quay. Thả công tắc thì tời không quay.
-8. Tắt/bật nguồn lại để đồng hồ trận về 3:00, chọn profile.
+8. Giữ SELECT + START 2 giây để đồng hồ trận về 3:00 (tắt/bật nguồn **không** đủ), rồi chọn profile.

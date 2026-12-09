@@ -1,11 +1,12 @@
 // hal_common.cpp - the shared HAL: implements hal.h for any board that is
 // described by a pin table (board.h). Device drivers live here once:
 //   PS2 receiver (PS2X_lib), H-bridge DC motors, servos (180 and 360 degree),
-//   TCS34725 colour sensor, hook switch, battery divider.
+//   TCS34725 colour sensor, hook switch, battery divider, EEPROM storage.
 #include "board.h"
 #if BOARD_USES_PIN_TABLE
 #include <Arduino.h>
 #include <PS2X_lib.h>
+#include <EEPROM.h>
 #if defined(ARDUINO_ARCH_ESP32)
 #include <ESP32Servo.h>            // ESP32 boards: install "ESP32Servo"
 #else
@@ -39,6 +40,9 @@ void hal_begin() {
   Serial.begin(115200);
   Serial.print(F("robot firmware " FW_VERSION ", board: ")); Serial.println(P.name);
   board_begin();
+#if defined(ARDUINO_ARCH_ESP32)
+  EEPROM.begin(64);                  // ESP32: EEPROM is emulated in flash
+#endif
   for (uint8_t i = 0; i < 4; i++) {
     pinMode(P.motor[i].pwm, OUTPUT); pinMode(P.motor[i].in1, OUTPUT);
     if (P.motor[i].in2 != NO_PIN) pinMode(P.motor[i].in2, OUTPUT);
@@ -130,5 +134,24 @@ float hal_batteryVolts() {
 }
 
 void hal_log(const char* msg) { Serial.println(msg); }
+
+bool hal_nvRead(uint16_t addr, uint8_t* buf, uint8_t len) {
+  for (uint8_t i = 0; i < len; i++) buf[i] = EEPROM.read(addr + i);
+  return true;
+}
+
+void hal_nvWrite(uint16_t addr, const uint8_t* buf, uint8_t len) {
+  bool changed = false;
+  for (uint8_t i = 0; i < len; i++) {
+    if (EEPROM.read(addr + i) == buf[i]) continue;   // skip unchanged bytes: saves wear and time
+    EEPROM.write(addr + i, buf[i]);
+    changed = true;
+  }
+#if defined(ARDUINO_ARCH_ESP32)
+  if (changed) EEPROM.commit();
+#else
+  (void)changed;
+#endif
+}
 
 #endif // BOARD_USES_PIN_TABLE

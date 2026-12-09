@@ -25,6 +25,7 @@ Rung tay cầm:
 - Rung ngắt quãng **5 giây cuối**.
 - Rung ngắn mỗi giây: phễu đầy, hút đã tự tắt.
 - Rung mạnh khi chọn profile trước trận: đã nhận profile.
+- **3 nhịp rung ngay sau khi robot khởi động lại**: board vừa khởi động lại giữa trận (sụt áp) và đồng hồ trận đã được khôi phục. Lái tiếp bình thường.
 
 ## 2. Quy trình một trận
 
@@ -33,7 +34,7 @@ Rung tay cầm:
 2. Bật nguồn, chờ đèn tay cầm PS2 sáng đứng (đã kết nối).
 3. Chọn profile: giữ START + bấm △ / ○ / ✕ / □ (xem [quick-config.md](quick-config.md)). Tay cầm rung = đã nhận.
 4. Kiểm tra nhanh 30 giây: chạy 4 hướng, hút 1 bóng mỗi màu (bóng sai màu phải bị nhổ ra), tay cờ △ ✕ ○.
-5. **Reset sau khi kiểm tra:** đồng hồ trận đã chạy từ lần chạm cần đầu tiên. Tắt/bật nguồn lại (hoặc chờ hết 3:00 rồi giữ SELECT + START 2 giây).
+5. **Reset sau khi kiểm tra:** đồng hồ trận đã chạy từ lần chạm cần đầu tiên. **Giữ SELECT + START 2 giây** (dùng được bất cứ lúc nào). Chỉ tắt/bật nguồn thì **không** đủ: robot nhớ đồng hồ qua lần khởi động lại và sẽ rung 3 nhịp. Khi đó giữ SELECT + START 2 giây.
 
 **Trên sân:**
 1. Đặt robot trong khu xuất phát, kích thước ≤ 300 × 300 × 500 mm, cờ dựng (tay cờ ở △).

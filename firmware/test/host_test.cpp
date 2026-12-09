@@ -3,6 +3,7 @@
 //   g++ -std=c++11 -Wall -Wextra host_test.cpp $(find ../robot/src/core ../robot/src/features -name '*.cpp') -o host_test && ./host_test
 #include <cstdio>
 #include <cmath>
+#include <cstring>
 #include "../robot/src/core/robot.h"
 #include "../robot/config.h"
 
@@ -37,6 +38,10 @@ Ball     hal_ballColour() { return ball; }
 bool     hal_hookSwitch() { return hook; }
 float    hal_batteryVolts() { return -1; }
 void     hal_log(const char* m) { printf("    [log] %s\n", m); }
+static uint8_t nv[64];             // fake EEPROM: survives robot_begin()
+static int nvWrites;
+bool     hal_nvRead(uint16_t a, uint8_t* b, uint8_t n) { memcpy(b, nv + a, n); return true; }
+void     hal_nvWrite(uint16_t a, const uint8_t* b, uint8_t n) { for (int i = 0; i < n; i++) if (nv[a + i] != b[i]) { nv[a + i] = b[i]; nvWrites++; } }
 
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("  FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
@@ -155,6 +160,41 @@ int main() {
   CHECK(motor[M_FL] == 0);
   run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100);
   CHECK(!robot_status().matchOver && !robot_status().lifted);
+
+  puts("restart mid-match: the timer resumes");
+  nvWrites = 0;
+  run(pad(0, 1), 500);                               // match starts
+  CHECK(robot_status().matchRunning);
+  run(pad(0, 1), 50000);                             // 50.5 s in
+  now_ms += cfg::RESUME_GAP_MS;                      // board restarts (brown-out)
+  robot_begin();
+  run(pad(), 400);
+  CHECK(robot_status().matchRunning && robot_status().resumed);
+  CHECK(fabsf(robot_status().secondsLeft - (cfg::MATCH_S - 52.4f)) < 1.2f);
+  run(pad(0, 1), (cfg::MATCH_S - 53) * 1000);        // about 1 s before the real end
+  CHECK(robot_status().matchRunning);
+  run(pad(0, 1), 1500);                              // past the real 3:00
+  CHECK(robot_status().matchOver && motor[M_FL] == 0);
+  CHECK(nv[cfg::NV_MATCH_ADDR] == 0);                // record erased at the end
+  CHECK(nvWrites <= 2 * cfg::MATCH_S + 6);           // 2 changed bytes per second
+
+  puts("restart after the match: nothing to resume");
+  robot_begin(); run(pad(), 400);
+  CHECK(!robot_status().matchRunning && !robot_status().matchOver);
+
+  puts("SELECT+START during a match resets it and erases the saved timer");
+  run(pad(0, 1), 5000);
+  CHECK(robot_status().matchRunning && nv[cfg::NV_MATCH_ADDR] == 0xA5);
+  run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 100);
+  CHECK(!robot_status().matchRunning && nv[cfg::NV_MATCH_ADDR] == 0);
+  robot_begin(); run(pad(), 400);
+  CHECK(!robot_status().matchRunning);
+
+  puts("restart when the match ended while the board was off: stays stopped");
+  run(pad(0, 1), cfg::MATCH_S * 1000 - 500);         // 179.5 s in
+  now_ms += cfg::RESUME_GAP_MS;
+  robot_begin(); run(pad(0, 1), 400);
+  CHECK(robot_status().matchOver && motor[M_FL] == 0);
 
   printf(fails ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", fails);
   return fails ? 1 : 0;

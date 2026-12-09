@@ -38,3 +38,6 @@ Ball     hal_ballColour();                // what the intake sensor sees now
 bool     hal_hookSwitch();                // true = hook seated on the bar
 float    hal_batteryVolts();              // < 0 if not measured
 void     hal_log(const char* msg);
+// Non-volatile storage (EEPROM / flash): survives resets and power-off.
+bool     hal_nvRead(uint16_t addr, uint8_t* buf, uint8_t len);        // false: not available
+void     hal_nvWrite(uint16_t addr, const uint8_t* buf, uint8_t len); // writes only changed bytes

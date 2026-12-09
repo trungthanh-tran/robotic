@@ -135,6 +135,7 @@ Autonomy is allowed (RE04), so features range from simple assists to full macros
 | S2 | Current sequencing | Never stall several MG996Rs and the drive motors at once. Voltage sag can reset ThingBot, and a mid-match reset can't be repaired (G17) or replayed (G04). |
 | S3 | Low-battery warning | If ThingBot reports battery voltage: rumble below 7.0 V |
 | S4 | Soft start | Hold outputs for 300 ms at power-up |
+| S5 | Match timer survives a restart | Elapsed seconds saved to EEPROM every second; after a brown-out reset the timer resumes, so the robot still stops at 3:00. SELECT+START held 2 s resets the match at any time. |
 
 ---
 

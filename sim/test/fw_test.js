@@ -9,10 +9,14 @@ new Function(main);   // syntax check of the page script (not run)
 const B = {SELECT:1,START:2,UP:4,RIGHT:8,DOWN:16,LEFT:32,L2:64,R2:128,L1:256,R1:512,TRI:1024,CIR:2048,CRO:4096,SQU:8192};
 let now = 0, motor = [0,0,0,0], sA = [], sS = [], ball = 0, hook = false, logs = [];
 let queue = [], mechOn = false, throatMs = 0, outOr = 0, outGr = 0;
-const names = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_batteryVolts','hal_log','hal_rumble','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH','S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN'];
-const fw = new Function(...names, '"use strict";\n' + fwSrc + '\nreturn {begin:robot_begin, step:robot_step, status:robot_status, cfg};')(
+const names = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_batteryVolts','hal_log','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH','S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN'];
+const nv = new Uint8Array(64); let nvWrites = 0;      // fake EEPROM: survives a restart
+const boot = () => new Function(...names, '"use strict";\n' + fwSrc + '\nreturn {begin:robot_begin, step:robot_step, status:robot_status, cfg};')(
   () => now, (i, p) => { motor[i] = p; }, (s, d) => { sA[s] = d; }, (s, v) => { sS[s] = v; }, () => ball, () => hook, () => -1,
-  m => logs.push(m), () => {}, B, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3);
+  m => logs.push(m), () => {}, (a, n) => Array.from(nv.slice(a, a + n)),
+  (a, b) => b.forEach((v, i) => { if (nv[a + i] !== v) { nv[a + i] = v; nvWrites++; } }),
+  B, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3);
+let fw = boot();
 function mech() {
   if (!mechOn) return;
   if (!ball) { if (sA[2] > 35 && sS[1] < -0.1 && queue.length) { ball = queue.shift(); throatMs = 0; } return; }
@@ -51,4 +55,23 @@ console.log('climb');
 run(pad(0,0,0,B.L2|B.R2), 40); run(pad(), 40); check(st().climbMode, 'climb mode');
 run(pad(0,0,0,B.UP), 500); check(sS[3] === 0, 'winch blocked without hook');
 hook = true; run(pad(0,0,0,B.UP), 600); check(st().lifted, 'lifted'); run(pad(0,1,0,B.RIGHT), 200); check(motor[0] === 0, 'drive locked');
+console.log('match over, reset');
+run(pad(0,0,0,B.L2|B.R2), 40); run(pad(), 40); hook = false;
+run(pad(), 181000); check(st().matchState === 'over' && motor[0] === 0, 'stops at 3:00');
+run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 100); check(st().matchState === 'wait', 'reset after match');
+console.log('restart mid-match resumes the timer');
+const restart = gap => { now += gap; fw = boot(); fw.begin(); };
+nvWrites = 0; run(pad(0, 1), 500); check(st().matchState === 'run', 'match started');
+run(pad(0, 1), 50000); restart(fw.cfg.RESUME_GAP_MS); run(pad(), 400);
+check(st().matchState === 'run' && st().resumed, 'resumed');
+check(Math.abs(st().secondsLeft - (180 - 52.4)) < 1.2, 'seconds left after resume');
+run(pad(0, 1), 127000); check(st().matchState === 'run', 'still running before real end');
+run(pad(0, 1), 1500); check(st().matchState === 'over' && motor[0] === 0 && nv[0] === 0, 'stops at real 3:00, record erased');
+check(nvWrites <= 2 * 180 + 6, 'EEPROM writes per match');
+restart(0); run(pad(), 400); check(st().matchState === 'wait', 'nothing to resume after the match');
+console.log('SELECT+START mid-match resets and erases the saved timer');
+run(pad(0, 1), 5000); check(nv[0] === 0xA5, 'saved'); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 100);
+check(st().matchState === 'wait' && nv[0] === 0, 'reset mid-match'); restart(0); run(pad(), 400); check(st().matchState === 'wait', 'no resume after reset');
+console.log('restart when the match ended while off');
+run(pad(0, 1), 179500); restart(fw.cfg.RESUME_GAP_MS); run(pad(0, 1), 400); check(st().matchState === 'over' && motor[0] === 0, 'stays stopped');
 console.log(fails ? fails + ' FAILED' : 'all checks passed'); process.exit(fails ? 1 : 0);

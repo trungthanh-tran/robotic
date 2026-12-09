@@ -15,7 +15,7 @@ Trước khi đồng hồ trận chạy (vừa bật nguồn, hoặc sau khi res
 | START + ✕ | 2 `mountain sower` | 85 % | 0.22 s | Xanh | **Tắt** (gom hết) | Chuyên rải núi, phân loại khi nhả |
 | START + □ | 3 `rookie driver` | 60 % | 0.35 s (rất mượt) | Cam | Bật | Người lái mới, sàn trơn |
 
-Profile **giữ nguyên** khi reset (SELECT + START 2 s sau trận), nhưng về profile 0 khi tắt nguồn.
+Profile **giữ nguyên** khi reset (giữ SELECT + START 2 s), nhưng về profile 0 khi tắt nguồn.
 
 Trong trận vẫn đổi được màu mục tiêu (SELECT) và lọc màu (D-pad ←). Profile chỉ là điểm xuất phát.
 
@@ -31,6 +31,7 @@ File: `firmware/robot/config.h`. Sửa, lưu, nạp lại. Trình mô phỏng c�
 | `HAS_COLOUR_SENSOR` | 1 | Chưa lắp cảm biến màu. Khi đó nhả bóng theo thời gian (`RELEASE_MS_PER_BALL`) và không lọc màu được. |
 | `HAS_HOOK_SWITCH` | 1 | Chưa lắp công tắc trong móc. Khi đó tời chạy mà không cần biết móc đã chạm thanh chưa: cẩn thận. |
 | `HAS_BATTERY_SENSE` | 0 | Đặt 1 khi đã lắp cầu phân áp (và BTC cho phép). Rung cảnh báo khi pin < `BATT_WARN_V`. |
+| `RESUME_MATCH_AFTER_RESET` | 1 | Không muốn robot nhớ đồng hồ trận qua lần khởi động lại (board không có EEPROM). Xem [edge-cases.md](edge-cases.md). |
 | `DEBUG_SERIAL` | 1 | In trạng thái mỗi 0.5 s ra Serial Monitor (115200). Để 1 khi tập, có thể để 1 cả khi thi. |
 
 ### Các giá trị hay chỉnh
@@ -47,6 +48,7 @@ File: `firmware/robot/config.h`. Sửa, lưu, nạp lại. Trình mô phỏng c�
 | Phễu chứa được nhiều/ít hơn 12 | `HOPPER_CAP` | Đặt đúng số bóng phễu chứa |
 | Báo kẹt bóng sai (bóng chỉ đi chậm) | `JAM_MS` | Tăng (2000) |
 | "release: hopper empty" khi phễu còn bóng | `FEED_TIMEOUT_MS` | Tăng (1200), hoặc tăng độ dốc đáy phễu |
+| Sau khi khởi động lại, robot dừng sớm hoặc muộn hơn 3:00 thật | `RESUME_GAP_MS` | Đặt bằng thời gian đo được từ lúc mất điện đến khi robot chạy lại (mặc định 1500 ms) |
 | Tự leo dừng trước khi qua vạch | `AUTO_TRAVERSE_MS` | Tăng |
 | Tự leo chưa nhấc bánh khỏi sàn | `AUTO_LIFT_MS`, `LIFT_LOCKOUT_MS` | Tăng |
 

@@ -67,7 +67,7 @@ Nguyên tắc: **còn chạy được thì không bỏ cuộc, và không bao gi
 | Sự cố | Nhận biết | Làm ngay | Đổi chiến thuật |
 |---|---|---|---|
 | Robot đứng yên, đèn tay cầm nhấp nháy | Mất kết nối PS2 (failsafe) | Đưa tay cầm lại gần, bỏ vật chắn. Robot tự chạy lại khi có tín hiệu. | Nếu mất > 10 s: báo đồng đội gánh phần leo |
-| Robot khởi động lại giữa trận (log `brown-out`) | Mọi thứ dừng 1 giây, tay cờ về △ | Lái tiếp ngay. **Đồng hồ robot đã sai**: người lái tự dừng tay ở 3:00 theo đồng hồ trọng tài. | Bớt dùng nhiều servo cùng lúc (không vừa hút vừa nâng tay cờ) |
+| Robot khởi động lại giữa trận (sụt áp) | Mọi thứ dừng ≈ 1.5 s, tay cờ về △, tay cầm rung 3 nhịp | Lái tiếp ngay: đồng hồ trận đã được khôi phục, robot vẫn tự dừng ở 3:00. Bật lại hút (R1). | Bớt dùng nhiều servo cùng lúc (không vừa hút vừa nâng tay cờ) |
 | Một bánh không quay | Robot chạy lệch, xoay vòng | Dùng L1 (chậm 30 %) để còn điều khiển được | Chuyển sang leo sớm hoặc đứng chắn ở vị trí có ích |
 | Bóng kẹt cổ hút | Log `intake jam`, roller quay ngược lặp lại | Giữ □ để nhổ hết, rồi hút lại | — |
 | Phễu toàn bóng sai màu | Chip màu, bóng không ra khi giữ R2 | Chạy về khu xuất phát, giữ L2 xả | — |
@@ -97,7 +97,7 @@ Trình mô phỏng (`sim/index.html`) chơi được như trận thật: dùng �
 
 | # | Tính năng | Lợi ích | Cần thêm |
 |---|---|---|---|
-| 1 | **Nhớ đồng hồ trận qua lần khởi động lại** (lưu thời gian đã chạy vào EEPROM mỗi giây; sau brown-out thì chạy tiếp) | Robot vẫn dừng đúng 3:00 sau sụt áp, tránh phạt G12 | Chỉ code (≈ 180 lần ghi mỗi trận, EEPROM chịu 100 000 lần) |
+| 1 | ~~Nhớ đồng hồ trận qua lần khởi động lại~~ **Đã làm (0.2.0)** | Robot vẫn dừng đúng 3:00 sau sụt áp, tránh phạt G12 | — |
 | 2 | **Đếm bóng bằng cảm biến IR trong phễu** | Sửa lỗi số đếm lệch, cảnh báo đầy chính xác | 1 cảm biến IR |
 | 3 | **Macro nhả lên núi**: tự chạy tới khoảng cách cố định rồi nhả Slot 3 → 2 → 1 | Nhả nhanh, đúng slot, không cần người lái căn | Cảm biến khoảng cách (VL53L0X) |
 | 4 | **Lái theo sân** (IMU): đẩy cần lên là robot đi lên sân, bất kể đang quay hướng nào | Người lái mới lái nhanh hơn rõ rệt, ít nhầm hướng khi robot quay ngược | IMU (MPU6050) |
