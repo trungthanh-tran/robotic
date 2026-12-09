@@ -70,19 +70,18 @@ Facts and decisions that are not obvious from the code. Newest first inside each
 
 ## Proposals (ball handling, not built)
 Ideas from the 2026-12-09 ball-handling pass, ranked by value. Count check, `BALL_PASS_MS` measurement and colour calibration are built (see Decisions); the rest need a decision first.
-- Elevated outlet (hardware, highest value): a ramp from the hopper gate up and over the front edge so released balls reach Slots 2/3. Without it the slot steps, the approach distances and most green points are theoretical (see Known issues). Design it before any more release code.
-- Fire Zone release with the line sensors: hold R3 facing a Fire Zone, stop at its edge and release orange only. Today the macro releases the target colour of the current mode; a "release target by zone" rule needs to know which zone the robot faces, which line sensors cannot tell. Skip unless the field has distinct line colours.
+- [needs hardware] Elevated outlet (highest value): a ramp from the hopper gate up and over the front edge so released balls reach Slots 2/3. Without it the slot steps, the approach distances and most green points are theoretical (see Known issues). Design it before any more release code.
+- [needs field info] Fire Zone release with the line sensors: hold R3 facing a Fire Zone, stop at its edge and release orange only. Today the macro releases the target colour of the current mode; a "release target by zone" rule needs to know which zone the robot faces, which line sensors cannot tell. Skip unless the field has distinct line colours.
 - Rejected: auto-collect (drive to balls with a camera or extra sensors) — too much for the hardware and the rules on autonomy are unclear; a second colour sensor at the hopper — the beam already fixes counting for one IR part.
 
 ## Proposals (test and diagnostics pass, 2026-12-09; not built)
 - Colour sensor missing at run time (`HAS_COLOUR_SENSOR 1`, "TCS34725 not found"): today R2 / L2 open the gate for `FEED_TIMEOUT_MS` (0.9 s) and report "release: hopper empty", so most balls stay in. A `Board::colourOk()` (default true) would let `intake` fall back to the timed release of everything, like `HAS_COLOUR_SENSOR 0`, without a re-flash. Small change (intake + every board + sim); needs a decision because a flickering sensor would switch modes mid-match.
 - Status screen with no colour sensor and no beam shows "hop 0 or0 gr0" although the robot cannot count: show "hop ?" instead. Cosmetic; touches row 1 next to the battery text.
 - Real-library compile: `firmware/test/compile_boards.sh` checks against stand-in headers only. `arduino-cli compile` for `arduino:avr:mega` and `esp32:esp32:esp32c3` (optional, when arduino-cli is installed) would catch library API mismatches and the Mega's 8 KB RAM budget.
-- firmware/README.md structure list is stale in the HAL lines ("hal.h ... 13 hàm", drivers list without OLED / PCF8574 / EEPROM): left for the HAL docs pass.
 
 ## Proposals (climb, boards, robot output; not built)
-- Traverse position: the bar-end switch only stops at the end; the auto traverse still ends on time. Knowing when the hook crosses into Water (e.g. a tape mark on the bar under a small IR sensor on the hook) would let auto-climb stop just inside Water instead of travelling a fixed time. Wait until the real bar and hook exist.
-- ThingBot I2C safety, remaining part: if the PCA9685 OE pin reaches an ESP32 GPIO, pull it HIGH in the failsafe to cut every output in hardware. (Done: Wire timeout 10 ms, failed writes counted and retried, bus + chip reset after 3 failures.)
+- [needs hardware: the real bar and hook] Traverse position: the bar-end switch only stops at the end; the auto traverse still ends on time. Knowing when the hook crosses into Water (e.g. a tape mark on the bar under a small IR sensor on the hook) would let auto-climb stop just inside Water instead of travelling a fixed time. Wait until the real bar and hook exist.
+- [needs hardware: ThingBot OE wiring] ThingBot I2C safety, remaining part: if the PCA9685 OE pin reaches an ESP32 GPIO, pull it HIGH in the failsafe to cut every output in hardware. (Done: Wire timeout 10 ms, failed writes counted and retried, bus + chip reset after 3 failures.)
 
 ## ThingBot facts (sources, confidence)
 - ThingBot = ThingEdu "ThingBot Core" (ESP32-C3, 3.3 V, USB-C) on "ThingBot Shield". Product page https://thingedges.com/products/mach-thingbot-meo (ports: 4 motor, 5 servo GND-5V-S, 6-pin PS2, 4-pin I2C, 2 sensor ports, buzzer, button, power switch; input 5-9 V). Confirmed.
@@ -94,7 +93,7 @@ Ideas from the 2026-12-09 ball-handling pass, ranked by value. Count check, `BAL
 - Travel between field areas is 1–4 s; trips are limited by collecting and releasing, about 20–25 s each.
 - Climbing in Water (+0.20 × mission points) is the best action once mission points exceed about 300; every robot should climb. Start at 0:35.
 - Green into Slot 3/2 is worth about 6 pts/s; orange into a Fire Zone about 3 pts/s. Slot choice = release distance (needs an outlet above Slot 3); whether balls stay in the groove they hit and overflow downwards is not verified on a real mountain.
-- Next features by value: IR ball counter in the hopper, distance-based mountain release macro, IMU field-oriented drive. (Timer across restarts: done in 0.2.0.)
+- Next features by value were: IR ball counter in the hopper, distance-based mountain release macro, IMU field-oriented drive. All three are built (`HAS_HOPPER_BEAM`, approach macro, heading feature), as is the timer across restarts (0.2.0); what is left needs hardware (elevated outlet, see Proposals).
 
 ## Field and scoring facts used in the code
 - Field 2400 mm; balls Ø40: 100 orange, 200 green.
