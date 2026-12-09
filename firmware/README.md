@@ -43,6 +43,8 @@ Mỗi hàm `hal_*` gọi sang hàm cùng tên của board đang chọn (`board()
 | — | `name()` | có | — | tên board in lúc khởi động |
 | `hal_rumble(n)` | `rumble(n)` | | không rung | rung tay cầm |
 | `hal_ballColour()` | `ballColour()` | | `BALL_NONE` | cảm biến màu ở cổ hút (`HAS_COLOUR_SENSOR`) |
+| `hal_colourRaw(raw)` | `colourRaw(raw)` | | `false` (không có) | số đo thô R/G/B/clear của cảm biến màu, để hiệu chỉnh (`LOG_COLOUR_RAW`) |
+| `hal_colourOk()` | `colourOk()` | | `true` | cảm biến màu còn chạy; `false` = mất giữa trận → nhả hết theo thời gian |
 | `hal_hookSwitch()` | `hookSwitch()` | | `false` | công tắc trong móc (`HAS_HOOK_SWITCH`) |
 | `hal_liftLimit()` | `liftLimit()` | | `false` | công tắc đỉnh cột leo (`HAS_LIFT_LIMIT`) |
 | `hal_traverseEnd()` | `traverseEnd()` | | `false` | công tắc cuối thanh (`HAS_TRAVERSE_END`) |
@@ -157,6 +159,36 @@ g++ -std=c++11 -Wall -Wextra -DHAS_HOPPER_BEAM=1 host_test.cpp ../robot/src/hal/
 Kết quả phải là `all checks passed`. Test giả lập phần cứng, phễu bóng và EEPROM, kiểm tra: chạy, failsafe, lọc màu, nhả chọn màu, xả sai màu, kẹt bóng, phễu rỗng, tay cờ, leo, tự leo, công tắc đỉnh và công tắc cuối thanh, hết giờ, reset, profile, menu cài đặt bằng nút trên board, làm mượt số vôn pin, khôi phục đồng hồ và trạng thái "đang treo" sau khi khởi động lại.
 
 Linh kiện tuỳ chọn được test bằng cách bật cờ khi biên dịch, ví dụ `-DHAS_LIFT_LIMIT=1 -DHAS_TRAVERSE_END=1` (cùng lệnh trên, thêm cờ sau `-Wextra`). Mỗi cờ `HAS_*` nên chạy một lần tắt, một lần bật.
+
+### Biên dịch với thư viện thật (`arduino-cli`, tuỳ chọn)
+
+`--boards` chỉ dùng header giả, nên không thấy lỗi sai tên hàm của thư viện thật và không biết code chiếm bao nhiêu RAM (Mega chỉ có 8 KB). Máy nào có `arduino-cli` thì làm thêm (một lần cài, sau đó chỉ chạy bước 3):
+
+1. Cài `arduino-cli` (bản cho Windows/macOS/Linux trên trang Arduino), rồi cài core:
+   ```sh
+   arduino-cli core update-index
+   arduino-cli core install arduino:avr
+   arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+   arduino-cli core update-index && arduino-cli core install esp32:esp32     # chỉ cần cho ThingBot
+   ```
+2. Cài thư viện như khi dùng Arduino IDE:
+   ```sh
+   arduino-cli lib install "Adafruit TCS34725" "VL53L0X"
+   arduino-cli config set library.enable_unsafe_install true                # cho phép cài từ file zip
+   arduino-cli lib install --zip-path PS2X_lib.zip                          # bản Bill Porter (Mega) / bản ESP32 (ThingBot)
+   ```
+3. Biên dịch (từ thư mục gốc của repo):
+   ```sh
+   arduino-cli compile --fqbn arduino:avr:mega firmware/robot
+   arduino-cli compile --fqbn arduino:avr:mega --build-property "compiler.cpp.extra_flags=-DHAS_DISPLAY=1 -DHAS_IMU=1" firmware/robot
+   ```
+   Dòng cuối in `Sketch uses N bytes (x%) of program storage space` (flash) và `Global variables use N bytes (y%) of dynamic memory` (RAM). Trên Mega, RAM toàn cục nên dưới khoảng **6 KB (75 %)**: phần còn lại là stack, hết stack thì robot treo hoặc khởi động lại bất chợt mà không báo lỗi.
+4. ThingBot: tạm đổi `#define BOARD BOARD_THINGBOT` trong `config.h` (đừng commit), rồi
+   ```sh
+   arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc firmware/robot
+   ```
+
+Kết quả phải là `all checks passed`. Test giả lập phần cứng, phễu bóng và EEPROM, kiểm tra: chạy, failsafe, lọc màu, nhả chọn màu, xả sai màu, kẹt bóng, phễu rỗng, tay cờ, leo, hết giờ, reset, profile, menu cài đặt bằng nút trên board, khôi phục đồng hồ và trạng thái "đang treo" sau khi khởi động lại.
 
 ## Trình mô phỏng
 

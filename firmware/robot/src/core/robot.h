@@ -32,6 +32,8 @@ struct Status {
   bool  padOk, failsafe, matchRunning, matchOver, resumed, climbMode, lifted, targetOrange, sortAtIntake;
   uint8_t hopper, nOrange, nGreen, profile;   // what the robot believes is in the hopper
   int8_t countOff;                            // last count check at release / beam: counted - real (0 = right)
+  bool  countUnknown;                         // the robot cannot count (no colour sensor or lost, no beam): "hop ?"
+  bool  colourUnknown;                        // the total is known (beam) but not the colours: "or? gr?"
   float armDeg, secondsLeft;
   uint8_t approachPhase;                      // approach::Phase (0 = idle)
   uint8_t approachSlot;                       // mountain slot the approach aims at (1..3), 0 = idle

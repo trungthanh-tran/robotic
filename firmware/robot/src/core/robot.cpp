@@ -43,6 +43,7 @@ static void updateStatus(uint32_t now) {
   st.profile = match::profile();
   st.hopper = intake::total(); st.nOrange = intake::nOrange(); st.nGreen = intake::nGreen();
   st.countOff = intake::countOff();
+  st.countUnknown = !intake::countKnown(); st.colourUnknown = !intake::colourKnown();
   st.armDeg = arm::angle();
   st.approachPhase = approach::phase();
   st.approachSlot = approach::slot();
@@ -108,6 +109,8 @@ void robot_begin() {
 //   1  "hop 5 or3 gr2 7.4V +1"  what the robot believes is in the hopper; battery if measured
 //                               ("6.8V!" = below BATT_WARN_V); last count check if it was
 //                               off (counted - real, intake::countOff()) and still fits
+//      "hop ?" / "hop 4 or? gr?"   cannot count (no colour sensor or lost, no beam) /
+//                               beam total only, colours unknown
 //   2  "climb ON SETTLE hang"   climb mode, auto-climb phase, hanging ("top": at the top switch, "end": at the bar end)
 //   3  "imu ok FO H ap HOLD"    IMU, field-oriented, heading hold, approach phase
 //      "> P1 fire runner"       ... or, while the settings menu is open, its item:
@@ -121,7 +124,9 @@ void statusLine(const Status& s, uint8_t row, char* out, uint8_t size) {
     snprintf(out, size, "%d:%02d %-4s P%u %s %s", left / 60, left % 60, state, s.profile,
              s.targetOrange ? "OR" : "GR", s.sortAtIntake ? "sort" : "all");
   } else if (row == 1) {
-    int n = snprintf(out, size, "hop %u or%u gr%u", s.hopper, s.nOrange, s.nGreen);
+    int n = s.countUnknown ? snprintf(out, size, "hop ?")
+          : s.colourUnknown ? snprintf(out, size, "hop %u or? gr?", s.hopper)
+          : snprintf(out, size, "hop %u or%u gr%u", s.hopper, s.nOrange, s.nGreen);
     if (s.battVolts > 0 && n > 0 && n < size) {   // no %f: avr-libc snprintf has no float support
       int dv = (int)(s.battVolts * 10 + 0.5f);
       snprintf(out + n, size - n, " %d.%dV%s", dv / 10, dv % 10, s.battLow ? "!" : "");

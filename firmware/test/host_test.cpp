@@ -30,6 +30,7 @@ static int16_t dist = -1;          // front distance, mm (-1 = no sensor)
 static uint8_t lineBits;           // front line sensors: bit0 left, bit1 right
 static ColourRaw raw;              // colour sensor raw counts (LOG_COLOUR_RAW)
 static bool rawOk;                 // false: the board gives no raw values
+static bool colourHealthy = true;  // colour sensor answering (false: lost at run time)
 static void mech() {
   if (beamMs > 0) { beamMs -= cfg::LOOP_MS; beam = beamMs > 0; }
   if (!mechOn) return;
@@ -94,6 +95,7 @@ public:
   }
   Ball     ballColour() override { return ball; }
   bool     colourRaw(ColourRaw& o) override { if (!rawOk) return false; o = raw; return true; }
+  bool     colourOk() override { return colourHealthy; }
   bool     hookSwitch() override { return hook; }
   bool     hopperBeam() override { return beam; }
   float    batteryVolts() override { return battV; }
@@ -1583,6 +1585,110 @@ int main() {
 #endif
     barEndSw = false; hook = false;
     run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  }
+
+  // ---- colour sensor lost tests (hal_colourOk: timed release, hysteresis) ----
+#if HAS_COLOUR_SENSOR
+  {
+    const int FULL_MS = cfg::HOPPER_CAP * cfg::RELEASE_MS_PER_BALL;
+    const int GOOD_MS = cfg::COLOUR_RECOVER_MS;
+    puts("colour lost: hal_colourOk forwards to the board");
+    colourHealthy = false; CHECK(!hal_colourOk()); colourHealthy = true; CHECK(hal_colourOk());
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // new match
+    mechOn = false; logClear(); tap(B_LEFT); tap(B_R1);                // collect all, intake on
+#if HAS_HOPPER_BEAM
+    ballIn(BALL_ORANGE); ballIn(BALL_GREEN); run(pad(), 400);
+#else
+    ball = BALL_ORANGE; run(pad(), 60); ball = BALL_NONE; run(pad(), 60);
+    ball = BALL_GREEN; run(pad(), 60); ball = BALL_NONE; run(pad(), 60);
+#endif
+    CHECK(robot_status().hopper == 2 && robot_status().nOrange == 1 && robot_status().nGreen == 1);
+
+    puts("colour lost: one log line, then nothing is read, sorted or counted");
+    colourHealthy = false; run(pad(), 100);
+    CHECK(logCount("colour sensor lost: no sorting, timed release of everything") == 1);
+    tap(B_LEFT); CHECK(robot_status().sortAtIntake);                   // sorting asked for ...
+    ball = BALL_GREEN; run(pad(), 100);
+    CHECK(servoS[S_INTAKE] == cfg::INTAKE_IN);                         // ... but nothing can be read: not spat
+    run(pad(), cfg::JAM_MS + 200);
+    CHECK(servoS[S_INTAKE] == cfg::INTAKE_IN && logCount("intake jam") == 0);
+    ball = BALL_NONE; run(pad(), 60);
+    CHECK(robot_status().hopper == 2 && robot_status().nOrange + robot_status().nGreen == 2);   // not counted, old counts kept
+    tap(B_R1);
+
+    puts("colour lost: a flickering sensor does not switch back while balls are in");
+    for (int i = 0; i < 3; i++) { colourHealthy = true; run(pad(), GOOD_MS + 200); colourHealthy = false; run(pad(), 40); }
+    colourHealthy = true; run(pad(), GOOD_MS + 200);
+    CHECK(logCount("colour sensor lost") == 1 && logCount("colour sensor back") == 0);
+
+    puts("colour lost: R2 is the timed release of everything");
+    colourHealthy = false;
+    qn = 0; queue[qn++] = BALL_ORANGE; queue[qn++] = BALL_GREEN; outOr = outGr = 0; mechOn = true;
+    run(pad(0, 0, 0, B_R2), 100);
+    CHECK(servoA[S_GATE] == cfg::GATE_OPEN && servoS[S_INTAKE] == cfg::INTAKE_RELEASE);
+    run(pad(0, 0, 0, B_R2), FULL_MS);
+    CHECK(outOr == 1 && outGr == 1 && qn == 0 && servoA[S_GATE] == cfg::GATE_CLOSED);
+    CHECK(logCount("release: timed release done (no colour sensor)") == 1 && robot_status().hopper == 0);
+    run(pad(), 100); mechOn = false;
+
+    puts("colour lost: sorting back after COLOUR_RECOVER_MS of good readings with the hopper empty");
+    colourHealthy = true; run(pad(), GOOD_MS - 200);
+    CHECK(logCount("colour sensor back") == 0);
+    run(pad(), 400);
+    CHECK(logCount("colour sensor back: sorting on") == 1);
+    tap(B_R1); ball = BALL_GREEN; run(pad(), 60);
+    CHECK(servoS[S_INTAKE] == cfg::INTAKE_REJECT);                     // sorting again: green spat
+    ball = BALL_NONE; run(pad(), 400); tap(B_R1);
+
+    puts("colour lost: a ball pulled in while lost blocks the return until the next timed release");
+    colourHealthy = false; run(pad(), 100);
+    CHECK(logCount("colour sensor lost") == 2);
+    tap(B_R1); run(pad(), 200); tap(B_R1);                             // roller pulled in: hopper not known empty
+    colourHealthy = true; run(pad(), GOOD_MS + 500);
+    CHECK(logCount("colour sensor back") == 1);
+    run(pad(0, 0, 0, B_R2), FULL_MS + 200); run(pad(), 100);
+    CHECK(logCount("colour sensor back") == 2);
+
+    puts("colour lost: a reset also counts as an empty hopper");
+    colourHealthy = false; run(pad(), 100);
+    tap(B_R1); run(pad(), 200); tap(B_R1);
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+    CHECK(logCount("colour sensor lost") == 3 && logCount("colour sensor back") == 2);   // lost is kept across the reset
+    colourHealthy = true; run(pad(), GOOD_MS + 100);
+    CHECK(logCount("colour sensor back") == 3);
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  }
+#endif
+
+  // ---- hop ? tests (status when the robot cannot count) ----
+  {
+    puts("hop ?: row 1 shows ? when the robot cannot count, or? gr? with the beam total only");
+    Status s = {};
+    s.hopper = 0; s.battVolts = -1; s.countUnknown = true;
+    char l[22];
+    statusLine(s, 1, l, sizeof l); CHECK(strcmp(l, "hop ?") == 0);
+    s.battVolts = 7.36f; s.countOff = 2; statusLine(s, 1, l, sizeof l); CHECK(strcmp(l, "hop ? 7.4V +2") == 0);
+    s.countUnknown = false; s.colourUnknown = true; s.hopper = 12; s.nOrange = 12; s.countOff = 0;
+    statusLine(s, 1, l, sizeof l); CHECK(strcmp(l, "hop 12 or? gr? 7.4V") == 0);
+    s.battVolts = -1; statusLine(s, 1, l, sizeof l); CHECK(strcmp(l, "hop 12 or? gr?") == 0);
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // new match
+    CHECK(robot_status().countUnknown == (!HAS_COLOUR_SENSOR && !HAS_HOPPER_BEAM));
+    CHECK(robot_status().colourUnknown == !HAS_COLOUR_SENSOR);
+#if HAS_COLOUR_SENSOR
+    puts("hop ?: the colour sensor lost shows ? (or? gr? with the beam), back to numbers when it returns");
+    colourHealthy = false; run(pad(), 100);
+    CHECK(robot_status().countUnknown == !HAS_HOPPER_BEAM && robot_status().colourUnknown);
+#if HAS_DISPLAY
+    run(pad(), 4 * cfg::DISPLAY_MS);
+    CHECK(strcmp(screen[1], HAS_HOPPER_BEAM ? "hop 0 or? gr?" : "hop ?") == 0);
+#endif
+    colourHealthy = true; run(pad(), cfg::COLOUR_RECOVER_MS + 100);    // hopper empty since the reset: back
+    CHECK(!robot_status().countUnknown && !robot_status().colourUnknown);
+#if HAS_DISPLAY
+    run(pad(), 4 * cfg::DISPLAY_MS);
+    CHECK(strcmp(screen[1], "hop 0 or0 gr0") == 0);
+#endif
+#endif
   }
 
   printf(fails ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", fails);

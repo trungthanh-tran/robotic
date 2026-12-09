@@ -108,7 +108,7 @@ public:
     if (!oled.begin(cfg::DISPLAY_ADDR, cfg::DISPLAY_COL_OFFSET)) Serial.println(F("OLED not found: no status screen"));
 #endif
 #if HAS_COLOUR_SENSOR
-    if (!colour.begin()) Serial.println(F("TCS34725 not found: colour sorting off"));
+    if (!colour.begin()) Serial.println(F("TCS34725 not found: no colour sorting, timed release"));
 #endif
 #if HAS_IMU
     if (!imu.begin(cfg::IMU_CAL_MS)) Serial.println(F("MPU6050 not found: field-oriented drive and heading hold off"));
@@ -135,6 +135,7 @@ public:
   void log(const char* msg) override { Serial.println(msg); }
   Ball ballColour() override { return colour.read(); }
   bool colourRaw(ColourRaw& o) override { return colour.raw(o); }
+  bool colourOk() override { return colour.healthy(); }
   bool hookSwitch() override { return digitalRead(HOOK_PIN) == LOW; }
   bool menuButton() override { return digitalRead(SW_PIN) == LOW; }
   bool hopperBeam() override {

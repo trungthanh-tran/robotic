@@ -25,6 +25,8 @@ Có hai chế độ: **bình thường** và **leo** (bật/tắt bằng L2 + R2
 
 Không lắp cảm biến màu (`HAS_COLOUR_SENSOR 0`): robot gom hết mọi bóng; SELECT và D-pad ← không có tác dụng; R2, L2, START và R3 đều nhả **mọi** bóng (theo thời gian, khoảng 3 s, hoặc tới khi cảm biến tia đếm hết), nên chỉ nhả ở chỗ nhận được mọi màu.
 
+Cảm biến màu hỏng giữa trận (log `colour sensor lost`, màn hình `hop ?`): robot tự làm y như trên, không cần nạp lại. Lọc màu tự bật lại khi cảm biến chạy tốt 2 s **và** phễu đã nhả hết (R2 / L2 / START xong một lần, hoặc đặt lại trận) mà chưa hút thêm (log `colour sensor back`).
+
 Rung tay cầm:
 - 1 lần rung dài lúc **còn 0:30**: đi leo ngay.
 - Rung ngắt quãng **5 giây cuối**.
@@ -91,7 +93,7 @@ Bốn dòng, làm mới khoảng 0.4 s một lần. Trình mô phỏng hiện y 
 | Dòng | Ví dụ | Ý nghĩa |
 |---|---|---|
 | 1 | `2:31 RUN  P0 OR sort` | Thời gian còn lại; `WAIT` chưa bắt đầu / `RUN` đang thi / `OVER` hết giờ / `FAIL` mất tay cầm; profile; màu mục tiêu (`OR` cam, `GR` xanh); `sort` lọc màu khi hút, `all` gom hết |
-| 2 | `hop 5 or3 gr2 7.4V +1` | Số bóng robot **nghĩ** là đang có trong phễu (tổng, cam, xanh); điện áp pin nếu robot đo được (Mega có cầu phân áp, `HAS_BATTERY_SENSE 1`). `6.8V!` = pin dưới `BATT_WARN_V` (7.0 V): thay pin sau trận. Số đã được làm mượt (khoảng 3 s), nên khi chạy mạnh số không nhảy. Không đo được (ThingBot, chưa lắp cầu phân áp) thì không hiện. Số có dấu ở cuối (`+1`, `-2`) = lần **kiểm tra số đếm** gần nhất bị lệch bấy nhiêu bóng (`+` đếm thừa, `−` đếm thiếu, xem log `count was N off` trong [error-handling.md](error-handling.md)); không lệch thì không hiện, và chỉ hiện khi còn chỗ (dòng tối đa 21 ký tự, pin được ưu tiên). Reset (SELECT + START) xoá nó. |
+| 2 | `hop 5 or3 gr2 7.4V +1` | Số bóng robot **nghĩ** là đang có trong phễu (tổng, cam, xanh); điện áp pin nếu robot đo được (Mega có cầu phân áp, `HAS_BATTERY_SENSE 1`). `6.8V!` = pin dưới `BATT_WARN_V` (7.0 V): thay pin sau trận. Số đã được làm mượt (khoảng 3 s), nên khi chạy mạnh số không nhảy. Không đo được (ThingBot, chưa lắp cầu phân áp) thì không hiện. Số có dấu ở cuối (`+1`, `-2`) = lần **kiểm tra số đếm** gần nhất bị lệch bấy nhiêu bóng (`+` đếm thừa, `−` đếm thiếu, xem log `count was N off` trong [error-handling.md](error-handling.md)); không lệch thì không hiện, và chỉ hiện khi còn chỗ (dòng tối đa 21 ký tự, pin được ưu tiên). Reset (SELECT + START) xoá nó. **`hop ?`** = robot **không đếm được** (không có cảm biến màu hoặc cảm biến màu đã mất giữa trận, và không có cảm biến tia): đừng tin số bóng, nhìn phễu bằng mắt. `hop 4 or? gr?` = cảm biến tia đếm được tổng nhưng không biết màu. |
 | 3 | `climb ON SETTLE hang` | Chế độ leo bật/tắt; bước tự leo (`SEAT` chờ móc, `LIFT` kéo, `SETTLE` chờ hết lắc, `TRAV` trượt, `DONE` xong, `-` không chạy); `hang` = đã treo, bánh bị khoá; `top` = đã treo và tời ở đỉnh (công tắc đỉnh đóng); `end` = ở cuối thanh (công tắc cuối thanh đóng) |
 | 4 | `imu ok FO H ap HOLD` | IMU chạy (`ok`) hay không (`--`); `FO` lái theo sân đang bật; `H` đang giữ hướng; bước tự tới núi (`GO`, `HOLD`, `REL` đang nhả, `DONE`) |
 | 4 (menu đang mở) | `> P1 fire runner` / `> target GR` / `> sort ON` | Mục đang chọn của **menu cài đặt** và giá trị hiện tại (mục 1e) |

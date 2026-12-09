@@ -5,7 +5,8 @@
 // Counting: a ball counts when it leaves the throat into the hopper; with
 // HAS_HOPPER_BEAM a break-beam gives the exact total and corrects the colours.
 // Error handling: jam detection, empty-hopper timeout, count self-correction,
-// beam self-check, plain timed release when no sensor is fitted.
+// beam self-check, plain timed release when no sensor is fitted or it is
+// lost at run time (hal_colourOk()).
 #pragma once
 #include "../../core/feature.h"
 
@@ -25,4 +26,6 @@ bool    beamOk();          // hopper beam fitted and working
 bool    releaseDone();     // a release finished (nothing left to release); cleared when release stops
 uint8_t ejected();         // balls pushed out since the release started; 0 when not releasing
 int8_t  countOff();        // last count check (hopper found empty, or beam correction): counted - real; 0 = right or never checked
+bool    countKnown();      // the robot can count its balls (colour sensor working, or the beam)
+bool    colourKnown();     // the colour counts mean something (colour sensor fitted and not lost)
 }

@@ -17,7 +17,7 @@ void PinTableBoard::begin() {
   if (P.hook != NO_PIN) pinMode(P.hook, INPUT_PULLUP);
   if (P.hopperBeam != NO_PIN) pinMode(P.hopperBeam, INPUT_PULLUP);
 #if HAS_COLOUR_SENSOR
-  if (!colour.begin()) Serial.println(F("TCS34725 not found: colour sorting off"));
+  if (!colour.begin()) Serial.println(F("TCS34725 not found: no colour sorting, timed release"));
 #endif
   pad.begin(P.ps2Clk, P.ps2Cmd, P.ps2Att, P.ps2Dat);
 }

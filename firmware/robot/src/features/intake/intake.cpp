@@ -22,6 +22,14 @@
 //    until the beam count is 0 (plus one ball time for the last ball to clear
 //    the throat), or, with no count at all, for HOPPER_CAP x
 //    RELEASE_MS_PER_BALL (a full hopper).
+//  - Colour sensor lost at run time (hal_colourOk() false: I2C errors or frozen
+//    values, also "not found" at start-up): the same as no sensor, from that
+//    tick on, with one log line; counts made before stay until a release.
+//    Hysteresis: sorting comes back only when the sensor has been OK for
+//    COLOUR_RECOVER_MS in a row AND the hopper is known empty (a timed release
+//    finished, or a reset) with no ball pulled in since, while no release runs.
+//    A sensor that flickers therefore never switches modes mid-release, and
+//    balls collected while it was lost are never mixed into colour counts.
 #include <stdio.h>
 #include <stdlib.h>
 namespace intake {
@@ -48,9 +56,16 @@ static bool     relStarted;                     // a sensor release is running (
 static uint8_t  relOr, relGr;                   // believed colours when the release started
 static uint8_t  ejOr, ejGr;                     // balls pushed out in this release, by colour read
 static int8_t   lastOff;                        // last count check: counted - real (all colours), 0 = right
+// colour sensor health
+static bool     colourLost;                     // sensor lost: no sorting, timed release (kept across resets)
+static bool     emptied = true;                 // hopper known empty since the loss, no ball pulled in since
+#if HAS_COLOUR_SENSOR
+static uint16_t okMs;                           // sensor OK this long in a row while lost
+#endif
 enum Want : uint8_t { W_NONE, W_TARGET, W_WRONG };
 
 static bool useBeam() { return HAS_HOPPER_BEAM && !beamFailed; }
+static bool useColour() { return HAS_COLOUR_SENSOR && !colourLost; }
 static Ball targetBall() { return tgtOrange ? BALL_ORANGE : BALL_GREEN; }
 static bool matches(Ball b, Want w) { return w == W_TARGET ? b == targetBall() : b != targetBall(); }
 static uint8_t remaining(Want w) {
@@ -67,7 +82,8 @@ static void countDown(Ball b) {
 
 uint8_t total() { return useBeam() ? inHopper : nOr + nGr; }
 // The robot knows how many balls it holds: colour counting, or the beam.
-static bool countKnown() { return HAS_COLOUR_SENSOR || useBeam(); }
+bool countKnown() { return useColour() || useBeam(); }
+bool colourKnown() { return useColour(); }
 bool targetOrange() { return tgtOrange; }
 bool sortAtIntake() { return sortIn; }
 bool on() { return isOn; }
@@ -153,6 +169,7 @@ void reset(const cfg::Profile& pf) {
   lastRoller = 0; inHopper = 0; beamWas = beamSeen = beamFailed = false; beamDir = 0; sensorEntries = 0; idleSince = beamSince = 0;
   visMs = 0; splitN = 0; nOut = 0;
   relStarted = false; relOr = relGr = ejOr = ejGr = 0; lastOff = 0;
+  emptied = true;                               // new match: hopper empty (colourLost and okMs are kept)
 }
 
 void stop() { hal_servoSpeed(S_INTAKE, 0); }
@@ -197,6 +214,28 @@ static void reconcile(uint32_t now, bool idle) {
   countCheck((int)o - nOr, (int)g - nGr);
 }
 
+// Colour sensor health: lost -> timed release of everything; back only with hysteresis.
+static void colourHealth(bool idle, uint32_t dtMs) {
+#if HAS_COLOUR_SENSOR
+  bool ok = hal_colourOk();
+  if (!colourLost) {
+    if (ok) return;
+    colourLost = true; okMs = 0; emptied = total() == 0;
+    lastBall = BALL_NONE; ballSince = 0; splitN = 0;           // nothing more is read
+    relPhase = R_FEED; phaseSince = 0; keepStreak = 0; relStarted = false;   // a running release goes on timed
+    hal_log("colour sensor lost: no sorting, timed release of everything");
+    return;
+  }
+  okMs = ok ? (uint16_t)(okMs + dtMs > 60000u ? 60000u : okMs + dtMs) : 0;
+  if (okMs >= cfg::COLOUR_RECOVER_MS && emptied && idle) {
+    colourLost = false; nOr = nGr = 0;
+    hal_log("colour sensor back: sorting on");
+  }
+#else
+  (void)idle; (void)dtMs;
+#endif
+}
+
 void toggleTarget() { tgtOrange = !tgtOrange; }
 void toggleSort() { sortIn = !sortIn; hal_log(sortIn ? "sort at intake ON" : "sort at intake OFF: collect all"); }
 
@@ -205,9 +244,10 @@ void update(const Cmd& c, const Tick& t) {
   if (c.targetToggle) toggleTarget();
   if (c.intakeToggle) isOn = !isOn;
   if (c.sortToggle) toggleSort();
+  colourHealth(!c.release && !c.purge && !c.releaseAll && !releasingAll, dtMs);
   if (c.releaseAll && (total() > 0 || !countKnown())) releasingAll = true;
 
-  Ball b = HAS_COLOUR_SENSOR ? hal_ballColour() : BALL_NONE;   // not fitted: never trust the board
+  Ball b = useColour() ? hal_ballColour() : BALL_NONE;   // not fitted or lost: never trust the board
 #if LOG_COLOUR_RAW
   rawLog(b, now);
 #endif
@@ -222,7 +262,7 @@ void update(const Cmd& c, const Tick& t) {
 
   // error: a ball sitting in the throat too long = jam -> reverse pulse
   if (b == BALL_NONE) ballSince = 0; else if (!ballSince || colourChange) ballSince = now;
-  if (HAS_COLOUR_SENSOR && ballSince && now - ballSince > cfg::JAM_MS && relPhase != R_KEEP) {
+  if (useColour() && ballSince && now - ballSince > cfg::JAM_MS && relPhase != R_KEEP) {
     jamUntil = now + 400; ballSince = now; hal_log("intake jam: reversing");
     if (splitN) hal_log("intake jam: split balls not counted");
     while (splitN) { countDown(b); splitN--; }    // it was one stuck ball, not a row of touching balls
@@ -236,8 +276,8 @@ void update(const Cmd& c, const Tick& t) {
     roller = cfg::INTAKE_REJECT;
   } else if (want != W_NONE && relDone) {
     // finished: hold everything closed until the button is released
-  } else if (want != W_NONE && !HAS_COLOUR_SENSOR) {
-    // no sensor: plain timed release of everything (colours cannot be told apart)
+  } else if (want != W_NONE && !useColour()) {
+    // no sensor (or lost): plain timed release of everything (colours cannot be told apart)
     gate = cfg::GATE_OPEN; roller = cfg::INTAKE_RELEASE;
     releaseAcc += dtMs;
     while (releaseAcc >= cfg::RELEASE_MS_PER_BALL) {
@@ -252,7 +292,7 @@ void update(const Cmd& c, const Tick& t) {
       empty = nOut >= cfg::HOPPER_CAP;                      // no count: long enough to empty a full hopper
     }
     if (empty) {
-      nOr = nGr = 0; releasingAll = false; relDone = true;
+      nOr = nGr = 0; releasingAll = false; relDone = true; emptied = true;
       gate = cfg::GATE_CLOSED; roller = 0;
       hal_log("release: timed release done (no colour sensor)");
     }
@@ -328,6 +368,7 @@ void update(const Cmd& c, const Tick& t) {
   reconcile(now, want == W_NONE && b == BALL_NONE && !beamWas);
   lastBall = b;
   lastRoller = roller;
+  if (roller > 0.1f) emptied = false;             // a ball may have come in
   hal_servoSpeed(S_INTAKE, roller);
   hal_servoAngle(S_GATE, gate);
 }

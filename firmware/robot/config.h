@@ -123,6 +123,17 @@ constexpr float    GREEN_G_OVER_R  = 1.05f;
 #define LOG_COLOUR_RAW 0
 #endif
 constexpr uint16_t COLOUR_LOG_MS  = 500;
+// Sensor health (docs/error-handling.md). The TCS34725 driver asks the chip every
+// COLOUR_CHECK_MS whether it answers on I2C; COLOUR_FAIL_N failures in a row, or the
+// same raw values for COLOUR_STUCK_MS, = sensor lost (hal_colourOk() false). The
+// intake then sorts nothing and every release is the timed release of everything.
+// Sorting comes back only when the sensor has worked COLOUR_RECOVER_MS in a row AND
+// the hopper is known empty (a timed release finished, or a reset) with no ball
+// pulled in since: a flickering sensor never switches modes mid-release.
+constexpr uint16_t COLOUR_CHECK_MS   = 100;    // board driver
+constexpr uint8_t  COLOUR_FAIL_N     = 3;      // board driver
+constexpr uint16_t COLOUR_STUCK_MS   = 2000;   // board driver
+constexpr uint16_t COLOUR_RECOVER_MS = 2000;   // intake
 
 // ---- Hopper beam (HAS_HOPPER_BEAM) ---------------------------------------------
 // Mount the beam about 12 mm off the ball centre line: two touching balls then

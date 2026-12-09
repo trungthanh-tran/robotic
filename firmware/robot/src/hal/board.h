@@ -31,6 +31,7 @@ public:
   virtual void     rumble(uint8_t) {}
   virtual Ball     ballColour() { return BALL_NONE; }
   virtual bool     colourRaw(ColourRaw&) { return false; }   // raw values behind the last ballColour() (calibration log)
+  virtual bool     colourOk() { return true; }               // colour sensor healthy (false: lost, intake falls back to timed release)
   virtual bool     hookSwitch() { return false; }
   virtual bool     hopperBeam() { return false; }
   virtual float    batteryVolts() { return -1; }
