@@ -15,6 +15,7 @@
 #include "../features/approach/approach.h"
 #include "../features/menu/menu.h"
 #include <stdio.h>
+#include <string.h>
 #include <math.h>
 
 static Status   st;
@@ -89,8 +90,9 @@ void robot_begin() {
 
 // Status screen text, one row (at most 21 characters + NUL):
 //   0  "2:31 RUN  P0 OR sort"   time left, WAIT/RUN/OVER/FAIL (failsafe), profile, target, sorting
-//   1  "hop 5 or3 gr2 7.4V"     what the robot believes is in the hopper; battery if measured
-//                               ("6.8V!" = below BATT_WARN_V)
+//   1  "hop 5 or3 gr2 7.4V +1"  what the robot believes is in the hopper; battery if measured
+//                               ("6.8V!" = below BATT_WARN_V); last count check if it was
+//                               off (counted - real, intake::countOff()) and still fits
 //   2  "climb ON SETTLE hang"   climb mode, auto-climb phase, hanging
 //   3  "imu ok FO H ap HOLD"    IMU, field-oriented, heading hold, approach phase
 //      "> P1 fire runner"       ... or, while the settings menu is open, its item:
@@ -108,6 +110,11 @@ void statusLine(const Status& s, uint8_t row, char* out, uint8_t size) {
     if (s.battVolts > 0 && n > 0 && n < size) {   // no %f: avr-libc snprintf has no float support
       int dv = (int)(s.battVolts * 10 + 0.5f);
       snprintf(out + n, size - n, " %d.%dV%s", dv / 10, dv % 10, s.battLow ? "!" : "");
+    }
+    if (s.countOff) {                              // count error last, only if it fits whole
+      char off[6]; size_t m = strlen(out);
+      int k = snprintf(off, sizeof off, " %+d", s.countOff);
+      if (k > 0 && m + k < size) memcpy(out + m, off, k + 1);
     }
   } else if (row == 2) {
     snprintf(out, size, "climb %s %s%s", s.climbMode ? "ON" : "off", s.climbPhase < 6 ? CLIMB[s.climbPhase] : "?",

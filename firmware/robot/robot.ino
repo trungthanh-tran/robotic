@@ -25,10 +25,11 @@
 //   - ESP32Servo                    - only for ESP32 boards that drive servos from pins (not ThingBot)
 //
 // DEBUG_SERIAL prints one status line every 500 ms (115200 baud), e.g.
-//   pad=1 fs=0 t=142 hop=5(or3 gr2) tgt=OR sort=1 arm=90 climb=1/3 lift=1 P0 imu=1 fo=0 hold=0 ap=0 bat=7.4 menu=0
+//   pad=1 fs=0 t=142 hop=5(or3 gr2) off=0 tgt=OR sort=1 arm=90 climb=1/3 lift=1 P0 imu=1 fo=0 hold=0 ap=0 bat=7.4 menu=0
 // climb = climb mode / auto-climb phase (0 idle, 1 seat, 2 lift, 3 settle, 4 traverse, 5 done),
 // imu = IMU working, fo = field-oriented drive, hold = heading hold correcting,
 // ap = approach phase (0 idle, 1 approach, 2 hold, 3 release, 4 done),
+// off = last count check, counted - real (0 = right or not checked yet; see "count was N off"),
 // bat = battery volts ("-" = not measured, "!" = below BATT_WARN_V),
 // menu = settings menu item shown (0 closed, 1 profile, 2 target colour, 3 sort at intake).
 #include <stdio.h>
@@ -58,8 +59,8 @@ void loop() {
     const Status& s = robot_status();
     char buf[160], bat[16] = "-";
     if (s.battVolts > 0) { int dv = (int)(s.battVolts * 10 + 0.5f); snprintf(bat, sizeof bat, "%d.%d%s", dv / 10, dv % 10, s.battLow ? "!" : ""); }
-    snprintf(buf, sizeof buf, "pad=%d fs=%d t=%d hop=%d(or%d gr%d) tgt=%s sort=%d arm=%d climb=%d/%d lift=%d P%d imu=%d fo=%d hold=%d ap=%d bat=%s menu=%d",
-             s.padOk, s.failsafe, (int)s.secondsLeft, s.hopper, s.nOrange, s.nGreen,
+    snprintf(buf, sizeof buf, "pad=%d fs=%d t=%d hop=%d(or%d gr%d) off=%d tgt=%s sort=%d arm=%d climb=%d/%d lift=%d P%d imu=%d fo=%d hold=%d ap=%d bat=%s menu=%d",
+             s.padOk, s.failsafe, (int)s.secondsLeft, s.hopper, s.nOrange, s.nGreen, s.countOff,
              s.targetOrange ? "OR" : "GR", s.sortAtIntake, (int)s.armDeg, s.climbMode, s.climbPhase, s.lifted, s.profile,
              s.imuOk, s.fieldOriented, s.headingHold, s.approachPhase, bat, s.menuItem);
     hal_log(buf);

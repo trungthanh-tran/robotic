@@ -695,4 +695,25 @@ console.log('(separator)');
   run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
 }
 
+// ---- count error on the status screen tests ----
+{
+  console.log('count error on the status screen');
+  const s = { hopper: 5, nOrange: 3, nGreen: 2, battVolts: -1, countOff: 0 }, L = () => fw.statusLine(s, 1);
+  check(L() === 'hop 5 or3 gr2', 'count error: none');
+  s.countOff = 1; check(L() === 'hop 5 or3 gr2 +1', 'count error: +1 ' + L());
+  s.countOff = -2; check(L() === 'hop 5 or3 gr2 -2', 'count error: -2');
+  s.battVolts = 7.36; check(L() === 'hop 5 or3 gr2 7.4V -2', 'count error: with the battery, 21 fits: ' + L());
+  Object.assign(s, { battVolts: 6.84, battLow: true }); check(L() === 'hop 5 or3 gr2 6.8V!', 'count error: no room, battery wins: ' + L());
+  Object.assign(s, { battLow: false, hopper: 12, nOrange: 12, nGreen: 0, battVolts: -1, countOff: -127 }); check(L() === 'hop 12 or12 gr0 -127', 'count error: -127');
+  s.battVolts = 8.0; check(L() === 'hop 12 or12 gr0 8.0V', 'count error: dropped when it does not fit');
+  restart(0); run(pad(), 400); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);   // new match
+  mechOn = false; tap(B.LEFT); tap(B.R1);
+  for (let i = 0; i < 3; i++) { ball = 1; run(pad(), 60); ball = 0; run(pad(), 60); }
+  tap(B.R1); queue = [1, 1]; mechOn = true;
+  run(pad(0,0,0,B.R2), 3000); run(pad(), 4 * fw.cfg.DISPLAY_MS);
+  check(st().countOff === 1 && screen[1] === 'hop 0 or0 gr0 +1', 'count error on the screen after a release: ' + screen[1]);
+  mechOn = false; run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 4 * fw.cfg.DISPLAY_MS + 100);
+  check(st().countOff === 0 && screen[1] === 'hop 0 or0 gr0', 'count error cleared by a reset: ' + screen[1]);
+}
+
 console.log(fails ? fails + ' FAILED' : 'all checks passed'); process.exit(fails ? 1 : 0);

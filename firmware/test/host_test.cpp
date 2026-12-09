@@ -1271,6 +1271,35 @@ int main() {
   }
 #endif
 
+  // ---- count error on the status screen tests ----
+  {
+    puts("status screen: last count error at the end of row 1, only if it fits whole");
+    Status s = {};
+    s.hopper = 5; s.nOrange = 3; s.nGreen = 2; s.battVolts = -1;
+    char l[22];
+    s.countOff = 0;  statusLine(s, 1, l, sizeof l); CHECK(strcmp(l, "hop 5 or3 gr2") == 0);
+    s.countOff = 1;  statusLine(s, 1, l, sizeof l); CHECK(strcmp(l, "hop 5 or3 gr2 +1") == 0);
+    s.countOff = -2; statusLine(s, 1, l, sizeof l); CHECK(strcmp(l, "hop 5 or3 gr2 -2") == 0);
+    s.battVolts = 7.36f; statusLine(s, 1, l, sizeof l); CHECK(strcmp(l, "hop 5 or3 gr2 7.4V -2") == 0);   // 21: fits
+    s.battLow = true; s.battVolts = 6.84f; statusLine(s, 1, l, sizeof l); CHECK(strcmp(l, "hop 5 or3 gr2 6.8V!") == 0);   // no room: battery wins
+    s.battLow = false; s.hopper = 12; s.nOrange = 12; s.nGreen = 0; s.battVolts = -1; s.countOff = -127;
+    statusLine(s, 1, l, sizeof l); CHECK(strcmp(l, "hop 12 or12 gr0 -127") == 0);
+    s.battVolts = 8.0f; statusLine(s, 1, l, sizeof l); CHECK(strcmp(l, "hop 12 or12 gr0 8.0V") == 0 && strlen(l) <= 21);
+#if HAS_COLOUR_SENSOR && !HAS_HOPPER_BEAM && HAS_DISPLAY
+    puts("status screen: a release that finds a count error shows it on the screen");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // new match
+    mechOn = false; tap(B_LEFT); tap(B_R1);
+    for (int i = 0; i < 3; i++) { ball = BALL_ORANGE; run(pad(), 60); ball = BALL_NONE; run(pad(), 60); }
+    tap(B_R1);
+    qn = 0; queue[qn++] = BALL_ORANGE; queue[qn++] = BALL_ORANGE; mechOn = true;
+    run(pad(0, 0, 0, B_R2), 3000); run(pad(), 4 * cfg::DISPLAY_MS);
+    CHECK(robot_status().countOff == 1 && strcmp(screen[1], "hop 0 or0 gr0 +1") == 0);
+    mechOn = false;
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 4 * cfg::DISPLAY_MS + 100);
+    CHECK(robot_status().countOff == 0 && strcmp(screen[1], "hop 0 or0 gr0") == 0);
+#endif
+  }
+
   printf(fails ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", fails);
   return fails ? 1 : 0;
 }

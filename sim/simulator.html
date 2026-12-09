@@ -1030,7 +1030,7 @@ function robot_begin() {
   if (match.resumed) climb.resume();                // ... and "hanging": the drive stays locked on the bar
 }
 // Status screen text, one row (at most 21 characters):
-//   0 "2:31 RUN  P0 OR sort"  1 "hop 5 or3 gr2 7.4V" (battery if measured, "!" = low)  2 "climb ON SETTLE hang"  3 "imu ok FO H ap HOLD"
+//   0 "2:31 RUN  P0 OR sort"  1 "hop 5 or3 gr2 7.4V +1" (battery if measured, "!" = low; last count check if off and it fits)  2 "climb ON SETTLE hang"  3 "imu ok FO H ap HOLD"
 //   (row 3 while the settings menu is open: "> P1 fire runner" / "> target GR" / "> sort ON")
 function statusLine(s, row) {
   const CLIMB = ['-', 'SEAT', 'LIFT', 'SETTLE', 'TRAV', 'DONE'], APPR = ['-', 'GO', 'HOLD', 'REL', 'DONE'];
@@ -1043,6 +1043,7 @@ function statusLine(s, row) {
   } else if (row === 1) {
     t = 'hop ' + s.hopper + ' or' + s.nOrange + ' gr' + s.nGreen;
     if (s.battVolts > 0) { const dv = Math.floor(s.battVolts * 10 + 0.5); t += ' ' + Math.floor(dv / 10) + '.' + (dv % 10) + 'V' + (s.battLow ? '!' : ''); }
+    if (s.countOff) { const o = ' ' + (s.countOff > 0 ? '+' : '') + s.countOff; if (t.length + o.length <= 21) t += o; }   // count error last, only if it fits whole
   }
   else if (row === 2) t = 'climb ' + (s.climbMode ? 'ON' : 'off') + ' ' + (CLIMB[s.climbPhase] || '?') + (s.lifted ? ' hang' : '');
   else if (s.menuItem === MENU_PROFILE) t = '> P' + s.profile + ' ' + (cfg.PROFILES[s.profile] ? cfg.PROFILES[s.profile].name : '?');
