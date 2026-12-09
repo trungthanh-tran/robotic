@@ -20,6 +20,7 @@ enum RelPhase : uint8_t { R_FEED, R_EJECT, R_KEEP };
 static RelPhase relPhase;
 static uint8_t  keepStreak;
 static bool     relDone;                        // latched until the button is let go
+static uint8_t  nOut;                           // balls pushed out in this release
 static float    lastRoller;                     // roller command of the previous tick
 // hopper beam
 static uint8_t  inHopper;                       // beam count
@@ -54,13 +55,14 @@ uint8_t nOrange() { return nOr; }
 uint8_t nGreen() { return nGr; }
 bool beamOk() { return useBeam(); }
 bool releaseDone() { return relDone; }
+uint8_t ejected() { return nOut; }
 
 void reset(const cfg::Profile& pf) {
   isOn = false; tgtOrange = pf.targetOrange; sortIn = pf.sortAtIntake; releasingAll = false;
   nOr = nGr = 0; rejectUntil = releaseAcc = ballSince = jamUntil = phaseSince = 0;
   lastBall = ejectCol = BALL_NONE; lastSeen = BALL_ORANGE; relPhase = R_FEED; keepStreak = 0; relDone = false;
   lastRoller = 0; inHopper = 0; beamWas = beamSeen = beamFailed = false; beamDir = 0; sensorEntries = 0; idleSince = beamSince = 0;
-  visMs = 0; splitN = 0;
+  visMs = 0; splitN = 0; nOut = 0;
 }
 
 void stop() { hal_servoSpeed(S_INTAKE, 0); }
@@ -138,7 +140,10 @@ void update(const Cmd& c, const Tick& t) {
     // no sensor: plain timed release of everything
     gate = cfg::GATE_OPEN; roller = cfg::INTAKE_RELEASE;
     releaseAcc += dtMs;
-    while (releaseAcc >= cfg::RELEASE_MS_PER_BALL) { releaseAcc -= cfg::RELEASE_MS_PER_BALL; countDown(BALL_UNKNOWN); }
+    while (releaseAcc >= cfg::RELEASE_MS_PER_BALL) {
+      releaseAcc -= cfg::RELEASE_MS_PER_BALL; countDown(BALL_UNKNOWN);
+      if (nOut < 255) nOut++;
+    }
     if (!total()) releasingAll = false;
   } else if (want != W_NONE && relDone) {
     // finished: hold everything closed until the button is released
@@ -146,13 +151,15 @@ void update(const Cmd& c, const Tick& t) {
     gate = cfg::GATE_OPEN;
     if (relPhase == R_FEED) {
       roller = cfg::INTAKE_RELEASE;                         // nudge the next ball to the sensor
+      // a ball already waiting at the sensor when the release starts is read like a new one
+      bool waiting = !phaseSince && b != BALL_NONE;
       if (!phaseSince) phaseSince = now;
-      if (newBall) {
+      if (newBall || waiting) {
         phaseSince = now;
         if (b == BALL_ORANGE && !nOr) nOr++;                // a ball we never counted:
         if (b == BALL_GREEN && !nGr) nGr++;                 // correct the belief
         if (matches(b, want)) { relPhase = R_EJECT; ejectCol = b; }
-        else relPhase = R_KEEP;
+        else { relPhase = R_KEEP; roller = cfg::INTAKE_KEEP; }   // pull it back at once, never push it out
       } else if (now - phaseSince > cfg::FEED_TIMEOUT_MS) {
         if (useBeam() && inHopper) hal_log("release: no ball came but the beam counts some: check the gate");
         nOr = nGr = 0; inHopper = 0; releasingAll = false; relDone = true;   // hopper is empty
@@ -160,7 +167,10 @@ void update(const Cmd& c, const Tick& t) {
       }
     } else if (relPhase == R_EJECT) {
       roller = cfg::INTAKE_RELEASE;
-      if (gone) { countDown(ejectCol); keepStreak = 0; relPhase = R_FEED; phaseSince = now; }
+      if (gone) {
+        countDown(ejectCol); keepStreak = 0; relPhase = R_FEED; phaseSince = now;
+        if (nOut < 255) nOut++;
+      }
     } else {                                                // R_KEEP: pull it back in gently
       roller = cfg::INTAKE_KEEP;
       if (now - phaseSince >= cfg::KEEP_MS) { keepStreak++; relPhase = R_FEED; phaseSince = now; }
@@ -173,7 +183,7 @@ void update(const Cmd& c, const Tick& t) {
       gate = cfg::GATE_CLOSED; roller = 0;
     }
   } else {
-    relPhase = R_FEED; phaseSince = 0; keepStreak = 0; releaseAcc = 0; relDone = false;
+    relPhase = R_FEED; phaseSince = 0; keepStreak = 0; releaseAcc = 0; relDone = false; nOut = 0;
     counting = true;
     if (gone && lastRoller > 0.1f) {                        // the ball went into the hopper
       countUp(lastBall);

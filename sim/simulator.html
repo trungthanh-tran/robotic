@@ -206,6 +206,9 @@ const cfg = {
   APPROACH_KP: 0.002, APPROACH_MAX: 0.45, APPROACH_MIN: 0.15,            // power per mm of error, speed cap, least power
   APPROACH_OVERRIDE: 0.5, APPROACH_SETTLE_MS: 300, APPROACH_TIMEOUT_MS: 4000,
   APPROACH_LOST_MS: 200, APPROACH_RELEASE_MS: 8000,
+  // slot steps (R3 held + D-pad DOWN): one ball from SLOT1, one from SLOT2, the rest from APPROACH_TARGET_MM
+  // (simulator landing: Slot 3 up to 85 mm, Slot 2 85-120 mm, Slot 1 120-190 mm)
+  APPROACH_SLOT2_MM: 102, APPROACH_SLOT1_MM: 155, APPROACH_STEP_TOL_MM: 10,
   // quick-config profiles: before the match hold START + TRIANGLE/CIRCLE/CROSS/SQUARE
   PROFILES: [
     { name: 'balanced',       speed: 1.00, rampTau: 0.20, targetOrange: true,  sortAtIntake: true  },
@@ -243,7 +246,8 @@ const controls = {
       c.sortToggle = !!(pr & B.LEFT);
       c.releaseAll = !!(pr & B.START);
       c.targetToggle = !!(pr & B.SELECT);
-      c.armTrim = (pr & B.UP) ? 1 : ((pr & B.DOWN) ? -1 : 0);
+      c.armTrim = (h & B.R3) ? 0 : ((pr & B.UP) ? 1 : ((pr & B.DOWN) ? -1 : 0));
+      c.slotSteps = !!((h & B.R3) && (pr & B.DOWN));  // approach: one ball per slot
       c.headingZero = !!(pr & B.RIGHT);             // "robot now faces forward"
     }
     c.anyInput = !!(h || c.vx || c.vy || c.w);
@@ -364,11 +368,12 @@ const intake = {
       rejectUntil: 0, releaseAcc: 0, ballSince: 0, jamUntil: 0, phaseSince: 0,
       lastBall: BALL_NONE, ejectCol: BALL_NONE, lastSeen: BALL_ORANGE, relPhase: 'feed', keepStreak: 0, relDone: false,
       lastRoller: 0, inHopper: 0, beamWas: false, beamSeen: false, beamFailed: false, beamDir: 0,
-      sensorEntries: 0, idleSince: 0, beamSince: 0, visMs: 0, splitN: 0 });
+      sensorEntries: 0, idleSince: 0, beamSince: 0, visMs: 0, splitN: 0, nOut: 0 });
   },
   stop() { hal_servoSpeed(S_INTAKE, 0); },
   useBeam() { return cfg.HAS_HOPPER_BEAM && !this.beamFailed; },
   total() { return this.useBeam() ? this.inHopper : this.nOr + this.nGr; },
+  ejected() { return this.nOut; },                           // balls pushed out since the release started
   targetBall() { return this.targetOrange ? BALL_ORANGE : BALL_GREEN; },
   matches(b, want) { return want === 'target' ? b === this.targetBall() : b !== this.targetBall(); },
   remaining(want) { return want === 'target' ? (this.targetOrange ? this.nOr : this.nGr) : (this.targetOrange ? this.nGr : this.nOr); },
@@ -429,7 +434,7 @@ const intake = {
     } else if (want && !cfg.HAS_COLOUR_SENSOR) {
       gate = cfg.GATE_OPEN; roller = cfg.INTAKE_RELEASE;          // no sensor: timed release
       this.releaseAcc += dtMs;
-      while (this.releaseAcc >= cfg.RELEASE_MS_PER_BALL) { this.releaseAcc -= cfg.RELEASE_MS_PER_BALL; this.countDown(BALL_UNKNOWN); }
+      while (this.releaseAcc >= cfg.RELEASE_MS_PER_BALL) { this.releaseAcc -= cfg.RELEASE_MS_PER_BALL; this.countDown(BALL_UNKNOWN); this.nOut++; }
       if (!this.total()) this.releasingAll = false;
     } else if (want && this.relDone) {
       // finished: hold closed until the button is released
@@ -437,12 +442,14 @@ const intake = {
       gate = cfg.GATE_OPEN;
       if (this.relPhase === 'feed') {
         roller = cfg.INTAKE_RELEASE;                               // nudge the next ball to the sensor
+        const waiting = !this.phaseSince && b !== BALL_NONE;      // a ball already waiting at the sensor is read like a new one
         if (!this.phaseSince) this.phaseSince = now;
-        if (newBall) {
+        if (newBall || waiting) {
           this.phaseSince = now;
           if (b === BALL_ORANGE && !this.nOr) this.nOr++;          // a ball we never counted
           if (b === BALL_GREEN && !this.nGr) this.nGr++;
-          if (this.matches(b, want)) { this.relPhase = 'eject'; this.ejectCol = b; } else this.relPhase = 'keep';
+          if (this.matches(b, want)) { this.relPhase = 'eject'; this.ejectCol = b; }
+          else { this.relPhase = 'keep'; roller = cfg.INTAKE_KEEP; }   // pull it back at once, never push it out
         } else if (now - this.phaseSince > cfg.FEED_TIMEOUT_MS) {
           if (this.useBeam() && this.inHopper) hal_log('release: no ball came but the beam counts some: check the gate');
           this.nOr = this.nGr = 0; this.inHopper = 0; this.releasingAll = false; this.relDone = true;   // hopper is empty
@@ -450,7 +457,7 @@ const intake = {
         }
       } else if (this.relPhase === 'eject') {
         roller = cfg.INTAKE_RELEASE;
-        if (gone) { this.countDown(this.ejectCol); this.keepStreak = 0; this.relPhase = 'feed'; this.phaseSince = now; }
+        if (gone) { this.countDown(this.ejectCol); this.keepStreak = 0; this.relPhase = 'feed'; this.phaseSince = now; this.nOut++; }
       } else {                                                     // keep: pull it back in gently
         roller = cfg.INTAKE_KEEP;
         if (now - this.phaseSince >= cfg.KEEP_MS) { this.keepStreak++; this.relPhase = 'feed'; this.phaseSince = now; }
@@ -462,7 +469,7 @@ const intake = {
         gate = cfg.GATE_CLOSED; roller = 0;
       }
     } else {
-      this.relPhase = 'feed'; this.phaseSince = 0; this.keepStreak = 0; this.releaseAcc = 0; this.relDone = false;
+      this.relPhase = 'feed'; this.phaseSince = 0; this.keepStreak = 0; this.releaseAcc = 0; this.relDone = false; this.nOut = 0;
       counting = true;
       if (gone && this.lastRoller > 0.1) { this.countUp(last); this.sensorEntries++; }   // the ball went into the hopper
       // split: same colour for too long while pulling in = the next touching ball
@@ -547,11 +554,19 @@ const climb = {
 // the intake's selective release. APPROACH -> HOLD -> RELEASE -> DONE.
 // Cancel: let go of R3, or move a stick hard. Blocked in climb mode, with the arm
 // lowered, without a sensor or with nothing in range. Every phase is timed.
+// Slot steps (D-pad DOWN while R3 is held, before the release): one ball from
+// APPROACH_SLOT1_MM (lands in Slot 1), one from APPROACH_SLOT2_MM (Slot 2), the rest
+// from APPROACH_TARGET_MM (Slot 3): the mountain then qualifies for the 40-point flag.
 const APPROACH_IDLE = 0, APPROACH_APPROACH = 1, APPROACH_HOLD = 2, APPROACH_RELEASE = 3, APPROACH_DONE = 4;
 const approach = {
   phase: APPROACH_IDLE, latched: false, startMs: 0, phaseMs: 0, doneMs: 0, lostMs: 0,
-  reset(pf) { this.phase = APPROACH_IDLE; this.latched = false; this.startMs = this.phaseMs = this.doneMs = this.lostMs = 0; },
+  stage: 2,                                         // slot steps: 0 = one ball to Slot 1, 1 = one to Slot 2, 2 = the rest to Slot 3
+  reset(pf) { this.phase = APPROACH_IDLE; this.latched = false; this.startMs = this.phaseMs = this.doneMs = this.lostMs = 0; this.stage = 2; },
   active() { return this.phase === APPROACH_APPROACH || this.phase === APPROACH_HOLD || this.phase === APPROACH_RELEASE; },
+  slot() { return this.active() ? this.stage + 1 : 0; },   // slot the current step aims at, 0 when not active
+  // release distance and tolerance of the current stage: the further away, the further out the ball lands
+  targetMm() { return this.stage === 0 ? cfg.APPROACH_SLOT1_MM : (this.stage === 1 ? cfg.APPROACH_SLOT2_MM : cfg.APPROACH_TARGET_MM); },
+  tolMm() { return this.stage < 2 ? cfg.APPROACH_STEP_TOL_MM : cfg.APPROACH_TOL_MM; },
   rumble(now) { return (this.phase === APPROACH_DONE && now - this.doneMs < 300) ? 200 : 0; },
   // match over, failsafe, reset: forget the run; R3 must be let go before it starts again
   stop() { if (this.active()) this.phase = APPROACH_IDLE; this.latched = true; },
@@ -576,8 +591,13 @@ const approach = {
       if (arm.now < cfg.ARM_LOWERED) { this.finish(APPROACH_IDLE, 'approach: blocked, arm is lowered'); return; }
       if (d < 0) { this.finish(APPROACH_IDLE, 'approach: no distance sensor'); return; }
       if (d > cfg.APPROACH_RANGE_MM) { this.finish(APPROACH_IDLE, 'approach: nothing in range'); return; }
-      this.phase = APPROACH_APPROACH; this.startMs = this.phaseMs = now; this.lostMs = 0;
+      this.phase = APPROACH_APPROACH; this.startMs = this.phaseMs = now; this.lostMs = 0; this.stage = 2;
       hal_log('approach: started');
+    }
+    // R3 held + D-pad DOWN before the release starts: slot steps (flag 40 needs a green in every slot)
+    if (c.slotSteps && this.stage === 2 && this.phase !== APPROACH_RELEASE) {
+      this.stage = 0; this.phase = APPROACH_APPROACH; this.startMs = this.phaseMs = now;
+      hal_log('approach: slot steps, one ball each to Slot 1 and Slot 2, the rest to Slot 3');
     }
     const stick = Math.max(Math.abs(c.vx), Math.abs(c.vy), Math.abs(c.w));
     if (stick > cfg.APPROACH_OVERRIDE) { this.finish(APPROACH_IDLE, 'approach: driver override'); return; }
@@ -592,6 +612,10 @@ const approach = {
         this.doneMs = now;
         return;
       }
+      if (this.stage < 2 && intake.ejected() > 0) {   // one ball out: on to the next slot (closer)
+        this.stage++; this.phase = APPROACH_APPROACH; this.startMs = this.phaseMs = now;
+        hal_log(this.stage === 1 ? 'approach: Slot 1 done, moving to Slot 2' : 'approach: Slot 2 done, moving to Slot 3');
+      }
     }
 
     const d = hal_distanceMm();
@@ -601,8 +625,8 @@ const approach = {
       if (this.phase !== APPROACH_RELEASE && this.lostMs >= cfg.APPROACH_LOST_MS) { this.finish(APPROACH_IDLE, 'approach: target lost'); return; }
     } else {
       this.lostMs = 0;
-      const err = d - cfg.APPROACH_TARGET_MM;
-      const there = err <= cfg.APPROACH_TOL_MM && err >= -cfg.APPROACH_TOL_MM;
+      const err = d - this.targetMm(), tol = this.tolMm();
+      const there = err <= tol && err >= -tol;
       if (this.phase === APPROACH_APPROACH) {
         if (there) { this.phase = APPROACH_HOLD; this.phaseMs = now; }
         else v = this.speedFor(err);
@@ -695,6 +719,7 @@ function updateStatus(now) {
     resumed: match.resumed, secondsLeft: match.secondsLeft(now) });
   st.fieldOriented = heading.fieldOriented(); st.headingHold = heading.holding();
   st.approachPhase = approach.phase;
+  st.approachSlot = approach.slot();
 }
 function robot_reset() {
   const pf = match.current();
@@ -752,6 +777,7 @@ const SLOT_CAP = [22, 12, 8], SLOT_PTS = [5, 10, 15];
 const START = {red:{x:500,y:2100,w:700,h:300}, blue:{x:1200,y:2100,w:700,h:300}};
 const LOAD = {red:{x:0,y:2025,w:375,h:375}, blue:{x:2025,y:2025,w:375,h:375}};
 const VMAX = 680, LBASE = 198, FLAG_CAM = 25;              // mm/s, (base+track)/2, release angle
+const LAND_REACH = 190;   // a released ball lands this far in front of the front face (outlet over Slot 3 + throw)
 
 // ===================== DOM =====================
 const $ = id => document.getElementById(id);
@@ -903,8 +929,18 @@ function frontDistance() {
   return DIST_MAX;
 }
 function mountainAt(x, y, pad) { return MTN.find(m => Math.abs(x - m.x) <= 200 + pad && Math.abs(y - m.y) <= 200 + pad); }
-function dropOnMountain(m, col) {
-  for (let k = 2; k >= 0; k--) if (m.slots[k].length < SLOT_CAP[k]) { m.slots[k].push(col); return true; }
+// Where a released ball ends up on the stepped mountain. The outlet sits above Slot 3
+// and throws the ball LAND_REACH mm in front of the robot's front face, so the slot
+// depends on how far the robot stands: depth = how far inside the mountain's edge it
+// lands. Slot rings at depth 18 / 88 / 123 mm (Slot 1 / 2 / 3). The summit and the
+// Slot 3 ring keep it in Slot 3; the 50 mm decorative tier rolls it down to Slot 1.
+// A full slot overflows outwards to the next lower one.
+function landingSlot(m, x, y) {
+  const depth = 200 - Math.max(Math.abs(x - m.x), Math.abs(y - m.y));
+  return depth < 0 ? -1 : depth >= 105 ? 2 : depth >= 70 ? 1 : 0;
+}
+function dropOnMountain(m, col, k = 2) {
+  for (; k >= 0; k--) if (m.slots[k].length < SLOT_CAP[k]) { m.slots[k].push(col); return true; }
   return false;
 }
 function addFloorBall(x, y, vx, vy, col) { S.balls.push({x, y, vx, vy, c:col}); }
@@ -952,8 +988,9 @@ function stepRobot(dt) {
 
 function outlet(col) {
   // a ball leaving the front: onto a mountain if the robot is against one, else onto the floor
-  const r = S.r, [x, y] = world(r, RH + 25, 0), f = fwd(r.h), mt = r.lift < 20 && r.gate > 35 && mountainAt(x, y, 60);
-  if (mt && dropOnMountain(mt, col)) return;
+  const r = S.r, [x, y] = world(r, RH + 25, 0), f = fwd(r.h), [lx, ly] = world(r, RH + LAND_REACH, 0);
+  const mt = r.lift < 20 && r.gate > 35 && mountainAt(lx, ly, 0);
+  if (mt && dropOnMountain(mt, col, landingSlot(mt, lx, ly))) return;
   const sp = r.gate > 35 ? 150 : 500;
   addFloorBall(x + f[0] * 15, y + f[1] * 15, f[0] * sp, f[1] * sp, col);
 }
@@ -1207,7 +1244,8 @@ function hud() {
   $('arm').textContent = Math.round(S.r.armDeg) + '° · cờ ' + ({robot:'trên robot', planted:'đã cắm', dropped:'rơi'}[S.r.flag] || S.r.flag);
   $('clb').textContent = (st.resumed ? 'đồng hồ khôi phục · ' : '') + (st.climbMode ? 'BẬT' : 'tắt') + (S.r.onBar ? ' · trên thanh ' + Math.round(S.r.lift) + ' mm' : (hookContact() ? ' · móc chạm thanh' : ''));
   $('pad').textContent = unplugged ? 'ĐÃ RÚT (failsafe)' : (st.failsafe ? 'failsafe' : padName) + (st.fieldOriented ? ' · lái theo sân' : '') + (fwCrashed ? ' · chương trình lỗi' : '') +
-    (st.approachPhase ? ' · tự tới núi: ' + (['', 'đang tới', 'căn khoảng cách', 'đang nhả', 'xong'][st.approachPhase] || st.approachPhase) : '');
+    (st.approachPhase ? ' · tự tới núi: ' + (['', 'đang tới', 'căn khoảng cách', 'đang nhả', 'xong'][st.approachPhase] || st.approachPhase) +
+      (st.approachSlot ? ' (Slot ' + st.approachSlot + ')' : '') : '');
   $('hp').textContent = S.hpStock.or + ' cam · ' + S.hpStock.gr + ' xanh';
 }
 

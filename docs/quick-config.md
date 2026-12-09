@@ -60,6 +60,8 @@ File: `firmware/robot/config.h`. Sửa, lưu, nạp lại. Trình mô phỏng c�
 | Tự tới núi: robot dừng hơi xa rồi nhích tới mãi | `APPROACH_MIN` | Tăng (0.18–0.22) đến khi robot nhích được với lực đó |
 | Tự tới núi: lắc qua lại ở đích | `APPROACH_TOL_MM` | Tăng (25–30), hoặc giảm `APPROACH_MIN` |
 | Tự tới núi báo `timeout` khi bắt đầu xa | `APPROACH_TIMEOUT_MS` | Tăng (5000), hoặc bắt đầu gần hơn |
+| Nhả theo bậc: bóng "Slot 1" hoặc "Slot 2" rơi nhầm slot | `APPROACH_SLOT1_MM`, `APPROACH_SLOT2_MM` | Rơi vào slot cao hơn: tăng. Rơi xuống slot thấp hơn hoặc ra sàn: giảm. |
+| Nhả theo bậc: robot lắc qua lại, không chịu nhả | `APPROACH_STEP_TOL_MM` | Tăng (12–15), miễn là vẫn nằm trong dải của slot |
 
 ### Tự tới núi (`HAS_DISTANCE`)
 
@@ -78,6 +80,11 @@ Khoảng cách tính từ cảm biến (mặt trước robot) tới thành núi.
 | `APPROACH_TIMEOUT_MS` | 4000 | Phải tới đích trong thời gian này |
 | `APPROACH_LOST_MS` | 200 | Mất số đo liên tục bao lâu thì coi là mất mục tiêu |
 | `APPROACH_RELEASE_MS` | 8000 | Giới hạn thời gian nhả |
+| `APPROACH_SLOT2_MM` | 102 | Nhả theo bậc (R3 + D-pad ↓): khoảng cách nhả 1 bóng vào Slot 2 |
+| `APPROACH_SLOT1_MM` | 155 | Nhả theo bậc: khoảng cách nhả 1 bóng vào Slot 1 |
+| `APPROACH_STEP_TOL_MM` | 10 | ± cho hai bậc trên (dải của mỗi slot hẹp, ≈ 35 mm) |
+
+Đo trên núi thật: đặt robot vuông góc với núi, mở cổng, đẩy từng bóng ra ở nhiều khoảng cách, ghi lại bóng nằm ở slot nào. Lấy **giữa** dải của mỗi slot. Trình mô phỏng: Slot 3 khi robot cách núi ≤ 85 mm, Slot 2 từ 85 đến 120 mm, Slot 1 từ 120 đến 190 mm, xa hơn thì bóng rơi xuống sàn.
 
 Macro không dùng tốc độ của profile và L1: luôn chạy theo các giá trị trên.
 

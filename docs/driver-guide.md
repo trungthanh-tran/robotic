@@ -17,7 +17,7 @@ Có hai chế độ: **bình thường** và **leo** (bật/tắt bằng L2 + R2
 | SELECT | đổi màu mục tiêu Cam ↔ Xanh | thoát chế độ leo |
 | START | nhả **hết** bóng đúng màu (không cần giữ) | **tự leo** (kéo tời rồi trượt dọc thanh) |
 | △ / ✕ / ○ | tay cờ: dựng lên / cắm cờ / thu gọn | như bình thường |
-| D-pad ↑ ↓ | chỉnh góc tay cờ ±2° (chỉ khi ở vị trí cắm cờ) | ↑ = kéo tời |
+| D-pad ↑ ↓ | chỉnh góc tay cờ ±2° (chỉ khi ở vị trí cắm cờ). **Khi đang giữ R3: ↓ = nhả theo bậc** (1 bóng Slot 1, 1 bóng Slot 2, còn lại Slot 3, xem mục 1b) | ↑ = kéo tời |
 | D-pad ← | bật/tắt **lọc màu khi hút** (tắt = gom hết) | ← → = trượt dọc thanh |
 | D-pad → | **đặt hướng "phía trước"**: hướng robot đang quay mặt lúc bấm = hướng ra xa người lái (chỉ khi có IMU) | ← → = trượt dọc thanh |
 | □ (giữ) | nhổ bóng ra (roller quay ngược hết tốc) | như bình thường |
@@ -39,6 +39,13 @@ Chỉ chạy khi robot có cảm biến khoảng cách phía trước (`HAS_DIST
 2. Chọn đúng màu mục tiêu (SELECT) **trước** khi bấm.
 3. **Giữ R3**, thả cần. Robot tự chạy tới, chậm dần, dừng cách núi khoảng 5 cm (`APPROACH_TARGET_MM`), đứng yên 0.3 s rồi nhả bóng đúng màu như R2.
 4. Nhả xong: tay cầm rung ngắn, robot đứng yên. Thả R3 rồi lái tiếp. Muốn nhả lần nữa: thả R3 rồi giữ lại.
+
+**Nhả theo bậc (để được cờ 40 điểm):** đang giữ R3, bấm **D-pad ↓** trước khi robot bắt đầu nhả. Bóng rơi càng xa tâm núi khi robot đứng càng xa, nên robot:
+1. đứng ở `APPROACH_SLOT1_MM` (≈ 15 cm), nhả **1** bóng → Slot 1;
+2. tiến tới `APPROACH_SLOT2_MM` (≈ 10 cm), nhả **1** bóng → Slot 2;
+3. tiến tới `APPROACH_TARGET_MM` (≈ 5 cm), nhả **hết** số còn lại → Slot 3.
+
+Dùng một lần cho núi định cắm cờ, khi Slot 1 và Slot 2 của núi đó còn trống. Các lần sau chỉ giữ R3 (mọi bóng vào Slot 3, 15 điểm). Màn hình mô phỏng ghi "(Slot 1)", "(Slot 2)", "(Slot 3)" khi đang chạy. Bấm ↓ sau khi robot đã bắt đầu nhả thì không có tác dụng.
 
 Huỷ bất cứ lúc nào:
 - **Thả R3**: robot dừng macro ngay, cần trái điều khiển lại bình thường.
@@ -81,7 +88,7 @@ Phân tích đầy đủ (điểm mỗi giây, chia vai 4 robot, xử lý sự c
 | 2 | Slot 3 của núi | 15 / bóng xanh | Ít chỗ (6–10 bóng) nhưng điểm gấp 3 Slot 1. Nhả bóng xanh ở Slot 3 trước. |
 | 3 | Cờ 40 điểm | 40 thay vì 20 | Cần ≥ 1 bóng xanh ở **cả 3 slot** của cùng một núi. **Cắm cờ sau cùng**, sau khi đã có đủ 3 slot. |
 | 4 | Bóng cam ở Fire Zone | 5 / bóng | Dễ nhất, Fire Zone gần chỗ thả bóng. Nhả nhẹ (R2) vì Fire Zone không có tường. |
-| 5 | Slot 2, Slot 1 | 10 / 5 mỗi bóng | Lấp sau khi Slot 3 đầy. |
+| 5 | Slot 2, Slot 1 | 10 / 5 mỗi bóng | Lấp sau khi Slot 3 đầy. Riêng núi định cắm cờ: giữ R3 + bấm ↓ để mỗi slot có 1 bóng ngay từ đầu. |
 
 Chiến thuật đề xuất (profile "balanced"):
 1. 0:00–1:30: mục tiêu **Cam**, hút có lọc màu, nhả ở Fire Zone. Ghi điểm nhanh, ít rủi ro.

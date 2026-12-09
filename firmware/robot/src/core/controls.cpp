@@ -37,7 +37,8 @@ Cmd decodePad(const Pad& p, uint16_t prevHeld, bool climb) {
     c.sortToggle = pr & B_LEFT;
     c.releaseAll = pr & B_START;
     c.targetToggle = pr & B_SELECT;
-    c.armTrim = (pr & B_UP) ? 1 : ((pr & B_DOWN) ? -1 : 0);
+    c.armTrim = (h & B_R3) ? 0 : ((pr & B_UP) ? 1 : ((pr & B_DOWN) ? -1 : 0));
+    c.slotSteps = (h & B_R3) && (pr & B_DOWN);   // approach: one ball per slot
     c.headingZero = pr & B_RIGHT;
   }
   c.anyInput = h || c.vx || c.vy || c.w;

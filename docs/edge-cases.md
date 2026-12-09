@@ -17,6 +17,7 @@ Cột "Kiểm chứng":
 | Giữ R2 nhưng phễu không còn bóng đúng màu | Đưa từng bóng qua cảm biến, kéo bóng sai màu vào lại. Sau khi mọi bóng đều bị giữ lại một vòng thì dừng. Không nhả nhầm. | Test |
 | Giữ R2 nhưng phễu rỗng | Sau 0.9 s không có bóng (`FEED_TIMEOUT_MS`): đặt số đếm về 0, log "release: hopper empty", đóng cổng. | Test |
 | Vẫn giữ R2 sau khi đã nhả xong | Đóng cổng và chờ thả nút. Thả rồi bấm lại mới nhả tiếp. | Test |
+| Khi bắt đầu nhả đã có sẵn một bóng nằm ở cảm biến (lăn xuống lúc robot đang chạy) | Đọc màu bóng đó như bóng mới: đúng màu thì đẩy ra, sai màu thì kéo vào lại ngay (không bao giờ đẩy nhầm ra). | Test |
 | Số đếm sai (robot nghĩ không còn bóng xanh nhưng thật ra còn) | L2 (xả sai màu) **không** dựa vào số đếm, vẫn đưa từng bóng qua cảm biến. Khi cảm biến thấy bóng chưa được đếm, số đếm tự sửa. | Test |
 | Bóng kẹt ở cổ hút > 1.5 s (`JAM_MS`) | Roller quay ngược 0.4 s để gỡ, log "intake jam: reversing". | Test |
 | Kéo bóng vào lại (pha KEEP) mà roller hút luôn bóng dưới sàn | Roller kéo vào chậm (`INTAKE_KEEP` 0.5), không đủ để hút bóng sàn. | Mô phỏng |
@@ -62,6 +63,10 @@ Cột "Kiểm chứng":
 | Tay cờ đang hạ (cắm cờ) | Không chạy (tay cờ sẽ chạm núi), log "approach: blocked, arm is lowered". | Test |
 | Hết 3:00 hoặc mất PS2 khi đang chạy | Dừng như mọi tính năng. Có tín hiệu lại mà vẫn giữ R3: không tự chạy tiếp, phải thả R3 rồi giữ lại. | Test (phần code) |
 | Robot không vuông góc với thành núi | Cảm biến đo xiên, robot vẫn dừng ở khoảng cách đo được; bóng có thể rơi cạnh núi. Người lái phải quay thẳng trước khi giữ R3. | Chưa |
+| Giữ R3 rồi bấm D-pad ↓ (nhả theo bậc) | Lùi/tiến tới `APPROACH_SLOT1_MM`, nhả 1 bóng; tiến tới `APPROACH_SLOT2_MM`, nhả 1 bóng; tiến tới `APPROACH_TARGET_MM`, nhả hết số còn lại. Bóng sai màu vẫn được giữ lại. | Test, mô phỏng (núi nhận 1 / 1 / 2 bóng ở Slot 1 / 2 / 3) |
+| Nhả theo bậc khi phễu chỉ còn 1 bóng đúng màu | Nhả nó ở bậc Slot 1 rồi kết thúc (rung, log "approach: done"). | Test |
+| Bấm D-pad ↓ khi robot đã bắt đầu nhả | Không đổi gì: mọi bóng vẫn vào Slot 3. | Test |
+| Slot đã đầy | Bóng lăn ra slot thấp hơn kế tiếp (Slot 3 → 2 → 1), Slot 1 đầy thì rơi xuống sàn. (Mô hình của trình mô phỏng, chưa thử trên núi thật.) | Mô phỏng |
 | Cảm biến thấy tường sân / robot khác thay vì núi | Macro không phân biệt được: vẫn chạy tới và nhả. Chỉ giữ R3 khi mặt trước nhìn thẳng vào núi. | Chưa |
 
 ## Lái theo sân và giữ hướng (IMU)

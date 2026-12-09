@@ -123,7 +123,7 @@ constexpr bool     IMU_INVERT        = false;   // true if the IMU is mounted up
 // Hold R3: drive straight at what the front sensor sees, stop at the release
 // distance, release the target colour, stop. Distances: sensor (front face) to wall.
 constexpr int16_t  APPROACH_RANGE_MM   = 600;    // only start if something is nearer than this
-constexpr int16_t  APPROACH_TARGET_MM  = 50;     // release distance: outlet over the slot (simulator: <= 85)
+constexpr int16_t  APPROACH_TARGET_MM  = 50;     // release distance: outlet over Slot 3 (simulator: <= 85)
 constexpr int16_t  APPROACH_TOL_MM     = 20;     // +- this counts as "at the target"
 constexpr float    APPROACH_KP         = 0.002f; // drive power per mm of error
 constexpr float    APPROACH_MAX        = 0.45f;  // speed cap: never hit the mountain hard (about 0.3 m/s)
@@ -133,6 +133,13 @@ constexpr uint16_t APPROACH_SETTLE_MS  = 300;    // stand at the target this lon
 constexpr uint16_t APPROACH_TIMEOUT_MS = 4000;   // must reach the target (and settle) in this time
 constexpr uint16_t APPROACH_LOST_MS    = 200;    // bad or out-of-range readings this long = target lost
 constexpr uint16_t APPROACH_RELEASE_MS = 8000;   // release phase limit (12 balls at about 0.5 s)
+// Slot steps (D-pad DOWN while R3 is held): a released ball lands further out on
+// the stepped mountain the further the robot stands. One ball from SLOT1, one from
+// SLOT2, the rest from APPROACH_TARGET_MM (Slot 3). Measure all three on the real
+// mountain (simulator: Slot 3 up to 85 mm, Slot 2 85-120 mm, Slot 1 120-190 mm).
+constexpr int16_t  APPROACH_SLOT2_MM    = 102;   // release distance for Slot 2
+constexpr int16_t  APPROACH_SLOT1_MM    = 155;   // release distance for Slot 1
+constexpr int16_t  APPROACH_STEP_TOL_MM = 10;    // +- for the one-ball steps (the slot bands are narrow)
 
 // ---- Climb (MG996R 360 winch + MG996R 360 traverse) ------------------------
 constexpr float    WINCH_UP        = 1.0f;   // never driven down: ratchet holds

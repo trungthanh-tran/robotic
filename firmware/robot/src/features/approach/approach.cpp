@@ -9,12 +9,14 @@ static uint8_t  ph = IDLE;
 static bool     latched;                 // finished or cancelled: nothing until R3 is let go
 static uint32_t startMs, phaseMs, doneMs;
 static uint16_t lostMs;                  // bad readings in a row, ms
+static uint8_t  stage = 2;               // slot steps: 0 = one ball to Slot 1, 1 = one to Slot 2, 2 = the rest to Slot 3
 
 uint8_t phase() { return ph; }
+uint8_t slot() { return active() ? stage + 1 : 0; }
 bool active() { return ph == APPROACH || ph == HOLD || ph == RELEASE; }
 uint8_t rumble(uint32_t now) { return (ph == DONE && now - doneMs < 300) ? 200 : 0; }
 
-void reset(const cfg::Profile&) { ph = IDLE; latched = false; startMs = phaseMs = doneMs = 0; lostMs = 0; }
+void reset(const cfg::Profile&) { ph = IDLE; latched = false; startMs = phaseMs = doneMs = 0; lostMs = 0; stage = 2; }
 
 // Match over, failsafe, reset: forget the run; R3 must be let go before it starts again.
 void stop() { if (active()) ph = IDLE; latched = true; }
@@ -25,6 +27,13 @@ void update(const Cmd&, const Tick&) {}  // everything happens in assist()
 static void finish(uint8_t next, const char* why) { ph = next; latched = true; hal_log(why); }
 
 static bool blocked() { return climb::mode() || climb::lifted() || arm::angle() < cfg::ARM_LOWERED; }
+
+// Release distance and tolerance of the current stage. A ball lands further
+// out on the stepped mountain the further away the robot stands.
+static int16_t targetMm() {
+  return stage == 0 ? cfg::APPROACH_SLOT1_MM : (stage == 1 ? cfg::APPROACH_SLOT2_MM : cfg::APPROACH_TARGET_MM);
+}
+static int16_t tolMm() { return stage < 2 ? cfg::APPROACH_STEP_TOL_MM : cfg::APPROACH_TOL_MM; }
 
 // Forward power for a distance error (mm, + = too far): proportional, at least
 // APPROACH_MIN so the robot really arrives, at most APPROACH_MAX.
@@ -48,8 +57,13 @@ void assist(Cmd& c, const Tick& t) {
     if (arm::angle() < cfg::ARM_LOWERED) { finish(IDLE, "approach: blocked, arm is lowered"); return; }
     if (d < 0) { finish(IDLE, "approach: no distance sensor"); return; }
     if (d > cfg::APPROACH_RANGE_MM) { finish(IDLE, "approach: nothing in range"); return; }
-    ph = APPROACH; startMs = phaseMs = now; lostMs = 0;
+    ph = APPROACH; startMs = phaseMs = now; lostMs = 0; stage = 2;
     hal_log("approach: started");
+  }
+  // R3 held + D-pad DOWN before the release starts: slot steps (flag 40 needs a green in every slot)
+  if (c.slotSteps && stage == 2 && ph != RELEASE) {
+    stage = 0; ph = APPROACH; startMs = phaseMs = now;
+    hal_log("approach: slot steps, one ball each to Slot 1 and Slot 2, the rest to Slot 3");
   }
   float stick = fmaxf(fmaxf(fabsf(c.vx), fabsf(c.vy)), fabsf(c.w));
   if (stick > cfg::APPROACH_OVERRIDE) { finish(IDLE, "approach: driver override"); return; }
@@ -64,6 +78,10 @@ void assist(Cmd& c, const Tick& t) {
       doneMs = now;
       return;
     }
+    if (stage < 2 && intake::ejected() > 0) {        // one ball out: on to the next slot (closer)
+      stage++; ph = APPROACH; startMs = phaseMs = now;
+      hal_log(stage == 1 ? "approach: Slot 1 done, moving to Slot 2" : "approach: Slot 2 done, moving to Slot 3");
+    }
   }
 
   int16_t d = hal_distanceMm();
@@ -73,8 +91,8 @@ void assist(Cmd& c, const Tick& t) {
     if (ph != RELEASE && lostMs >= cfg::APPROACH_LOST_MS) { finish(IDLE, "approach: target lost"); return; }
   } else {
     lostMs = 0;
-    int16_t err = d - cfg::APPROACH_TARGET_MM;
-    bool there = err <= cfg::APPROACH_TOL_MM && err >= -cfg::APPROACH_TOL_MM;
+    int16_t err = d - targetMm(), tol = tolMm();
+    bool there = err <= tol && err >= -tol;
     if (ph == APPROACH) {
       if (there) { ph = HOLD; phaseMs = now; }
       else v = speedFor(err);

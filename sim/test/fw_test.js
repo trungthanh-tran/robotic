@@ -248,6 +248,63 @@ console.log('(separator)');
   check(st().hopper === C.HOPPER_CAP - 1, 'count: one below full');
   ball = 2; run(pad(), 3 * C.BALL_PASS_MS); check(st().hopper === C.HOPPER_CAP - 1, 'count: splits never fill the hopper');
   ball = 0; run(pad(), 60); check(st().hopper === C.HOPPER_CAP && sS[1] === 0, 'count: full when the last ball goes in');
+  ball = 2; run(pad(), 200); run(pad(0,0,0,B.R2), 20);       // target orange; a green waits at the sensor
+  check(sS[1] === C.INTAKE_KEEP && sA[2] === C.GATE_OPEN, 'release: a waiting wrong ball is pulled back, not pushed out');
+  ball = 0; run(pad(), 100);
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+}
+
+// ---- approach slot steps tests (one ball each to Slot 1 and Slot 2) ----
+{
+  let c = fw.controls.decode(pad(0, 0, 0, B.R3 | B.DOWN), B.R3, false);
+  check(c.slotSteps && c.approach && c.armTrim === 0, 'slot steps: R3 + D-pad DOWN, no arm trim');
+  c = fw.controls.decode(pad(0, 0, 0, B.DOWN), 0, false);
+  check(!c.slotSteps && c.armTrim === -1, 'slot steps: D-pad DOWN alone is arm trim');
+  console.log('approach slot steps');
+  const C = fw.cfg, ph = () => st().approachPhase, sl = () => st().approachSlot;
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);   // new match
+  tap(B.SELECT); tap(B.LEFT); tap(B.R1);                      // target green, collect all, intake on
+  const balls = [2, 1, 2, 2, 2];
+  for (const b of balls) { ball = b; run(pad(), 60); ball = 0; run(pad(), 60); }
+  tap(B.R1); tap(B.LEFT);
+  check(st().nGreen === 4 && st().nOrange === 1 && !st().targetOrange, 'slot steps: hopper 4 green + 1 orange');
+  queue = balls.slice(); mechOn = true; outOr = outGr = 0;
+  let wall = 400, at = [], slotAt = [];
+  const runS = (p, ms) => {
+    for (let t = 0; t < ms; t += 20) {
+      dist = Math.floor(wall); now += 20; fw.step(p, true, now);
+      const before = outGr; mech();
+      if (outGr > before) { at.push(wall); slotAt.push(sl()); }
+      wall -= (motor[0] + motor[1] + motor[2] + motor[3]) / 4 * 680 * 0.02; if (wall < 5) wall = 5;
+    }
+  };
+  const r3 = pad(0, 0, 0, B.R3);
+  runS(r3, 100); check(ph() === 1 && sl() === 3, 'slot steps: a normal run aims at Slot 3');
+  runS(pad(0, 0, 0, B.R3 | B.DOWN), 40); check(sl() === 1, 'slot steps: D-pad DOWN switches to Slot 1 first');
+  runS(r3, 12000);
+  check(at.length === 4 && outOr === 0 && queue.length === 1, 'slot steps: 4 greens out, orange kept');
+  // simulator landing bands: Slot 1 120-190 mm, Slot 2 85-120 mm, Slot 3 <= 85 mm
+  check(at[0] >= 120 && at[0] <= 190 && slotAt[0] === 1, 'slot steps: first ball from the Slot 1 distance');
+  check(at[1] >= 85 && at[1] <= 120 && slotAt[1] === 2, 'slot steps: second ball from the Slot 2 distance');
+  check(at[2] <= 85 && at[3] <= 85 && slotAt[2] === 3 && slotAt[3] === 3, 'slot steps: the rest from the Slot 3 distance');
+  check(ph() === 4 && sA[2] === C.GATE_CLOSED, 'slot steps: done, gate closed');
+  runS(pad(), 100); check(ph() === 0 && sl() === 0, 'slot steps: idle after R3 is let go');
+
+  queue = [2]; mechOn = false; tap(B.LEFT); tap(B.R1); ball = 2; run(pad(), 60); ball = 0; run(pad(), 60); tap(B.R1); tap(B.LEFT); mechOn = true;
+  wall = 400; at = []; outGr = 0;
+  runS(pad(0, 0, 0, B.R3 | B.DOWN), 40); runS(r3, 6000);
+  check(at.length === 1 && at[0] >= 120 && at[0] <= 190 && ph() === 4, 'slot steps: one ball only -> done after Slot 1');
+  runS(pad(), 100);
+
+  queue = [2, 2]; mechOn = false; tap(B.LEFT); tap(B.R1);
+  for (let i = 0; i < 2; i++) { ball = 2; run(pad(), 60); ball = 0; run(pad(), 60); }
+  tap(B.R1); tap(B.LEFT); mechOn = true;
+  wall = 300; at = []; outGr = 0;
+  for (let i = 0; i < 400 && ph() !== 3; i++) runS(r3, 20);
+  runS(pad(0, 0, 0, B.R3 | B.DOWN), 40); runS(r3, 5000);
+  check(at.length === 2 && at[0] <= 85 && at[1] <= 85 && ph() === 4, 'slot steps: D-pad DOWN after the release started is ignored');
+  runS(pad(), 100);
+  mechOn = false; dist = -1;
   run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
 }
 

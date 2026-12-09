@@ -30,7 +30,11 @@ Kết luận:
 - **Slot 3 và Slot 2 trước, Slot 1 sau.** Lấp đủ 3 slot của một núi rồi mới cắm cờ (40 thay vì 20).
 - **Bóng cam** đáng làm ngay đầu trận: Fire Zone gần máy thả bóng, bóng cam đông, không cần chính xác.
 
-**Cần thử trên núi thật:** bóng thả từ trên có tự lăn xuống slot thấp không, và robot có chọn được slot cần thả không. Nếu không chọn được slot, giá trị bóng xanh giảm, nên dồn sức cho bóng cam.
+**Bóng vào slot nào** chỉ phụ thuộc chỗ bóng rơi xuống: slot là các rãnh vòng quanh núi, Slot 3 (cao 130 mm) gần tâm nhất, Slot 1 (15 mm) ở mép ngoài. Robot chọn slot bằng **khoảng cách tới núi**: cửa nhả ở trên Slot 3, đứng càng xa thì bóng rơi càng xa tâm (Slot 2, rồi Slot 1). Macro R3 làm việc này: giữ R3 = mọi bóng vào Slot 3; giữ R3 + bấm D-pad ↓ = 1 bóng Slot 1, 1 bóng Slot 2, còn lại Slot 3 (đủ điều kiện cờ 40).
+
+**Điều kiện:** cửa nhả phải **cao hơn Slot 3 và vươn qua mép núi**. Nếu bóng ra ở roller hút sát sàn (như sơ đồ hiện tại trong [layout.md](layout.md)), bóng chỉ nằm ở sàn hoặc cùng lắm Slot 1, và bóng xanh chỉ còn đáng ≈ 2.4 đ/s: khi đó nên dồn sức cho bóng cam.
+
+**Cần thử trên núi thật:** bóng rơi trúng rãnh có nằm yên không, slot đầy thì bóng có lăn xuống slot thấp hơn không, và dải khoảng cách của từng slot.
 
 ## 3. Chia vai cho 4 robot
 
@@ -99,7 +103,7 @@ Trình mô phỏng (`sim/index.html`) chơi được như trận thật: dùng �
 |---|---|---|---|
 | 1 | ~~Nhớ đồng hồ trận qua lần khởi động lại~~ **Đã làm (0.2.0)** | Robot vẫn dừng đúng 3:00 sau sụt áp, tránh phạt G12 | — |
 | 2 | **Đếm bóng bằng cảm biến IR trong phễu** | Sửa lỗi số đếm lệch, cảnh báo đầy chính xác | 1 cảm biến IR |
-| 3 | **Macro nhả lên núi** (giữ R3): tự chạy tới khoảng cách cố định rồi nhả bóng đúng màu. **Đã làm (firmware + mô phỏng), chưa thử trên robot thật.** Chưa có: tự chọn Slot 3 → 2 → 1, tự xoay vuông góc với núi. | Nhả nhanh, không cần người lái căn khoảng cách | Cảm biến khoảng cách (VL53L0X), `HAS_DISTANCE 1` |
+| 3 | **Macro nhả lên núi** (giữ R3): tự chạy tới khoảng cách cố định rồi nhả bóng đúng màu. R3 + D-pad ↓: 1 bóng Slot 1, 1 bóng Slot 2, còn lại Slot 3. **Đã làm (firmware + mô phỏng), chưa thử trên robot thật.** Chưa có: tự xoay vuông góc với núi. | Nhả nhanh, không cần người lái căn khoảng cách; cờ 40 ngay từ chuyến đầu | Cảm biến khoảng cách (VL53L0X), `HAS_DISTANCE 1`; cửa nhả cao hơn Slot 3 |
 | 4 | **Lái theo sân** (IMU): đẩy cần lên là robot đi lên sân, bất kể đang quay hướng nào | Người lái mới lái nhanh hơn rõ rệt, ít nhầm hướng khi robot quay ngược | IMU (MPU6050) |
 | 5 | **Dừng ở vạch** Fire Zone / khu nạp | Không nhả bóng ra ngoài Fire Zone | 2 cảm biến IR dưới đầu robot |
 | 6 | **Tự căn thanh trước khi leo** | Leo nhanh và chắc hơn | Công tắc móc đã có. Thêm cảm biến khoảng cách nếu cần. |

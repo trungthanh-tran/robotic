@@ -28,6 +28,8 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 | `field-oriented drive: no IMU (HAS_IMU 0)` | Bấm L3 nhưng code không bật IMU | Lắp IMU và đặt `HAS_IMU 1`, hoặc bỏ qua. |
 | `field-oriented drive: IMU not working` | Bấm L3 nhưng IMU không trả lời | Như `MPU6050 not found`. |
 | `field-oriented drive: IMU was lost, press D-pad RIGHT to re-zero` | Bấm L3 sau khi IMU bị mất rồi chạy lại | Quay robot ra xa người lái, bấm D-pad →, rồi L3. |
+| `approach: slot steps, one ball each to Slot 1 and Slot 2, the rest to Slot 3` | Đang giữ R3 thì bấm D-pad ↓: bắt đầu nhả theo bậc | — |
+| `approach: Slot 1 done, moving to Slot 2` / `approach: Slot 2 done, moving to Slot 3` | Đã nhả 1 bóng ở bậc đó, robot tiến tới bậc sau | — |
 | `intake jam: reversing` | Bóng kẹt ở cổ hút > 1.5 s, roller tự quay ngược | Nếu lặp lại liên tục: kiểm tra khe hở cổ hút, bóng móp. |
 | `intake jam: split balls not counted` | Đi kèm `intake jam`: robot đã tưởng đó là nhiều bóng cùng màu dính nhau (thấy cùng một màu quá lâu), nay biết là một bóng kẹt nên trừ lại số đếm | Không cần làm gì. Nếu hay gặp khi không kẹt: tăng `BALL_PASS_MS`. |
 | `release: hopper empty` | Không còn bóng tới cảm biến | Bình thường khi phễu rỗng. Nếu phễu còn bóng: đáy phễu chưa đủ dốc, hoặc tăng `FEED_TIMEOUT_MS`. |

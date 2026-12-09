@@ -24,6 +24,7 @@ struct Cmd {
   bool fieldToggle;         // L3 pressed: field-oriented drive on/off (heading feature)
   bool headingZero;         // D-pad RIGHT pressed (normal mode): "robot now faces forward"
   bool approach;            // R3 held: auto-approach the mountain and release (approach feature)
+  bool slotSteps;           // D-pad DOWN pressed while R3 is held: one ball each to Slot 1, 2, the rest to 3
   bool anyInput;            // any stick or button: starts the match timer
 };
 
@@ -32,6 +33,7 @@ struct Status {
   uint8_t hopper, nOrange, nGreen, profile;   // what the robot believes is in the hopper
   float armDeg, secondsLeft;
   uint8_t approachPhase;                      // approach::Phase (0 = idle)
+  uint8_t approachSlot;                       // mountain slot the approach aims at (1..3), 0 = idle
   float wheel[4];
   bool  fieldOriented, headingHold;           // heading feature (IMU)
 };

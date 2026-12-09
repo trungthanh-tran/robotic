@@ -547,6 +547,82 @@ int main() {
     CHECK(robot_status().hopper == cfg::HOPPER_CAP - 1);
     ball = BALL_NONE; run(pad(), 60);
     CHECK(robot_status().hopper == cfg::HOPPER_CAP && servoS[S_INTAKE] == 0);
+    puts("release: a wrong ball already waiting at the sensor is pulled back, not pushed out");
+    ball = BALL_GREEN; run(pad(), 200);              // target is orange; a green rolled down to the sensor
+    run(pad(0, 0, 0, B_R2), 20);
+    CHECK(servoS[S_INTAKE] == cfg::INTAKE_KEEP && servoA[S_GATE] == cfg::GATE_OPEN);
+    ball = BALL_NONE; run(pad(), 100);
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  }
+#endif
+
+  // ---- approach slot steps tests (one ball each to Slot 1 and Slot 2) ----
+  {
+    Cmd c = decodePad(pad(0, 0, 0, B_R3 | B_DOWN), B_R3, false);
+    CHECK(c.slotSteps && c.approach && c.armTrim == 0);           // R3 + D-pad DOWN: slot steps, no arm trim
+    c = decodePad(pad(0, 0, 0, B_DOWN), 0, false);
+    CHECK(!c.slotSteps && c.armTrim == -1);
+  }
+#if HAS_DISTANCE
+  {
+    puts("approach slot steps: Slot 1, Slot 2, then the rest to Slot 3");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // new match
+    tap(B_SELECT);                                   // target green
+    tap(B_LEFT); tap(B_R1);                          // collect all, intake on
+    const Ball in[5] = {BALL_GREEN, BALL_ORANGE, BALL_GREEN, BALL_GREEN, BALL_GREEN};
+    for (int i = 0; i < 5; i++) { ball = in[i]; run(pad(), 60); ball = BALL_NONE; run(pad(), 60); }
+    tap(B_R1); tap(B_LEFT);
+    CHECK(robot_status().nGreen == 4 && robot_status().nOrange == 1 && !robot_status().targetOrange);
+    qn = 0; for (int i = 0; i < 5; i++) queue[qn++] = in[i];
+    mechOn = true; outOr = outGr = 0;
+    float wall = 400, at[8] = {0}; uint8_t slotAt[8] = {0}; int nAt = 0;
+    auto runS = [&](const Pad& p, int ms) {
+      for (int t = 0; t < ms; t += cfg::LOOP_MS) {
+        dist = (int16_t)wall;
+        now_ms += cfg::LOOP_MS; robot_step(p, true, now_ms);
+        int before = outGr; mech();
+        if (outGr > before && nAt < 8) { at[nAt] = wall; slotAt[nAt] = robot_status().approachSlot; nAt++; }
+        wall -= (motor[0] + motor[1] + motor[2] + motor[3]) / 4 * 680 * cfg::LOOP_MS / 1000.0f;
+        if (wall < 5) wall = 5;
+      }
+    };
+    const Pad r3 = pad(0, 0, 0, B_R3);
+    runS(r3, 100);
+    CHECK(robot_status().approachPhase == approach::APPROACH && robot_status().approachSlot == 3);
+    runS(pad(0, 0, 0, B_R3 | B_DOWN), 40);
+    CHECK(robot_status().approachSlot == 1);
+    runS(r3, 12000);
+    CHECK(nAt == 4 && outOr == 0 && qn == 1);
+    // simulator landing bands: Slot 1 120-190 mm, Slot 2 85-120 mm, Slot 3 <= 85 mm
+    CHECK(at[0] >= 120 && at[0] <= 190 && slotAt[0] == 1);
+    CHECK(at[1] >= 85 && at[1] <= 120 && slotAt[1] == 2);
+    CHECK(at[2] <= 85 && at[3] <= 85 && slotAt[2] == 3 && slotAt[3] == 3);
+    CHECK(robot_status().approachPhase == approach::DONE && servoA[S_GATE] == cfg::GATE_CLOSED);
+    runS(pad(), 100);
+    CHECK(robot_status().approachPhase == approach::IDLE && robot_status().approachSlot == 0);
+
+    puts("approach slot steps: only one ball left -> done after Slot 1");
+    qn = 0; queue[qn++] = BALL_GREEN;
+    tap(B_LEFT); tap(B_R1); mechOn = false;
+    ball = BALL_GREEN; run(pad(), 60); ball = BALL_NONE; run(pad(), 60);
+    tap(B_R1); tap(B_LEFT); mechOn = true;
+    CHECK(robot_status().nGreen == 1);
+    wall = 400; nAt = 0; outGr = 0;
+    runS(pad(0, 0, 0, B_R3 | B_DOWN), 40); runS(r3, 6000);
+    CHECK(nAt == 1 && at[0] >= 120 && at[0] <= 190 && robot_status().approachPhase == approach::DONE);
+    runS(pad(), 100);
+
+    puts("approach slot steps: D-pad DOWN after the release started is ignored");
+    qn = 0; queue[qn++] = BALL_GREEN; queue[qn++] = BALL_GREEN;
+    tap(B_LEFT); tap(B_R1); mechOn = false;
+    for (int i = 0; i < 2; i++) { ball = BALL_GREEN; run(pad(), 60); ball = BALL_NONE; run(pad(), 60); }
+    tap(B_R1); tap(B_LEFT); mechOn = true;
+    wall = 300; nAt = 0; outGr = 0;
+    for (int i = 0; i < 400 && robot_status().approachPhase != approach::RELEASE; i++) runS(r3, 20);
+    runS(pad(0, 0, 0, B_R3 | B_DOWN), 40); runS(r3, 5000);
+    CHECK(nAt == 2 && at[0] <= 85 && at[1] <= 85 && robot_status().approachPhase == approach::DONE);
+    runS(pad(), 100);
+    mechOn = false; dist = -1;
     run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
   }
 #endif

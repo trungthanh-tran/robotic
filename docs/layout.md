@@ -88,5 +88,6 @@ Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện 
 6. **Dễ thay thế:** động cơ và servo bắt bằng vít, không dán keo, để thay trong Pit trong 5 phút.
 7. **Trọng tâm thấp:** pin và board thấp nhất có thể. Robot bị đẩy (luật cho phép va chạm) không bị lật.
 8. **Kiểm tra kích thước ở mọi tư thế:** tay cờ ở △, ✕, ○ và khi treo. Dùng khung đo 300 × 300 × 500 mm.
-9. **Đo `APPROACH_TARGET_MM` trên robot thật:** đặt robot sát núi ở chỗ nhả bóng rơi đúng vào slot, đọc khoảng cách (log), ghi vào `config.h`.
-10. Chừa chỗ cho **IMU** ở chính giữa thân (giữ hướng, lái theo sân: đã có code, bật bằng `HAS_IMU`) và **2 cảm biến IR** dưới đầu robot (nhận vạch Fire Zone: code chưa dùng, nhưng sẽ cần).
+9. **Đo `APPROACH_TARGET_MM` trên robot thật:** đặt robot sát núi ở chỗ nhả bóng rơi đúng vào slot, đọc khoảng cách (log), ghi vào `config.h`. Làm tương tự cho `APPROACH_SLOT2_MM` và `APPROACH_SLOT1_MM` (nhả theo bậc).
+10. **Cửa nhả bóng lên núi phải cao hơn Slot 3 (130 mm) và vươn qua mép núi ≈ 120 mm.** Theo sơ đồ trên, bóng ra ở roller hút sát sàn, nên chỉ tới được sàn hoặc Slot 1. Muốn ghi Slot 2/3 (10/15 điểm) cần thêm đường ra trên cao (ví dụ máng nghiêng từ phễu lên, hoặc phễu đặt cao và cổng nhả ở mặt trước phía trên). Luật cho một chiều vươn tới 500 mm, nên máng thò ra trước ≈ 150 mm vẫn hợp lệ. Trình mô phỏng giả định đã có máng này (`LAND_REACH`: bóng rơi cách mặt trước 190 mm).
+11. Chừa chỗ cho **IMU** ở chính giữa thân (giữ hướng, lái theo sân: đã có code, bật bằng `HAS_IMU`) và **2 cảm biến IR** dưới đầu robot (nhận vạch Fire Zone: code chưa dùng, nhưng sẽ cần).
