@@ -1,0 +1,42 @@
+// core/controls.cpp - the PS2 control map: gamepad buttons -> Cmd.
+// Change a button here and every feature follows.
+#include "robot.h"
+#include "../../config.h"
+#include <math.h>
+
+static float deadzone(float v) {
+  float a = fabsf(v);
+  if (a < cfg::DEADZONE) return 0;
+  return (v > 0 ? 1 : -1) * (a - cfg::DEADZONE) / (1 - cfg::DEADZONE);
+}
+
+Cmd decodePad(const Pad& p, uint16_t prevHeld, bool climb) {
+  uint16_t h = p.held, pr = h & ~prevHeld;   // held now / pressed this tick
+  Cmd c = {};
+  c.vx = deadzone(p.ly);
+  c.vy = deadzone(p.lx);
+  c.w  = deadzone(p.rx);
+  c.precision = h & B_L1;
+  bool both = (h & B_L2) && (h & B_R2);
+  c.climbToggle = both && (pr & (B_L2 | B_R2));
+  c.intakeToggle = pr & B_R1;
+  c.spit = h & B_SQU;
+  c.armUp = pr & B_TRI;
+  c.armPlant = pr & B_CRO;
+  c.armStow = pr & B_CIR;
+  if (climb) {
+    c.winchUp = h & B_UP;
+    c.traverse = (h & B_RIGHT) ? 1 : ((h & B_LEFT) ? -1 : 0);
+    c.autoClimb = pr & B_START;
+    if (pr & B_SELECT) c.climbToggle = true;   // SELECT leaves climb mode
+  } else {
+    c.release = (h & B_R2) && !(h & B_L2);
+    c.purge = (h & B_L2) && !(h & B_R2);
+    c.sortToggle = pr & B_LEFT;
+    c.releaseAll = pr & B_START;
+    c.targetToggle = pr & B_SELECT;
+    c.armTrim = (pr & B_UP) ? 1 : ((pr & B_DOWN) ? -1 : 0);
+  }
+  c.anyInput = h || c.vx || c.vy || c.w;
+  return c;
+}

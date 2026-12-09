@@ -1,0 +1,31 @@
+# Project memory
+
+Facts and decisions that are not obvious from the code. Newest first inside each section. Update when something is decided or learned.
+
+## Decisions
+- 2026-12-09: Docs in Vietnamese; code, settings and logs in English; simulator UI in Vietnamese.
+- 2026-12-09: No competition name or logo anywhere. Simulator and docs stay local (no hosted copies).
+- 2026-12-09: Hardware layer = `hal.h` interface + shared drivers (`hal_common.cpp`) + one file per board. Board with only a pinout: pin table. Board with existing code (vendor library, another team's ThingBot program): `BOARD_CUSTOM` adapter in `boards/custom.cpp`.
+- 2026-12-09: Code organised by feature (`drive`, `intake`, `arm`, `climb`, `match`), mirrored one-to-one in the simulator's JS program.
+- Colour sensor sits in the intake throat, which every ball passes going in and out. Release is selective: feed one ball, read it, push it out (wanted) or pull it back into the hopper (kept, goes to the back of the queue).
+- The flag clip servo was replaced by a passive release (cam) to free a servo slot for the hopper gate.
+- Arduino Mega + TB6612 + PS2 for local rounds; ThingBot is required at the National Final.
+
+## Open questions (ask the organisers)
+- Height limit 500 mm including the climb hook vs. bar at 650 mm: how can a legal robot reach the bar?
+- ThingBot pinout, input ports (digital / analog / I²C), sensor supply voltage, whether it reports battery voltage.
+- Are ThingBot outputs rated for 8.4 V (full 2S pack) on servos and TT motors? How to power servos on the Mega build?
+- Bar diameter (the simulator assumes 25 mm).
+
+## Known issues
+- Hopper ball count can drift from the real contents in collect-all mode (seen in the simulator: counted 1+1, held 2+5). Release and purge still end correctly because they rely on the sensor.
+- `boards/thingbot.cpp` has TODO pins and an `#error` on purpose.
+- Never compiled in the real Arduino IDE or run on hardware; checked only with g++ against stub headers.
+- Not built yet: IMU (field-oriented drive, heading hold), IR line sensors, distance-based mountain release macro, settings on the ThingBot display.
+
+## Field and scoring facts used in the code
+- Field 2400 mm; balls Ø40: 100 orange, 200 green.
+- Orange in a Fire Zone = 5. Green on mountain Slot 1/2/3 = 5/10/15. Wrong place = −3.
+- Flag = 20, or 40 if all three slots of that mountain hold a green ball.
+- Climb multiplier: +0.05 contact, +0.10 Land, +0.20 Water. Match score = ⌈points × multiplier⌉.
+- Match = 10 s setup + 3:00; robots must stop at 3:00.

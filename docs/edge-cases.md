@@ -1,0 +1,57 @@
+# Tình huống đặc biệt
+
+Mỗi dòng: tình huống, robot làm gì, và đã được test chưa.
+
+Cột "Kiểm chứng":
+- **Test**: có trong `firmware/test/host_test.cpp` và `sim/test/fw_test.js`.
+- **Mô phỏng**: đã chạy trong trình mô phỏng.
+- **Chưa**: chưa kiểm chứng, cần thử trên robot thật.
+
+## Bóng và phễu
+
+| Tình huống | Robot làm gì | Kiểm chứng |
+|---|---|---|
+| Hút phải bóng sai màu | Roller quay ngược 0.3 s (`REJECT_MS`), nhổ bóng ra. Không đếm. | Test |
+| Phễu đầy (`HOPPER_CAP`) | Tự tắt hút, nhổ bóng tiếp theo ra, rung nhẹ báo đầy. | Test |
+| Cảm biến đọc ra màu lạ (`UNKNOWN`) | Khi hút có lọc màu: coi là sai màu, nhổ ra. Khi gom hết: đếm như bóng cam. | Test |
+| Giữ R2 nhưng phễu không còn bóng đúng màu | Đưa từng bóng qua cảm biến, kéo bóng sai màu vào lại. Sau khi mọi bóng đều bị giữ lại một vòng thì dừng. Không nhả nhầm. | Test |
+| Giữ R2 nhưng phễu rỗng | Sau 0.9 s không có bóng (`FEED_TIMEOUT_MS`): đặt số đếm về 0, log "release: hopper empty", đóng cổng. | Test |
+| Vẫn giữ R2 sau khi đã nhả xong | Đóng cổng và chờ thả nút. Thả rồi bấm lại mới nhả tiếp. | Test |
+| Số đếm sai (robot nghĩ không còn bóng xanh nhưng thật ra còn) | L2 (xả sai màu) **không** dựa vào số đếm, vẫn đưa từng bóng qua cảm biến. Khi cảm biến thấy bóng chưa được đếm, số đếm tự sửa. | Test |
+| Bóng kẹt ở cổ hút > 1.5 s (`JAM_MS`) | Roller quay ngược 0.4 s để gỡ, log "intake jam: reversing". | Test |
+| Kéo bóng vào lại (pha KEEP) mà roller hút luôn bóng dưới sàn | Roller kéo vào chậm (`INTAKE_KEEP` 0.5), không đủ để hút bóng sàn. | Mô phỏng |
+| Số đếm lệch dần so với thực tế (ví dụ đếm 1+1, thật ra 2+5) | **Chưa sửa.** Nhả và xả vẫn kết thúc đúng (dựa vào cảm biến), nhưng chip số bóng và cảnh báo đầy có thể sai. | Mô phỏng (lỗi đã thấy) |
+| Không lắp cảm biến màu | Nhả theo thời gian: 250 ms một bóng, mọi màu. Không lọc màu. | Test |
+
+## Tay cờ
+
+| Tình huống | Robot làm gì | Kiểm chứng |
+|---|---|---|
+| Bấm ✕ khi đang chạy nhanh | Tay cờ hạ với tốc độ 60°/s. Khi tay dưới 60°, tốc độ chạy bị giới hạn 50 % (`ARM_DOWN_CAP`). | Test |
+| Bấm D-pad ↑↓ khi tay không ở vị trí cắm | Bỏ qua (trim chỉ có tác dụng ở vị trí cắm). | Test |
+| Cờ rơi ngoài lỗ | Cờ nằm trên sàn. Robot không tự tránh: người lái phải đi vòng (cán qua = cảnh cáo P10). | Mô phỏng |
+
+## Leo thanh
+
+| Tình huống | Robot làm gì | Kiểm chứng |
+|---|---|---|
+| Bấm L2 + R2 lỡ tay | Chỉ vào chế độ leo, chưa chạy gì. Bấm lại L2 + R2 hoặc SELECT để thoát. | Test |
+| Bấm tự leo khi móc chưa chạm thanh | Không chạy tời, log "auto-climb: hook not on the bar". | Test |
+| Kéo tời bằng tay khi móc chưa chạm | Tời không chạy (khoá theo công tắc móc). | Test |
+| Robot đã treo (tời chạy ≥ 0.4 s) | Khoá bánh xe để không tự quay khi treo. | Test |
+| Đang tự leo mà người lái bấm ↑ hoặc ← → | Huỷ tự leo, chuyển sang điều khiển tay. | Test |
+| Móc chạm thanh rồi trượt ra khi đang kéo | Sau 0.4 s kéo, khoá không còn dựa vào công tắc (để công tắc rung không làm robot rơi). Người lái phải dừng. | Chưa |
+| Hết 3:00 khi đang treo | Tắt tời và động cơ trượt. Cóc cơ khí giữ robot. | Test (phần code) |
+
+## Trận đấu và tay cầm
+
+| Tình huống | Robot làm gì | Kiểm chứng |
+|---|---|---|
+| Chạm cần trong 10 s chuẩn bị | Đồng hồ robot **bắt đầu chạy** và sẽ dừng sớm. Không được chạm. | Test |
+| Chọn profile (START + nút hình) trước trận | Đồng hồ không chạy. | Test |
+| Hết 3:00 | Dừng mọi động cơ và roller. Tay cờ giữ góc hiện tại. Mọi nút bị bỏ qua. | Test |
+| Muốn chơi lại sau trận | Giữ SELECT + START 2 s: reset tất cả, giữ profile. | Test |
+| Mất tín hiệu PS2 > 100 ms | Dừng tất cả. Khi có tín hiệu lại thì chạy tiếp, đồng hồ trận vẫn chạy. | Test |
+| Tay cầm chưa kết nối lúc bật nguồn | Thử kết nối lại mỗi 1 s. Robot đứng yên cho đến khi có tín hiệu. | Chưa (cần phần cứng) |
+| Board khởi động lại giữa trận (sụt áp) | Đồng hồ trận về 3:00, chạy lại khi chạm cần. Board Mega in nguyên nhân khởi động lại. **Robot sẽ không dừng đúng 3:00 của trận.** Xem error-handling.md. | Chưa |
+| Hai đội dùng tay cầm cùng kênh, nhiễu | Gói tin hỏng bị bỏ qua. Nếu mất > 100 ms: dừng. | Chưa |

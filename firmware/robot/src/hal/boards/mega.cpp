@@ -1,0 +1,32 @@
+// boards/mega.cpp - Arduino Mega 2560 + 2x TB6612FNG + PS2 receiver.
+#include "../board.h"
+#if BOARD == BOARD_MEGA
+#include <Arduino.h>
+
+const BoardPins BOARD_PINS = {
+  "Arduino Mega 2560",
+  /* PS2 DAT CMD ATT CLK (power the receiver from 3.3 V!) */ 50, 51, 53, 52,
+  { // PWM pins avoid timer5 (used by Servo)
+    {2, 22, 23},   // FL  driver 1, channel A
+    {3, 24, 25},   // FR  driver 1, channel B
+    {5, 27, 28},   // RL  driver 2, channel A
+    {6, 29, 30},   // RR  driver 2, channel B
+  },
+  /* TB6612 STBY */ {26, 31},
+  /* servos ARM INTAKE GATE WINCH TRAVERSE */ {9, 10, 11, 12, 13},
+  /* hook switch */ 32,
+  /* battery: A0 through a 20k/10k divider */ A0, 5.0f / 1023.0f * 3.0f,
+  /* PWM full scale */ 255,
+};
+
+void board_begin() {
+  // Error handling: report why the board restarted (some bootloaders clear
+  // MCUSR first; then nothing prints). A brown-out means the battery sagged
+  // (weak pack, or several MG996Rs stalled at once).
+  uint8_t why = MCUSR; MCUSR = 0;
+  if (why & (1 << BORF)) Serial.println(F("RESET CAUSE: brown-out (battery sag!)"));
+  else if (why & (1 << WDRF)) Serial.println(F("RESET CAUSE: watchdog"));
+  else if (why & (1 << EXTRF)) Serial.println(F("RESET CAUSE: reset button"));
+}
+
+#endif // BOARD_MEGA

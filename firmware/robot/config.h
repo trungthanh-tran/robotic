@@ -1,0 +1,103 @@
+// config.h - QUICK CONFIG. Board choice, fitted hardware and every tuning
+// value, grouped by feature. This is the only file most teams need to edit.
+//
+// To move to ThingBot: change BOARD below, then fill in the pin table in
+// src/hal/boards/thingbot.cpp. If you have working code for the board
+// instead of a pin list, choose BOARD_CUSTOM and wrap it in
+// src/hal/boards/custom.cpp. No other file needs to change.
+//
+// The browser simulator copies these values into the `cfg` object at the top
+// of its program. Keep the two in sync when you tune.
+#pragma once
+#include <stdint.h>
+
+#define FW_VERSION "0.1.0"   // keep in step with /VERSION and CHANGELOG.md
+
+#define BOARD_MEGA     1   // Arduino Mega 2560 + 2x TB6612FNG + PS2 receiver
+#define BOARD_THINGBOT 2   // ThingBot (required at the National Final)
+#define BOARD_CUSTOM   3   // any board, through its own code (boards/custom.cpp)
+
+#ifndef BOARD
+#define BOARD BOARD_MEGA
+#endif
+
+// ---- Optional hardware (set to 0 if not fitted) ---------------------------
+#define HAS_COLOUR_SENSOR 1   // TCS34725 at the intake throat (I2C)
+#define HAS_HOOK_SWITCH   1   // microswitch inside the climb hook
+#define HAS_BATTERY_SENSE 0   // Mega only: divider 20k/10k into A0 (ask BTC first)
+#define DEBUG_SERIAL      1   // print status at 115200 baud
+
+namespace cfg {
+
+// ---- Loop -----------------------------------------------------------------
+constexpr uint16_t LOOP_MS        = 20;    // 50 Hz control loop
+constexpr uint16_t PAD_TIMEOUT_MS = 100;   // no PS2 packet -> stop everything
+constexpr uint16_t SOFT_START_MS  = 300;   // outputs held off after power-up
+
+// ---- Drive (mecanum, X pattern) --------------------------------------------
+constexpr float DEADZONE     = 0.08f;
+constexpr float RAMP_TAU_S   = 0.20f;  // first-order ramp on wheel power
+constexpr float PRECISION    = 0.30f;  // L1 held
+constexpr float ARM_DOWN_CAP = 0.50f;  // speed cap while the arm is lowered
+// Flip a wheel if it spins backwards on "forward". Order: FL, FR, RL, RR.
+constexpr bool MOTOR_INVERT[4] = {false, true, false, true};
+
+// ---- Arm (MG996R 180 deg) ---------------------------------------------------
+constexpr float ARM_UP       = 90.0f;   // flag upright (starting pose)
+constexpr float ARM_PLANT    = 21.0f;   // flag base over the summit hole
+constexpr float ARM_STOW     = 110.0f;  // folded back, out of the way
+constexpr float ARM_RATE_DPS = 60.0f;   // slow enough that the flag doesn't swing
+constexpr float ARM_TRIM_DEG = 2.0f;    // D-pad step at PLANT
+constexpr float ARM_TRIM_MAX = 12.0f;
+constexpr float ARM_LOWERED  = 60.0f;   // below this the speed cap applies
+
+// ---- Intake roller (SG90 360) + hopper gate (SG90 180) ---------------------
+constexpr float   INTAKE_IN      = 1.0f;
+constexpr float   INTAKE_RELEASE = -0.40f;  // gentle, Fire Zone has no walls
+constexpr float   INTAKE_REJECT  = -1.0f;
+constexpr uint16_t REJECT_MS     = 300;     // spit a wrong-colour ball
+constexpr uint8_t  HOPPER_CAP    = 12;
+constexpr uint16_t RELEASE_MS_PER_BALL = 250;
+constexpr float   GATE_CLOSED = 0.0f;
+constexpr float   GATE_OPEN   = 70.0f;
+// Selective release: each ball is fed to the colour sensor, then pushed out
+// (wanted colour) or pulled back into the hopper (kept) for KEEP_MS.
+constexpr uint16_t KEEP_MS         = 250;
+constexpr float    INTAKE_KEEP     = 0.5f;  // gentle pull-back: too slow to grab floor balls
+constexpr uint16_t FEED_TIMEOUT_MS = 900;   // no ball arrives: hopper is empty
+constexpr uint16_t JAM_MS          = 1500;  // ball stuck at the sensor this long = jam
+constexpr bool     SORT_AT_INTAKE  = true;  // start-up value; D-pad LEFT toggles
+
+// ---- Colour classification (calibrate with DEBUG_SERIAL) --------------------
+constexpr uint16_t BALL_MIN_CLEAR = 120;   // below this: no ball in the throat
+constexpr float    ORANGE_R_OVER_G = 1.25f;
+constexpr float    GREEN_G_OVER_R  = 1.05f;
+
+// ---- Climb (MG996R 360 winch + MG996R 360 traverse) ------------------------
+constexpr float    WINCH_UP        = 1.0f;   // never driven down: ratchet holds
+constexpr float    TRAVERSE_SPEED  = 0.8f;
+constexpr uint16_t LIFT_LOCKOUT_MS = 400;    // winch time until wheels leave floor
+constexpr uint16_t AUTO_LIFT_MS    = 2500;   // auto-climb: winch time
+constexpr uint16_t AUTO_TRAVERSE_MS = 3000;  // auto-climb: traverse time
+
+// ---- Match -------------------------------------------------------------------
+constexpr uint16_t MATCH_S      = 180;  // 3:00
+constexpr uint16_t WARN_CLIMB_S = 150;  // rumble at 0:30 left
+constexpr uint16_t WARN_END_S   = 175;  // pulses from 0:05 left
+constexpr uint16_t RESET_HOLD_MS = 2000; // SELECT+START after the match
+
+// ---- Quick-config profiles ----------------------------------------------------
+// Before the match (timer not started), hold START and press a face button:
+//   TRIANGLE = 0, CIRCLE = 1, CROSS = 2, SQUARE = 3. Rumble confirms.
+struct Profile { const char* name; float speed; float rampTau; bool targetOrange; bool sortAtIntake; };
+constexpr Profile PROFILES[4] = {
+  {"balanced",       1.00f, 0.20f, true,  true },   // default
+  {"fire runner",    1.00f, 0.15f, true,  true },   // orange only, snappier
+  {"mountain sower", 0.85f, 0.22f, false, false},   // collect all, release green
+  {"rookie driver",  0.60f, 0.35f, true,  true },   // slower and smoother
+};
+
+// ---- Battery -------------------------------------------------------------------
+constexpr float BATT_WARN_V = 7.0f;
+
+} // namespace cfg

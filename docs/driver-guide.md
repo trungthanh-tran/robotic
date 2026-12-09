@@ -1,0 +1,75 @@
+# Hướng dẫn người lái
+
+## 1. Tay cầm PS2
+
+Có hai chế độ: **bình thường** và **leo** (bật/tắt bằng L2 + R2 cùng lúc).
+
+| Nút | Chế độ bình thường | Chế độ leo |
+|---|---|---|
+| Cần trái | chạy tiến/lùi/ngang (mecanum) | chạy (bị khoá khi robot đã treo) |
+| Cần phải (trục X) | xoay | xoay |
+| L1 (giữ) | chậm 30 % để căn chỉnh | chậm 30 % |
+| R1 | bật/tắt hút bóng | bật/tắt hút bóng |
+| R2 (giữ) | **nhả bóng đúng màu mục tiêu** (chỉ màu đó) | — |
+| L2 (giữ) | **xả bóng sai màu** (chỉ màu không phải mục tiêu) | — |
+| L2 + R2 | vào chế độ leo | thoát chế độ leo |
+| SELECT | đổi màu mục tiêu Cam ↔ Xanh | thoát chế độ leo |
+| START | nhả **hết** bóng đúng màu (không cần giữ) | **tự leo** (kéo tời rồi trượt dọc thanh) |
+| △ / ✕ / ○ | tay cờ: dựng lên / cắm cờ / thu gọn | như bình thường |
+| D-pad ↑ ↓ | chỉnh góc tay cờ ±2° (chỉ khi ở vị trí cắm cờ) | ↑ = kéo tời |
+| D-pad ← | bật/tắt **lọc màu khi hút** (tắt = gom hết) | ← → = trượt dọc thanh |
+| □ (giữ) | nhổ bóng ra (roller quay ngược hết tốc) | như bình thường |
+
+Rung tay cầm:
+- 1 lần rung dài lúc **còn 0:30**: đi leo ngay.
+- Rung ngắt quãng **5 giây cuối**.
+- Rung ngắn mỗi giây: phễu đầy, hút đã tự tắt.
+- Rung mạnh khi chọn profile trước trận: đã nhận profile.
+
+## 2. Quy trình một trận
+
+**Trong Pit (trước khi gọi tên):**
+1. Pin đã sạc đầy, đo ≥ 8.2 V. Pin còn lại để sạc tiếp, ghi số vào sổ.
+2. Bật nguồn, chờ đèn tay cầm PS2 sáng đứng (đã kết nối).
+3. Chọn profile: giữ START + bấm △ / ○ / ✕ / □ (xem [quick-config.md](quick-config.md)). Tay cầm rung = đã nhận.
+4. Kiểm tra nhanh 30 giây: chạy 4 hướng, hút 1 bóng mỗi màu (bóng sai màu phải bị nhổ ra), tay cờ △ ✕ ○.
+5. **Reset sau khi kiểm tra:** đồng hồ trận đã chạy từ lần chạm cần đầu tiên. Tắt/bật nguồn lại (hoặc chờ hết 3:00 rồi giữ SELECT + START 2 giây).
+
+**Trên sân:**
+1. Đặt robot trong khu xuất phát, kích thước ≤ 300 × 300 × 500 mm, cờ dựng (tay cờ ở △).
+2. 10 giây chuẩn bị: **không chạm tay cầm**. Chạm cần là đồng hồ 3:00 của robot bắt đầu chạy.
+3. Khi trọng tài cho bắt đầu: đẩy cần, đồng hồ robot chạy cùng đồng hồ trận.
+4. Còn 0:30 (rung): đi về thanh leo của đội mình, bắt đầu từ **vùng Đất**.
+5. 3:00: robot tự dừng mọi động cơ. Thả tay cầm, không bấm gì.
+
+## 3. Ghi điểm nhanh
+
+Điểm trận = ⌈điểm nhiệm vụ × (1 + thưởng leo)⌉. Thưởng leo nhân với **mọi** điểm, nên leo được là lời nhất.
+
+| Ưu tiên | Việc | Điểm | Mẹo |
+|---|---|---|---|
+| 1 | **Leo vùng Nước** | ×1.20 tổng điểm | Tập riêng tự leo (START trong chế độ leo) đến khi thành công 9/10 lần. Đến thanh lúc 0:30, không muộn hơn. |
+| 2 | Slot 3 của núi | 15 / bóng xanh | Ít chỗ (6–10 bóng) nhưng điểm gấp 3 Slot 1. Nhả bóng xanh ở Slot 3 trước. |
+| 3 | Cờ 40 điểm | 40 thay vì 20 | Cần ≥ 1 bóng xanh ở **cả 3 slot** của cùng một núi. **Cắm cờ sau cùng**, sau khi đã có đủ 3 slot. |
+| 4 | Bóng cam ở Fire Zone | 5 / bóng | Dễ nhất, Fire Zone gần chỗ thả bóng. Nhả nhẹ (R2) vì Fire Zone không có tường. |
+| 5 | Slot 2, Slot 1 | 10 / 5 mỗi bóng | Lấp sau khi Slot 3 đầy. |
+
+Chiến thuật đề xuất (profile "balanced"):
+1. 0:00–1:30: mục tiêu **Cam**, hút có lọc màu, nhả ở Fire Zone. Ghi điểm nhanh, ít rủi ro.
+2. 1:30–2:30: bấm SELECT đổi sang **Xanh**, gom và rải lên núi (Slot 3 → 2 → 1), rồi cắm cờ.
+3. 2:30: leo.
+
+Muốn gom thật nhanh: bấm D-pad ← (tắt lọc màu), hút hết mọi bóng, rồi phân loại khi nhả: R2 nhả màu mục tiêu, L2 xả màu còn lại ở chỗ không bị trừ điểm (ví dụ khu xuất phát để Human Player nhặt).
+
+## 4. Tránh lỗi mất điểm
+
+| Lỗi | Hậu quả | Cách tránh (robot đã hỗ trợ) |
+|---|---|---|
+| Bóng cam trên núi / bóng xanh trong Fire Zone | −3 mỗi bóng | Lọc màu khi hút (mặc định bật). R2 chỉ nhả màu mục tiêu. Nhìn chip "Màu mục tiêu" trước khi nhả. |
+| Nhả nhầm màu do quên đổi mục tiêu | −3 mỗi bóng | Đổi mục tiêu (SELECT) **trước khi** đến chỗ nhả, không phải lúc đang nhả. |
+| Robot còn chạy sau 3:00 | cảnh cáo / phạt (G12) | Robot tự dừng ở 3:00 theo đồng hồ riêng. Đừng chạm cần trong 10 s chuẩn bị, nếu không đồng hồ robot chạy sớm và dừng sớm. |
+| Cờ rơi, robot cán qua cờ | cảnh cáo (P10) | Tay cờ chỉ thả cờ ở góc cắm. Khi tay cờ hạ thấp, tốc độ bị giới hạn 50 %. Cờ rơi thì đi vòng. |
+| Bám thanh ở vùng Nước ngay từ đầu | không được thưởng leo | Luôn móc thanh ở **vùng Đất**, rồi mới trượt sang Nước. |
+| Rơi khỏi thanh sau khi tắt nguồn | mất thưởng leo | Cơ cấu cóc (ratchet) giữ ≥ 5 s sau khi tắt nguồn. Code không bao giờ chạy tời xuống. |
+| Mất kết nối PS2 | robot đứng yên | Robot tự dừng sau 100 ms mất tín hiệu và chạy lại khi có tín hiệu. Giữ tay cầm gần, tránh để dây ăng-ten bị che. |
+| Kích thước vượt 500 mm khi thi đấu | phạt | Tay cờ ở vị trí cắm vươn ra trước: tính kỹ chiều dài tay cờ (xem [layout.md](layout.md)). |

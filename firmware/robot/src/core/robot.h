@@ -1,0 +1,41 @@
+// core/robot.h - the controller's commands and the robot's status, shared by
+// every feature, plus the entry points the sketch calls.
+#pragma once
+#include "../hal/hal.h"
+
+// What the driver asked for this tick, decoded from the gamepad (controls.cpp).
+// The simulator builds the same struct from keyboard / gamepad input.
+struct Cmd {
+  float vx, vy, w;          // drive, -1..1 (vx forward, vy right, w clockwise)
+  bool precision;           // L1
+  bool intakeToggle;        // R1 pressed
+  bool release;             // R2 held: release TARGET-colour balls only
+  bool purge;               // L2 held alone: release WRONG-colour balls only
+  bool releaseAll;          // START pressed (normal mode): all target balls
+  bool spit;                // SQUARE held: reverse roller, no sorting
+  bool targetToggle;        // SELECT pressed (normal mode)
+  bool sortToggle;          // D-pad LEFT pressed: sort at intake on/off
+  bool armUp, armPlant, armStow;  // TRIANGLE / CROSS / CIRCLE pressed
+  int8_t armTrim;           // D-pad up/down pressed: +1 / -1 (normal mode)
+  bool climbToggle;         // L2+R2 together, or SELECT in climb mode
+  bool winchUp;             // D-pad up held (climb mode)
+  int8_t traverse;          // D-pad right/left held: +1 / -1 (climb mode)
+  bool autoClimb;           // START pressed (climb mode)
+  bool anyInput;            // any stick or button: starts the match timer
+};
+
+struct Status {
+  bool  padOk, failsafe, matchRunning, matchOver, climbMode, lifted, targetOrange, sortAtIntake;
+  uint8_t hopper, nOrange, nGreen, profile;   // what the robot believes is in the hopper
+  float armDeg, secondsLeft;
+  float wheel[4];
+};
+
+Cmd  decodePad(const Pad& pad, uint16_t prevHeld, bool climbMode);   // controls.cpp
+void robot_begin();
+void robot_step(const Pad& pad, bool padOk, uint32_t now);
+const Status& robot_status();
+void robot_reset();   // new match
+
+// small shared helpers
+inline float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }

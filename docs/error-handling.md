@@ -1,0 +1,66 @@
+# Xử lý lỗi
+
+Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm gì.
+
+## Robot báo lỗi ở đâu
+
+- **Serial Monitor** (115200 baud, `DEBUG_SERIAL 1`): log sự kiện và một dòng trạng thái mỗi 0.5 s:
+  `pad=1 fs=0 t=142 hop=5(or3 gr2) tgt=OR sort=1 arm=90 climb=0 lift=0 P0`
+  (tay cầm OK, failsafe, giây còn lại, số bóng, màu mục tiêu, lọc màu, góc tay cờ, chế độ leo, đã treo, profile)
+- **Rung tay cầm**: báo đầy phễu, 0:30, 5 giây cuối, pin yếu (nếu có đo pin), nhận profile.
+- **Trình mô phỏng**: cùng log trong ô "Serial monitor" ở tab "Mã robot".
+
+## Log và ý nghĩa
+
+| Log | Nghĩa | Đội làm gì |
+|---|---|---|
+| `board: Arduino Mega 2560` | Khởi động bình thường | — |
+| `RESET CAUSE: brown-out (battery sag!)` | Board khởi động lại do sụt áp | Pin yếu hoặc nhiều MG996R bị kẹt cùng lúc. Sạc pin, kiểm tra cơ cấu kẹt. |
+| `RESET CAUSE: watchdog` | Code bị treo (chưa dùng watchdog, nên không mong gặp) | Báo người viết code |
+| `RESET CAUSE: reset button` | Bấm nút reset | — |
+| `PS2 not found, error N` | Không thấy bộ thu PS2 | Kiểm tra dây DAT/CMD/ATT/CLK, nguồn 3.3 V, bật tay cầm. Robot tự thử lại mỗi 1 s. |
+| `TCS34725 not found: colour sorting off` | Không thấy cảm biến màu | Kiểm tra dây I²C (SDA/SCL) và nguồn. Không lọc được màu: đổi chiến thuật hoặc đặt `HAS_COLOUR_SENSOR 0`. |
+| `intake jam: reversing` | Bóng kẹt ở cổ hút > 1.5 s, roller tự quay ngược | Nếu lặp lại liên tục: kiểm tra khe hở cổ hút, bóng móp. |
+| `release: hopper empty` | Không còn bóng tới cảm biến | Bình thường khi phễu rỗng. Nếu phễu còn bóng: đáy phễu chưa đủ dốc, hoặc tăng `FEED_TIMEOUT_MS`. |
+| `auto-climb: hook not on the bar` | Tự leo bị huỷ vì móc chưa chạm thanh | Căn lại vị trí, thử lại. Nếu móc đã chạm mà vẫn báo: kiểm tra công tắc móc. |
+| `match over: outputs stopped` | Hết 3:00 | — |
+| `profile N: tên` | Đã chọn profile | — |
+| `reset` | Đã reset sau trận | — |
+
+## Lỗi robot tự xử lý
+
+| Lỗi | Phát hiện | Robot làm |
+|---|---|---|
+| Mất tín hiệu PS2 | Không có gói tin > 100 ms | Dừng mọi động cơ, roller, tời. Chạy lại khi có tín hiệu. |
+| Bộ thu PS2 chưa sẵn sàng | Lỗi cấu hình khi khởi động | Thử lại mỗi 1 s, robot đứng yên. |
+| Mới bật nguồn | 300 ms đầu | Giữ mọi đầu ra ở 0 (tránh giật khi nguồn chưa ổn định). |
+| Thiếu cảm biến màu | `tcs.begin()` lỗi | Coi như không có bóng: không đếm, không nhổ bóng. Vẫn hút và nhả được bằng tay (□ để nhổ). |
+| Bóng kẹt | Bóng ở cổ hút > `JAM_MS` | Quay ngược 0.4 s. |
+| Phễu rỗng khi nhả | Không có bóng > `FEED_TIMEOUT_MS` | Dừng nhả, đặt số đếm về 0. |
+| Số đếm thiếu | Cảm biến thấy bóng chưa đếm | Tự cộng vào số đếm. |
+| Móc chưa chạm thanh | Công tắc móc mở | Không cho chạy tời. |
+| Hết giờ | Đồng hồ robot ≥ 3:00 | Dừng tất cả, bỏ qua mọi nút. |
+| Giá trị điều khiển ngoài khoảng | Mọi lệnh | Giới hạn: động cơ −1..1, servo 0–180°. |
+
+## Lỗi robot **không** tự xử lý được
+
+| Lỗi | Hậu quả | Phòng tránh |
+|---|---|---|
+| Board khởi động lại giữa trận | Đồng hồ robot bắt đầu lại, robot có thể chạy quá 3:00 (bị phạt G12) | Pin đầy mỗi trận. Không cho nhiều servo MG996R kẹt cùng lúc. Nếu xảy ra: người lái tự dừng ở 3:00 theo đồng hồ trọng tài. |
+| Một bánh không quay (đứt dây, hỏng hộp số) | Robot chạy lệch | Kiểm tra 4 hướng trước mỗi trận. Mang động cơ dự phòng (R08 cho phép thay cùng loại). |
+| Cảm biến màu đọc sai do ánh sáng | Nhả nhầm màu, −3 mỗi bóng | Hiệu chỉnh tại sân (quick-config.md §3), ống che sáng. |
+| Công tắc móc hỏng (luôn mở) | Không leo được | Đặt `HAS_HOOK_SWITCH 0` và nạp lại (leo bằng mắt). |
+| Công tắc móc hỏng (luôn đóng) | Tời chạy khi móc chưa chạm, có thể kéo hỏng cơ cấu | Kiểm tra công tắc trước trận: bấm tay vào móc, xem log. |
+| Số đếm bóng lệch | Chip số bóng sai, cảnh báo đầy sai | Tin vào mắt, không tin số đếm. Lỗi đã biết, chưa sửa. |
+| Pin yếu | Robot chậm dần, dễ sụt áp | Đo pin trước trận (≥ 8.2 V). Đo pin trong code chỉ có khi lắp cầu phân áp. |
+
+## Kiểm tra trước trận (2 phút)
+
+1. Pin ≥ 8.2 V.
+2. Log khởi động không có `RESET CAUSE: brown-out`, `PS2 not found`, `TCS34725 not found`.
+3. Chạy tiến, lùi, ngang trái, ngang phải, xoay: đúng hướng.
+4. Hút 1 cam + 1 xanh với mục tiêu Cam: bóng xanh bị nhổ ra, log `hop=1(or1 gr0)`.
+5. Giữ R2: bóng cam ra.
+6. △ ✕ ○: tay cờ đúng góc.
+7. Chế độ leo: bấm tay vào công tắc móc, ↑ thì tời quay. Thả công tắc thì tời không quay.
+8. Tắt/bật nguồn lại để đồng hồ trận về 3:00, chọn profile.

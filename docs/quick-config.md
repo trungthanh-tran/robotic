@@ -1,0 +1,75 @@
+# Cấu hình nhanh
+
+Có hai mức:
+1. **Profile trên tay cầm** (không cần máy tính): chọn ngay trước trận.
+2. **`config.h`** (cần nạp lại code): mọi giá trị chỉnh được nằm trong một file này.
+
+## 1. Profile trên tay cầm
+
+Trước khi đồng hồ trận chạy (vừa bật nguồn, hoặc sau khi reset): **giữ START, bấm một nút hình**. Tay cầm rung = đã nhận. Các lần bấm này **không** làm đồng hồ chạy.
+
+| Nút | Profile | Tốc độ | Độ mượt (ramp) | Màu mục tiêu | Lọc màu khi hút | Khi nào dùng |
+|---|---|---|---|---|---|---|
+| START + △ | 0 `balanced` | 100 % | 0.20 s | Cam | Bật | Mặc định |
+| START + ○ | 1 `fire runner` | 100 % | 0.15 s (nhanh hơn) | Cam | Bật | Chỉ đánh Fire Zone, người lái quen tay |
+| START + ✕ | 2 `mountain sower` | 85 % | 0.22 s | Xanh | **Tắt** (gom hết) | Chuyên rải núi, phân loại khi nhả |
+| START + □ | 3 `rookie driver` | 60 % | 0.35 s (rất mượt) | Cam | Bật | Người lái mới, sàn trơn |
+
+Profile **giữ nguyên** khi reset (SELECT + START 2 s sau trận), nhưng về profile 0 khi tắt nguồn.
+
+Trong trận vẫn đổi được màu mục tiêu (SELECT) và lọc màu (D-pad ←). Profile chỉ là điểm xuất phát.
+
+## 2. `config.h`
+
+File: `firmware/robot/config.h`. Sửa, lưu, nạp lại. Trình mô phỏng có cùng các giá trị trong object `cfg` ở đầu tab "Mã robot", nên thử trên mô phỏng trước rồi chép số sang `config.h`.
+
+### Phần cứng đang lắp
+
+| Cài đặt | Mặc định | Đặt 0 khi |
+|---|---|---|
+| `BOARD` | `BOARD_MEGA` | Đổi sang `BOARD_THINGBOT` hoặc `BOARD_CUSTOM` (xem firmware/README.md) |
+| `HAS_COLOUR_SENSOR` | 1 | Chưa lắp cảm biến màu. Khi đó nhả bóng theo thời gian (`RELEASE_MS_PER_BALL`) và không lọc màu được. |
+| `HAS_HOOK_SWITCH` | 1 | Chưa lắp công tắc trong móc. Khi đó tời chạy mà không cần biết móc đã chạm thanh chưa: cẩn thận. |
+| `HAS_BATTERY_SENSE` | 0 | Đặt 1 khi đã lắp cầu phân áp (và BTC cho phép). Rung cảnh báo khi pin < `BATT_WARN_V`. |
+| `DEBUG_SERIAL` | 1 | In trạng thái mỗi 0.5 s ra Serial Monitor (115200). Để 1 khi tập, có thể để 1 cả khi thi. |
+
+### Các giá trị hay chỉnh
+
+| Triệu chứng | Chỉnh | Hướng |
+|---|---|---|
+| Một bánh quay ngược khi đẩy tiến | `MOTOR_INVERT[4]` (thứ tự FL, FR, RL, RR) | Đảo `true`/`false` của bánh đó |
+| Robot trượt bánh khi tăng tốc | `RAMP_TAU_S` hoặc `rampTau` của profile | Tăng (0.25–0.35) |
+| Robot ì, phản ứng chậm | `RAMP_TAU_S` | Giảm (0.12–0.15) |
+| Robot tự trôi khi thả cần | `DEADZONE` | Tăng lên 0.10–0.12 |
+| Cờ không vào lỗ đỉnh núi | `ARM_PLANT` | Chỉnh từng 1–2°. Trong trận dùng D-pad ↑↓ (±2°, tối đa ±12°). |
+| Cờ lắc khi tay hạ | `ARM_RATE_DPS` | Giảm (40–50) |
+| Bóng văng khỏi Fire Zone khi nhả | `INTAKE_RELEASE` | Gần 0 hơn (−0.3) |
+| Phễu chứa được nhiều/ít hơn 12 | `HOPPER_CAP` | Đặt đúng số bóng phễu chứa |
+| Báo kẹt bóng sai (bóng chỉ đi chậm) | `JAM_MS` | Tăng (2000) |
+| "release: hopper empty" khi phễu còn bóng | `FEED_TIMEOUT_MS` | Tăng (1200), hoặc tăng độ dốc đáy phễu |
+| Tự leo dừng trước khi qua vạch | `AUTO_TRAVERSE_MS` | Tăng |
+| Tự leo chưa nhấc bánh khỏi sàn | `AUTO_LIFT_MS`, `LIFT_LOCKOUT_MS` | Tăng |
+
+### Tạo profile riêng
+
+Sửa một dòng trong `PROFILES`, ví dụ:
+
+```cpp
+{"fire runner", 1.00f, 0.15f, true, true},
+//  tên          tốc độ ramp  Cam?  lọc màu?
+```
+
+## 3. Hiệu chỉnh cảm biến màu (bắt buộc ở mỗi sân mới)
+
+Ánh sáng sân khác nhau, nên làm lại khi đến địa điểm thi.
+
+1. Nạp code với `DEBUG_SERIAL 1`, mở Serial Monitor 115200.
+2. Tạm thêm dòng in số đo thô trong `hal_ballColour()` (`src/hal/hal_common.cpp`): `r, g, b, c`.
+3. Đo ba trường hợp, mỗi trường hợp 10 lần: không có bóng, bóng cam, bóng xanh.
+4. Đặt:
+   - `BALL_MIN_CLEAR`: giữa giá trị `c` lớn nhất khi **không có bóng** và nhỏ nhất khi **có bóng**.
+   - `ORANGE_R_OVER_G`: nhỏ hơn tỉ lệ r/g nhỏ nhất của bóng cam khoảng 10 %.
+   - `GREEN_G_OVER_R`: nhỏ hơn tỉ lệ g/r nhỏ nhất của bóng xanh khoảng 10 %.
+5. Xoá dòng in thô, nạp lại, thử 20 bóng: không được nhầm quả nào.
+
+Nếu cảm biến hay trả về `UNKNOWN`: che chắn ánh sáng ngoài (ống che màu đen quanh cảm biến) và giữ khoảng cách cảm biến–bóng cố định 5–10 mm.

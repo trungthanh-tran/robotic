@@ -1,0 +1,6 @@
+*.exe
+*.o
+build/
+node_modules/
+.vscode/
+*.log

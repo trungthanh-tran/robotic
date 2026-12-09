@@ -1,0 +1,88 @@
+# Bố trí linh kiện trên robot
+
+Kích thước theo luật:
+- Lúc xuất phát: ≤ 300 × 300 × 500 mm (không tính cờ).
+- Khi thi đấu: **một** chiều được vươn tới 500 mm, chiều kia ≤ 300 mm, cao ≤ 500 mm **kể cả móc leo**.
+
+Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện thật.
+
+## 1. Nhìn từ trên xuống
+
+```
+                 ĐẦU ROBOT (hướng tiến)
+   ┌──────────────────────────────────────────┐  ─┐
+   │ ███ ROLLER HÚT (SG90 360°, S2) ███        │   │ 0–50 mm
+   │        ┌──────────┐                       │   │
+   │  [FL]  │ CỔ HÚT    │ ◄ cảm biến màu        │  [FR]   50–90 mm
+   │        │ (1 bóng)  │   TCS34725 + ống che  │
+   │        └────┬─────┘                       │
+   │        CỔNG PHỄU (SG90 180°, S3)           │
+   │   ┌───────────────────────────┐           │   90–220 mm
+   │   │ PHỄU 12 bóng, đáy dốc     │           │
+   │   │ về phía cổ hút (≥ 10°)    │  ⊕ trục   │
+   │   └───────────────────────────┘  tay cờ   │
+   │     [PS2 thu]   [BOARD]   (IMU sau này)   │
+   │  [RL] ═══ PIN 2×18650 (thấp, giữa) ═══ [RR]│   220–300 mm
+   │              [CÔNG TẮC NGUỒN]              │
+   └──────────────────────────────────────────┘  ─┘
+           300 mm                    ĐUÔI
+```
+
+| Linh kiện | Vị trí | Lý do |
+|---|---|---|
+| 4 động cơ TT + bánh mecanum 65 mm | 4 góc, bánh lắp theo **hình X** khi nhìn từ trên (con lăn bánh trước-trái và sau-phải song song) | Đúng công thức trộn trong code. Sai hình X thì robot không chạy ngang được. |
+| Roller hút (S2) | Ngang đầu robot, cách sàn bằng ~ 1/2 đường kính bóng (≈ 20 mm) | Kẹp bóng Ø40 vào cổ hút. Roller bọc cao su/ống silicon. |
+| Cổ hút + cảm biến màu | Ngay sau roller, chính giữa, rộng vừa **một** bóng (≈ 44 mm) | Mọi bóng vào và ra đều đi qua cảm biến: lọc khi hút và chọn màu khi nhả. Cảm biến cách bóng 5–10 mm, có ống che sáng màu đen. |
+| Cổng phễu (S3) | Giữa phễu và cổ hút | Đóng: bóng ở yên trong phễu. Mở + roller quay ngược: từng bóng lăn xuống cảm biến rồi ra ngoài. |
+| Phễu | Giữa thân, đáy dốc về phía cổ hút | Bóng tự lăn tới cổng. Đáy phẳng là nguyên nhân chính của lỗi "hopper empty" giả. |
+| Tay cờ (MG996R 180°, S1) | Trục quay ở giữa, hơi về phía trước, trên phễu | Tay quay ra trước để cắm cờ. Khi cắm, đầu tay vươn ra trước: tổng chiều dài robot phải ≤ 500 mm. |
+| Board (Mega/ThingBot) | Giữa thân, phía trên pin | Dây tới 4 góc ngắn như nhau. Cổng USB quay ra mép để nạp code không cần tháo. |
+| Bộ thu PS2 | Cao, xa động cơ, không bị kim loại che | Giảm mất tín hiệu. |
+| Pin 2×18650 | Thấp nhất, giữa, hộp pin chắc chắn | Trọng tâm thấp và ở giữa: chạy ổn, treo cân. |
+| Công tắc nguồn | Mép sau, dễ bấm | Luật bắt buộc có công tắc. Trọng tài phải tắt được nhanh. |
+
+## 2. Nhìn từ bên cạnh
+
+```
+     cao ≤ 500 mm (kể cả móc)
+            ┌─┐ ◄ MÓC LEO + công tắc trong móc
+            │ │   bánh trượt (MG996R 360°, S5) chạy trên thanh
+            │ │
+            │ │ ◄ CỘT LEO, tời kéo (MG996R 360°, S4) + bánh cóc
+   tay cờ   │ │
+  ◄═══════⊕ │ │
+  roller    │ │
+  ◎ ┌───────┴─┴──────────┐
+    │ phễu ▼  board  pin │
+    └──◯──────────────◯──┘
+```
+
+| Linh kiện | Vị trí | Lý do |
+|---|---|---|
+| Cột leo + móc | **Thẳng trên trọng tâm** robot | Khi treo, robot không bị nghiêng, móc không trượt khỏi thanh. |
+| Tời (S4) | Chân cột, thấp | Thấp thì trọng tâm thấp. Có **bánh cóc cơ khí**: tời chỉ kéo lên, cóc giữ robot ≥ 5 s sau khi tắt nguồn (P13). Không dùng lò xo, dây thun (RC04). |
+| Động cơ trượt (S5) | Trong móc, bánh lăn trên thanh | Trượt từ vùng Đất sang vùng Nước. |
+| Công tắc móc | Đáy trong của móc | Chỉ đóng khi thanh nằm đúng trong móc, để code biết khi nào được kéo tời. |
+
+**Chưa giải quyết được:** luật giới hạn cao 500 mm (kể cả móc), nhưng thanh leo cao 650 mm. Robot không thể chạm thanh khi bánh còn trên sàn nếu tuân theo luật viết. **Hỏi BTC trước khi làm cơ cấu leo** (robot-features.md §6).
+
+## 3. Đi dây
+
+| Nhóm | Gợi ý |
+|---|---|
+| Động cơ | Dây xoắn đôi, ngắn, buộc dọc khung. Đánh dấu FL/FR/RL/RR ở cả hai đầu. |
+| Servo | Dây nối dài có khoá. Dán nhãn S1–S5 đúng thứ tự trong code: ARM, INTAKE, GATE, WINCH, TRAVERSE. |
+| Cảm biến | Đi xa dây động cơ (nhiễu). I²C ngắn ≤ 30 cm. |
+| Nguồn | Dây đỏ/đen to hơn dây tín hiệu. Công tắc nằm trên dây dương, ngay sau pin. |
+
+## 4. Góp ý thiết kế
+
+1. **Làm cổ hút trước tiên.** Cả lọc màu khi hút lẫn nhả chọn màu đều dựa vào việc từng bóng một đi qua cảm biến. Cổ hút rộng quá thì hai bóng đi cùng lúc, đếm sai.
+2. **Đáy phễu dốc ≥ 10°** về cổng. Thử với 12 bóng: mở cổng, bóng phải tự lăn hết.
+3. **Roller bọc mềm, khoảng hở chỉnh được** (lỗ ô-van) để tinh chỉnh độ kẹp bóng.
+4. **Tay cờ nhẹ**, dùng nhựa in 3D hoặc mica. Tay nặng làm MG996R rung và tốn điện.
+5. **Không để nhiều servo MG996R kẹt cùng lúc** (tay cờ, tời, trượt). Mỗi cái kẹt kéo ~ 2.5 A, đủ làm sụt áp và khởi động lại board giữa trận.
+6. **Dễ thay thế:** động cơ và servo bắt bằng vít, không dán keo, để thay trong Pit trong 5 phút.
+7. **Trọng tâm thấp:** pin và board thấp nhất có thể. Robot bị đẩy (luật cho phép va chạm) không bị lật.
+8. **Kiểm tra kích thước ở mọi tư thế:** tay cờ ở △, ✕, ○ và khi treo. Dùng khung đo 300 × 300 × 500 mm.
+9. Chừa chỗ cho **IMU** ở chính giữa thân (giữ hướng, lái theo sân) và **2 cảm biến IR** dưới đầu robot (nhận vạch Fire Zone). Code chưa dùng, nhưng sẽ cần.
