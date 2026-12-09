@@ -191,6 +191,9 @@ constexpr uint16_t RESET_HOLD_MS = 2000; // SELECT+START held: reset the match (
 // while the match runs (about 180 one-byte writes per match; EEPROM lasts 100 000).
 constexpr uint16_t RESUME_GAP_MS = 1500 + (HAS_IMU ? IMU_CAL_MS : 0); // time lost while the board restarts (bootloader + start-up + IMU calibration)
 constexpr uint16_t NV_MATCH_ADDR = 0;    // 3 bytes: magic, seconds, check
+// "Robot hangs" survives a restart too: written once when the lift lockout is
+// reached, erased with the timer. After a resume the drive stays locked.
+constexpr uint16_t NV_CLIMB_ADDR = 3;    // 3 bytes: magic, hanging, check
 
 // ---- Status display (HAS_DISPLAY) ------------------------------------------------
 // Four text rows: time left + match state + profile + target, hopper count, climb,

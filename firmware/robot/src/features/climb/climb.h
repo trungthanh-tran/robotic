@@ -16,6 +16,11 @@
 // Without hook switch and IMU this is the plain timed sequence.
 // Manual winch / traverse input, leaving climb mode, failsafe and the match
 // end cancel it; START again continues from where the robot is.
+//
+// Hanging survives a board restart: the first time lifted() becomes true a
+// small record is saved next to the match timer (NV_CLIMB_ADDR). When the match
+// resumes after a restart, resume() turns climb mode on and counts the lift as
+// done, so the drive stays locked. match::forget() erases the record.
 #pragma once
 #include "../../core/feature.h"
 
@@ -29,4 +34,5 @@ bool lifted();                  // wheels have left the floor: drive must stay o
 uint8_t phase();                // auto-climb Phase (IDLE when not running)
 bool running();                 // SEAT, LIFT, SETTLE or TRAVERSE
 uint8_t rumble(uint32_t now);   // short buzz when auto-climb is done, long one when it aborts
+bool resume();                  // at boot, match resumed: restore "hanging" if it was saved; true if so
 }

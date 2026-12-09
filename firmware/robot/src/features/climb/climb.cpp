@@ -12,14 +12,42 @@ static uint16_t stillMs;                     // IMU: yaw rate low, ms in a row
 static float    lastDeg = NAN;               // IMU yaw last tick (NAN: none)
 static uint32_t endMs;                       // when auto-climb last ended (0: not yet)
 static bool     aborted;                     // ... and whether it failed
+static bool     savedHang;                   // the "hanging" record is in storage (written once per match)
+
+// Saved record, next to the match timer: {HANG_MAGIC, 1, check}. Written once,
+// when the robot first hangs; erased together with the timer (match::forget()).
+// After a restart mid-match (brown-out) resume() restores "hanging", so the drive
+// stays locked while the robot is still on the bar.
+static const uint8_t HANG_MAGIC = 0x5A;
+static uint8_t hangCheck() { return (uint8_t)(HANG_MAGIC ^ 1 ^ 0xFF); }
 
 void reset(const cfg::Profile&) {
   climbMode = false; ph = IDLE; winchMs = phaseMs = travMs = 0;
-  hookClosedMs = hookOpenMs = stillMs = 0; lastDeg = NAN; endMs = 0; aborted = false;
+  hookClosedMs = hookOpenMs = stillMs = 0; lastDeg = NAN; endMs = 0; aborted = false; savedHang = false;
 }
 bool mode() { return climbMode; }
 bool lifted() { return winchMs >= cfg::LIFT_LOCKOUT_MS; }
 uint8_t phase() { return ph; }
+
+bool resume() {
+  uint8_t rec[3];
+  if (!hal_nvRead(cfg::NV_CLIMB_ADDR, rec, 3)) return false;
+  if (rec[0] != HANG_MAGIC || rec[1] != 1 || rec[2] != hangCheck()) return false;
+  // How high the robot hangs is not saved: count the lift as done, so auto-climb
+  // never winches on into the top stop (D-pad UP still lifts by hand).
+  climbMode = true; savedHang = true;
+  winchMs = cfg::AUTO_LIFT_MS > cfg::LIFT_LOCKOUT_MS ? cfg::AUTO_LIFT_MS : cfg::LIFT_LOCKOUT_MS;
+  hal_log("climb: still hanging after a restart, drive locked");
+  return true;
+}
+
+static void saveHang() {
+#if RESUME_MATCH_AFTER_RESET
+  uint8_t rec[3] = {HANG_MAGIC, 1, hangCheck()};
+  hal_nvWrite(cfg::NV_CLIMB_ADDR, rec, 3);
+#endif
+  savedHang = true;
+}
 bool running() { return ph != IDLE && ph != DONE; }
 
 uint8_t rumble(uint32_t now) {
@@ -113,6 +141,7 @@ void update(const Cmd& c, const Tick& t) {
     }
   }
   if (winch > 0) winchMs += dtMs;
+  if (!savedHang && lifted()) saveHang();         // once per match: survives a brown-out
   hal_servoSpeed(S_WINCH, winch);
   hal_servoSpeed(S_TRAVERSE, trav);
 }

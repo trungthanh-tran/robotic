@@ -52,6 +52,7 @@ static void ballIn(Ball b, int ms = 60) {
 // variables, so the tests also exercise hal.cpp (clamping, MOTOR_INVERT).
 static uint8_t nv[64];             // fake EEPROM: survives robot_begin()
 static int nvWrites;
+static int nvCalls[64];            // hal_nvWrite calls per start address
 static char screen[4][22];         // fake status screen (HAS_DISPLAY)
 static int screenWrites;
 class TestBoard : public Board {
@@ -72,7 +73,7 @@ public:
   uint8_t  lineSensors() override { return lineBits; }
   void     display(uint8_t r, const char* t) override { if (r < 4) { strncpy(screen[r], t, 21); screen[r][21] = 0; screenWrites++; } }
   bool     nvRead(uint16_t a, uint8_t* b, uint8_t n) override { memcpy(b, nv + a, n); return true; }
-  void     nvWrite(uint16_t a, const uint8_t* b, uint8_t n) override { for (int i = 0; i < n; i++) if (nv[a + i] != b[i]) { nv[a + i] = b[i]; nvWrites++; } }
+  void     nvWrite(uint16_t a, const uint8_t* b, uint8_t n) override { nvCalls[a]++; for (int i = 0; i < n; i++) if (nv[a + i] != b[i]) { nv[a + i] = b[i]; nvWrites++; } }
 };
 static TestBoard testBoard;
 Board& board() { return testBoard; }
@@ -857,6 +858,65 @@ int main() {
     screenWrites = 0; run(pad(), 500);
     CHECK(screenWrites == 0);
 #endif
+  }
+
+  // ---- hanging across a restart tests (brown-out on the bar) ----
+  {
+    puts("hanging: saved once when lifted, restored after a restart, drive stays locked");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // fresh match
+    CHECK(nv[cfg::NV_CLIMB_ADDR] == 0 && !robot_status().lifted);
+    run(pad(0, 1), 500);                                   // match starts
+    tap(B_L2 | B_R2);                                      // climb mode
+    hook = true;
+    memset(nvCalls, 0, sizeof nvCalls);
+    run(pad(0, 0, 0, B_UP), cfg::LIFT_LOCKOUT_MS + 200);   // wheels leave the floor
+    CHECK(robot_status().lifted && nv[cfg::NV_CLIMB_ADDR] == 0x5A && nvCalls[cfg::NV_CLIMB_ADDR] == 1);
+    run(pad(0, 0, 0, B_UP), 1500); run(pad(), 1000);       // more winching, more seconds: no second write
+    CHECK(nvCalls[cfg::NV_CLIMB_ADDR] == 1);
+    now_ms += cfg::RESUME_GAP_MS;                          // brown-out while hanging
+    robot_begin();
+    run(pad(), 400);
+    CHECK(robot_status().matchRunning && robot_status().resumed);
+    CHECK(robot_status().lifted && robot_status().climbMode);
+    run(pad(0, 1, 0.5f), 300);                             // driver pushes the sticks: drive stays locked
+    for (int i = 0; i < 4; i++) CHECK(motor[i] == 0);
+    CHECK(nvCalls[cfg::NV_CLIMB_ADDR] == 1);               // restore does not write again
+    hook = false;
+    run(pad(0, 0, 0, B_UP), 200);                          // hanging: the winch still lifts by hand (ratchet, up only)
+    CHECK(servoS[S_WINCH] == cfg::WINCH_UP);
+    run(pad(), 100);
+    CHECK(servoS[S_WINCH] == 0);
+#if HAS_HOOK_SWITCH
+    hook = true;
+#endif
+    tap(B_START);                                          // auto-climb: lift counted as done, no more winching
+    run(pad(), 100);
+    CHECK(robot_status().climbPhase == climb::SETTLE && servoS[S_WINCH] == 0);
+    run(pad(), cfg::AUTO_SETTLE_MAX_MS + cfg::AUTO_TRAVERSE_MS + 2000);
+    CHECK(robot_status().climbPhase == climb::DONE && robot_status().lifted);
+
+    puts("hanging: SELECT+START erases the record, the next restart is on the floor");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 100);
+    CHECK(nv[cfg::NV_CLIMB_ADDR] == 0 && !robot_status().lifted && !robot_status().climbMode);
+    robot_begin(); run(pad(), 400);
+    CHECK(!robot_status().lifted && !robot_status().climbMode);
+
+    puts("hanging: the match end erases the record");
+    run(pad(0, 1), 500); tap(B_L2 | B_R2); hook = true;
+    run(pad(0, 0, 0, B_UP), cfg::LIFT_LOCKOUT_MS + 200);
+    CHECK(nv[cfg::NV_CLIMB_ADDR] == 0x5A);
+    run(pad(), cfg::MATCH_S * 1000);
+    CHECK(robot_status().matchOver && nv[cfg::NV_CLIMB_ADDR] == 0 && nv[cfg::NV_MATCH_ADDR] == 0);
+    robot_begin(); run(pad(), 400);
+    CHECK(!robot_status().lifted && !robot_status().matchRunning);
+
+    puts("hanging: a damaged record is ignored");
+    run(pad(0, 1), 500);
+    nv[cfg::NV_CLIMB_ADDR] = 0x5A; nv[cfg::NV_CLIMB_ADDR + 1] = 1; nv[cfg::NV_CLIMB_ADDR + 2] = 0;   // bad check byte
+    now_ms += cfg::RESUME_GAP_MS; robot_begin(); run(pad(), 400);
+    CHECK(robot_status().resumed && !robot_status().lifted && !robot_status().climbMode);
+    hook = false;
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
   }
 
   printf(fails ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", fails);

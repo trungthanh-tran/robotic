@@ -103,7 +103,7 @@ g++ -std=c++11 -Wall -Wextra host_test.cpp $(find ../robot/src/core ../robot/src
 ./host_test.exe
 ```
 
-Kết quả phải là `all checks passed`. Test giả lập phần cứng, phễu bóng và EEPROM, kiểm tra: chạy, failsafe, lọc màu, nhả chọn màu, xả sai màu, kẹt bóng, phễu rỗng, tay cờ, leo, hết giờ, reset, profile, khôi phục đồng hồ sau khi khởi động lại.
+Kết quả phải là `all checks passed`. Test giả lập phần cứng, phễu bóng và EEPROM, kiểm tra: chạy, failsafe, lọc màu, nhả chọn màu, xả sai màu, kẹt bóng, phễu rỗng, tay cờ, leo, hết giờ, reset, profile, khôi phục đồng hồ và trạng thái "đang treo" sau khi khởi động lại.
 
 ## Trình mô phỏng
 

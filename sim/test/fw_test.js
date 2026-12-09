@@ -455,4 +455,37 @@ console.log('(separator)');
   restart(0); run(pad(), 400); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
 }
 
+// ---- hanging across a restart tests (brown-out on the bar) ----
+{
+  console.log('hanging survives a restart');
+  const C = fw.cfg, A = C.NV_CLIMB_ADDR;
+  restart(0); run(pad(), 400); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);   // fresh match
+  check(A === 3 && nv[A] === 0 && !st().lifted, 'hang: no record before the climb');
+  run(pad(0, 1), 500); tap(B.L2|B.R2); hook = true;
+  const watch = () => { const before = Array.from(nv.slice(A, A + 3)); return () => before.some((v, i) => v !== nv[A + i]); };
+  run(pad(0,0,0,B.UP), C.LIFT_LOCKOUT_MS + 200);
+  check(st().lifted && nv[A] === 0x5A && nv[A + 1] === 1 && nv[A + 2] === ((0x5A ^ 1 ^ 0xFF) & 0xFF), 'hang: record written when lifted');
+  const changed = watch(); const logsBefore = logs.length;
+  run(pad(0,0,0,B.UP), 1500); run(pad(), 1000);
+  check(!changed(), 'hang: written once');
+  restart(C.RESUME_GAP_MS); run(pad(), 400);
+  check(st().matchState === 'run' && st().resumed && st().lifted && st().climbMode, 'hang: restored after a restart');
+  check(logs.slice(logsBefore).includes('climb: still hanging after a restart, drive locked'), 'hang: log line');
+  run(pad(0, 1, 0.5), 300); check(motor.every(m => m === 0), 'hang: drive stays locked after a restart');
+  hook = false; run(pad(0,0,0,B.UP), 200); check(sS[3] === fw.cfg.WINCH_UP, 'hang: winch still lifts by hand');
+  run(pad(), 100); check(sS[3] === 0, 'hang: winch stops');
+  hook = true; tap(B.START); run(pad(), 100);
+  check(st().climbPhase === 3 && sS[3] === 0, 'hang: auto-climb counts the lift as done');
+  run(pad(), C.AUTO_SETTLE_MAX_MS + C.AUTO_TRAVERSE_MS + 2000); check(st().climbPhase === 5 && st().lifted, 'hang: auto-climb finishes');
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 100);
+  check(nv[A] === 0 && !st().lifted && !st().climbMode, 'hang: SELECT+START erases the record');
+  restart(0); run(pad(), 400); check(!st().lifted && !st().climbMode, 'hang: next restart on the floor');
+  run(pad(0, 1), 500); tap(B.L2|B.R2); run(pad(0,0,0,B.UP), C.LIFT_LOCKOUT_MS + 200); check(nv[A] === 0x5A, 'hang: saved again');
+  run(pad(), C.MATCH_S * 1000); check(st().matchState === 'over' && nv[A] === 0 && nv[0] === 0, 'hang: match end erases the record');
+  restart(0); run(pad(), 400); check(!st().lifted && st().matchState === 'wait', 'hang: nothing restored after the match');
+  run(pad(0, 1), 500); nv[A] = 0x5A; nv[A + 1] = 1; nv[A + 2] = 0;
+  restart(C.RESUME_GAP_MS); run(pad(), 400); check(st().resumed && !st().lifted && !st().climbMode, 'hang: damaged record ignored');
+  hook = false; run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+}
+
 console.log(fails ? fails + ' FAILED' : 'all checks passed'); process.exit(fails ? 1 : 0);

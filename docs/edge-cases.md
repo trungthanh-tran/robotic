@@ -107,6 +107,7 @@ Cột "Kiểm chứng":
 | Mất tín hiệu PS2 > 100 ms | Dừng tất cả. Khi có tín hiệu lại thì chạy tiếp, đồng hồ trận vẫn chạy. | Test |
 | Tay cầm chưa kết nối lúc bật nguồn | Thử kết nối lại mỗi 1 s. Robot đứng yên cho đến khi có tín hiệu. | Chưa (cần phần cứng) |
 | Board khởi động lại giữa trận (sụt áp) | Đọc số giây đã chạy từ EEPROM (lưu mỗi giây), cộng thêm `RESUME_GAP_MS` cho thời gian khởi động lại, chạy tiếp đồng hồ. Rung 3 nhịp, log "match resumed after a restart". Vẫn dừng đúng 3:00 (sai số ≈ 1 s). | Test, mô phỏng (nút "Sụt áp") |
+| Board khởi động lại khi robot **đang treo** trên thanh | Lần đầu robot treo (tời chạy đủ `LIFT_LOCKOUT_MS`) ghi một bản ghi nhỏ vào EEPROM (`NV_CLIMB_ADDR`, ghi 1 lần mỗi trận). Khi đồng hồ được khôi phục, robot khôi phục luôn "đang treo": bật chế độ leo, **khoá bánh**, coi như đã kéo tời xong (tự leo không kéo tời thêm vào điểm chặn trên; ↑ vẫn kéo tay được). Log "climb: still hanging after a restart, drive locked". Bản ghi bị xoá cùng đồng hồ (hết trận, SELECT + START). | Test, mô phỏng (nút "Sụt áp" khi đang treo) |
 | Khởi động lại khi trận đáng lẽ đã hết | Dừng luôn, log "restart after the match end". | Test |
 | Tắt/bật nguồn trong Pit sau khi thử robot | Robot coi như khởi động lại giữa trận và **chạy tiếp đồng hồ cũ**. Phải giữ SELECT + START 2 s trước khi ra sân. | Test |
 | Hai đội dùng tay cầm cùng kênh, nhiễu | Gói tin hỏng bị bỏ qua. Nếu mất > 100 ms: dừng. | Chưa |

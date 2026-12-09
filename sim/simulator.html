@@ -202,6 +202,7 @@ const cfg = {
   MATCH_S: 180, WARN_CLIMB_S: 150, WARN_END_S: 175, RESET_HOLD_MS: 2000, BATT_WARN_V: 7.0,
   // the match timer survives a board restart (saved to EEPROM once per second)
   RESUME_MATCH_AFTER_RESET: true, RESUME_GAP_MS: 1500, NV_MATCH_ADDR: 0,
+  NV_CLIMB_ADDR: 3,                      // "robot hangs" record (written once when lifted, erased with the timer)
   // fitted hardware
   HAS_HOOK_SWITCH: true, HAS_COLOUR_SENSOR: true, HAS_HOPPER_BEAM: false,   // beam: exact ball count (set true to try it)
   HAS_IMU: false,                        // yaw sensor (the simulator has one: set true to try)
@@ -536,12 +537,31 @@ const arm = {
 //   -> SETTLE (IMU: yaw rate low for SETTLE_STILL_MS; no IMU: AUTO_SETTLE_MS) -> TRAVERSE -> DONE.
 // Hook switch open for AUTO_HOOK_LOST_MS aborts. Manual input, failsafe and the match end cancel.
 const CLIMB_IDLE = 0, CLIMB_SEAT = 1, CLIMB_LIFT = 2, CLIMB_SETTLE = 3, CLIMB_TRAVERSE = 4, CLIMB_DONE = 5;
+// Hanging survives a board restart: a record {HANG_MAGIC, 1, check} is saved at NV_CLIMB_ADDR
+// the first time lifted() becomes true and erased with the match timer (match.forget()).
+// When the match resumes after a restart, resume() turns climb mode on and counts the lift as
+// done (auto-climb never winches on into the top stop), so the drive stays locked.
+const HANG_MAGIC = 0x5A;
 const climb = {
   reset(pf) {
     this.mode = false; this.phase = CLIMB_IDLE; this.winchMs = 0; this.phaseMs = 0; this.travMs = 0;
     this.hookClosedMs = 0; this.hookOpenMs = 0; this.stillMs = 0; this.lastDeg = NaN; this.endMs = 0; this.aborted = false;
+    this.savedHang = false;
   },
   lifted() { return this.winchMs >= cfg.LIFT_LOCKOUT_MS; },
+  hangCheck() { return (HANG_MAGIC ^ 1 ^ 0xFF) & 0xFF; },
+  resume() {                                       // at boot, match resumed: restore "hanging" if it was saved
+    const rec = hal_nvRead(cfg.NV_CLIMB_ADDR, 3);
+    if (!rec || rec[0] !== HANG_MAGIC || rec[1] !== 1 || rec[2] !== this.hangCheck()) return false;
+    this.mode = true; this.savedHang = true;
+    this.winchMs = Math.max(cfg.AUTO_LIFT_MS, cfg.LIFT_LOCKOUT_MS);
+    hal_log('climb: still hanging after a restart, drive locked');
+    return true;
+  },
+  saveHang() {
+    if (cfg.RESUME_MATCH_AFTER_RESET) hal_nvWrite(cfg.NV_CLIMB_ADDR, [HANG_MAGIC, 1, this.hangCheck()]);
+    this.savedHang = true;
+  },
   running() { return this.phase !== CLIMB_IDLE && this.phase !== CLIMB_DONE; },
   rumble(now) {
     if (!this.endMs) return 0;
@@ -619,6 +639,7 @@ const climb = {
       }
     }
     if (winch > 0) this.winchMs += dtMs;
+    if (!this.savedHang && this.lifted()) this.saveHang();   // once per match: survives a brown-out
     hal_servoSpeed(S_WINCH, winch);
     hal_servoSpeed(S_TRAVERSE, trav);
   },
@@ -779,7 +800,9 @@ const match = {
   reset() { this.state = 'wait'; this.resetHeldSince = 0; this.resumed = false; this.savedSec = -1; },   // profile survives a reset
   current() { return cfg.PROFILES[this.profile]; },
   save(sec) { hal_nvWrite(cfg.NV_MATCH_ADDR, [MATCH_MAGIC, sec, (MATCH_MAGIC ^ sec ^ 0xFF) & 0xFF]); this.savedSec = sec; },
-  forget() { hal_nvWrite(cfg.NV_MATCH_ADDR, [0, 0, 0]); this.savedSec = -1; },
+  forget() {                                       // the "hanging" record belongs to this match too (climb.resume)
+    hal_nvWrite(cfg.NV_MATCH_ADDR, [0, 0, 0]); hal_nvWrite(cfg.NV_CLIMB_ADDR, [0, 0, 0]); this.savedSec = -1;
+  },
   begin(now) {
     if (!cfg.RESUME_MATCH_AFTER_RESET) return;
     const rec = hal_nvRead(cfg.NV_MATCH_ADDR, 3);
@@ -855,6 +878,7 @@ function robot_begin() {
   robot_reset();
   bootMs = lastTick = lastPadOk = hal_millis();
   match.begin(bootMs);                              // resume the timer after a mid-match restart
+  if (match.resumed) climb.resume();                // ... and "hanging": the drive stays locked on the bar
 }
 // Status screen text, one row (at most 21 characters):
 //   0 "2:31 RUN  P0 OR sort"  1 "hop 5 or3 gr2"  2 "climb ON SETTLE hang"  3 "imu ok FO H ap HOLD"

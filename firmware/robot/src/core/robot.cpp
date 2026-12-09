@@ -1,6 +1,7 @@
 // core/robot.cpp - runs every feature in core/features.cpp once per tick, and
 // owns the safety rules that apply to all of them:
-//   soft start, PS2 failsafe, match-over stop, drive lockout while hanging.
+//   soft start, PS2 failsafe, match-over stop, drive lockout while hanging
+//   (also after a restart mid-match: timer and "hanging" are restored from EEPROM).
 // It also writes the status screen (HAS_DISPLAY) at a low rate.
 #include "robot.h"
 #include "feature.h"
@@ -56,6 +57,7 @@ void robot_begin() {
   robot_reset();
   bootMs = lastTick = lastPadOk = hal_millis();
   match::begin(bootMs);                     // resume the timer after a mid-match restart
+  if (match::resumed()) climb::resume();    // ... and "hanging": the drive stays locked on the bar
   booted = true;
 }
 

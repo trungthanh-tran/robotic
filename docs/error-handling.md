@@ -50,6 +50,7 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 | `auto-climb: stopped` | Mất tay cầm (failsafe) hoặc hết giờ khi đang tự leo | Có lại tín hiệu: bấm START để tiếp. |
 | `match over: outputs stopped` | Hết 3:00 | — |
 | `match resumed after a restart, N s left` | Board khởi động lại giữa trận, đồng hồ đã khôi phục (kèm 3 nhịp rung) | Lái tiếp. Sau trận tìm nguyên nhân (thường là pin yếu). Nếu thấy log này trong Pit: giữ SELECT + START 2 s. |
+| `climb: still hanging after a restart, drive locked` | Board khởi động lại khi robot đang treo trên thanh: chế độ leo bật lại, bánh vẫn khoá | Lái tiếp trong chế độ leo (← → trượt, START tự leo tiếp). Robot không tự kéo tời thêm: nếu chưa đủ cao, giữ ↑. |
 | `restart after the match end: outputs stopped` | Khởi động lại khi trận đã hết | — |
 | `profile N: tên` | Đã chọn profile | — |
 | `VL53L0X not found: approach macro off` | Không thấy cảm biến khoảng cách (`HAS_DISTANCE 1`) | Kiểm tra dây I²C, nguồn, thư viện VL53L0X. Nếu cảm biến màu cũng lỗi: hai cảm biến trùng địa chỉ 0x29 (xem [layout.md](layout.md)). Giữ R3 sẽ không làm gì. |
