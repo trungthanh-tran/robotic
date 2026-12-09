@@ -230,6 +230,9 @@ constexpr uint16_t NV_MATCH_ADDR = 0;    // 3 bytes: magic, seconds, check
 // "Robot hangs" survives a restart too: written once when the lift lockout is
 // reached, erased with the timer. After a resume the drive stays locked.
 constexpr uint16_t NV_CLIMB_ADDR = 3;    // 3 bytes: magic, hanging, check
+// The driver's settings survive a restart too (profile, target colour, sort at intake):
+// written when the match starts and when one changes, restored when the match resumes.
+constexpr uint16_t NV_SETTINGS_ADDR = 6; // 3 bytes: magic, settings bits, check
 
 // ---- Status display (HAS_DISPLAY) ------------------------------------------------
 // Four text rows: time left + match state + profile + target, hopper count, climb,

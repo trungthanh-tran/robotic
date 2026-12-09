@@ -214,6 +214,7 @@ const cfg = {
   // the match timer survives a board restart (saved to EEPROM once per second)
   RESUME_MATCH_AFTER_RESET: true, RESUME_GAP_MS: 1500, NV_MATCH_ADDR: 0,
   NV_CLIMB_ADDR: 3,                      // "robot hangs" record (written once when lifted, erased with the timer)
+  NV_SETTINGS_ADDR: 6,                   // profile / target / sorting record (written at the start and on change, restored after a restart)
   // fitted hardware
   HAS_HOOK_SWITCH: true, HAS_COLOUR_SENSOR: true, HAS_HOPPER_BEAM: false,   // beam: exact ball count (set true to try it)
   HAS_LIFT_LIMIT: true,                  // top-of-lift switch: the simulator has one (config.h default is 0 until it is fitted)
@@ -951,8 +952,8 @@ const match = {
   reset() { this.state = 'wait'; this.resetHeldSince = 0; this.resumed = false; this.savedSec = -1; },   // profile survives a reset
   current() { return cfg.PROFILES[this.profile]; },
   save(sec) { hal_nvWrite(cfg.NV_MATCH_ADDR, [MATCH_MAGIC, sec, (MATCH_MAGIC ^ sec ^ 0xFF) & 0xFF]); this.savedSec = sec; },
-  forget() {                                       // the "hanging" record belongs to this match too (climb.resume)
-    hal_nvWrite(cfg.NV_MATCH_ADDR, [0, 0, 0]); hal_nvWrite(cfg.NV_CLIMB_ADDR, [0, 0, 0]); this.savedSec = -1;
+  forget() {                                       // the "hanging" record and the driver's settings belong to this match too
+    hal_nvWrite(cfg.NV_MATCH_ADDR, [0, 0, 0]); hal_nvWrite(cfg.NV_CLIMB_ADDR, [0, 0, 0]); hal_nvWrite(cfg.NV_SETTINGS_ADDR, [0, 0, 0]); this.savedSec = -1;
   },
   begin(now) {
     if (!cfg.RESUME_MATCH_AFTER_RESET) return;
@@ -1072,11 +1073,36 @@ function robot_reset() {
   for (const f of FEATURES) f.reset(pf);
   match.reset();
   menu.reset();
+  savedSettings = -1;
 }
 // profile chosen before the match (PS2 quick config or settings menu): its target colour and sorting apply
 function applyProfile(p) {
   match.setProfile(p);
   intake.reset(match.current());
+}
+// The driver's settings survive a restart mid-match (brown-out), like the timer: profile, target
+// colour, sort at intake. Record [SET_MAGIC, bits, check] at NV_SETTINGS_ADDR, written while the
+// match runs and only when the bits change; match.forget() erases it; restored when the match resumes.
+const SET_MAGIC = 0xC3;
+let savedSettings = -1;                             // bits last written (-1: not yet this match)
+function settingsBits() { return (match.profile & 3) | (intake.targetOrange ? 4 : 0) | (intake.sortAtIntake ? 8 : 0); }
+function saveSettings() {
+  if (!cfg.RESUME_MATCH_AFTER_RESET || match.state !== 'run') return;
+  const b = settingsBits();
+  if (savedSettings === b) return;
+  hal_nvWrite(cfg.NV_SETTINGS_ADDR, [SET_MAGIC, b, (SET_MAGIC ^ b ^ 0xFF) & 0xFF]);
+  savedSettings = b;
+}
+function restoreSettings() {
+  const rec = hal_nvRead(cfg.NV_SETTINGS_ADDR, 3);
+  if (!rec) return;
+  const b = rec[1];
+  if (rec[0] !== SET_MAGIC || rec[2] !== ((SET_MAGIC ^ b ^ 0xFF) & 0xFF) || b > 15) return;
+  if ((b & 3) < cfg.PROFILES.length) applyProfile(b & 3);
+  if (intake.targetOrange !== ((b & 4) !== 0)) intake.toggleTarget();
+  if (intake.sortAtIntake !== ((b & 8) !== 0)) intake.toggleSort();
+  savedSettings = b;
+  hal_log('settings restored: P' + (b & 3) + ' target ' + ((b & 4) ? 'OR' : 'GR') + ' sort ' + ((b & 8) ? 'ON' : 'off'));
 }
 // settings menu on the board's own button: before the match only, also without a controller
 function menuStep(now) {
@@ -1092,7 +1118,10 @@ function robot_begin() {
   robot_reset();
   bootMs = lastTick = lastPadOk = hal_millis();
   match.begin(bootMs);                              // resume the timer after a mid-match restart
-  if (match.resumed) climb.resume();                // ... and "hanging": the drive stays locked on the bar
+  if (match.resumed) {
+    restoreSettings();                              // ... the driver's profile, target colour and sorting
+    climb.resume();                                 // ... and "hanging": the drive stays locked on the bar
+  }
 }
 // Status screen text, one row (at most 21 characters):
 //   0 "2:31 RUN  P0 OR sort"  1 "hop 5 or3 gr2 7.4V +1" (battery if measured, "!" = low; last count check if off and it fits)  2 "climb ON SETTLE hang" ("top": top switch, "end": bar end, "cap": manual lift time cap, no top switch)  3 "imu ok FO H ap HOLD"
@@ -1155,6 +1184,7 @@ function step(pad, padOk, now) {
     const t = { now, dtMs, dt, profile: match.current() };
     for (const f of FEATURES) if (f.assist) f.assist(c, t);   // driver aids first
     for (const f of FEATURES) f.update(c, t);
+    saveSettings();                                 // profile / target / sorting: survive a restart
   }
   const buzz = match.rumble(now, intake.total() >= cfg.HOPPER_CAP && !intake.on, st.battLow);
   const done = Math.max(approach.rumble(now), climb.rumble(now));   // macro finished, auto-climb done / aborted
@@ -1678,6 +1708,7 @@ function log(t) {
   serialEl.textContent += sec.toFixed(1).padStart(6) + '  ' + t + '\n';
   if (serialEl.textContent.length > 8000) serialEl.textContent = serialEl.textContent.slice(-6000);
   serialEl.scrollTop = serialEl.scrollHeight;
+  if (window.__sim && window.__sim.logs.length < 20000) window.__sim.logs.push(sec.toFixed(2) + ' ' + t);   // test hook: full log
 }
 function hud() {
   const sc = S.final || scoreNow();
@@ -1829,8 +1860,15 @@ $('btnExport').onclick = async () => {
 // test hook: advance the simulation without a browser frame loop
 window.__sim = { step(sec) { for (let i = 0; i < sec * 240; i++) simStep(1 / 240); render(); hud(); }, start: startMatch,
   feed(col) { if (!S.r.throat) { S.r.throat = col; S.r.throatT = 0; } },   // a ball arrives at the intake sensor
-  state: () => ({ phase: S.phase, robot: { x: Math.round(S.r.x), y: Math.round(S.r.y), hopper: S.r.hopper.slice(), throat: S.r.throat, lift: Math.round(S.r.lift), onBar: !!S.r.onBar, dist: frontDistance() },
-    balls: S.balls.length, status: fw && fw.status(), score: scoreNow(), mountains: MTN.map(m => m.slots.map(x => x.length)) }) };
+  state: () => ({ phase: S.phase, phaseT: S.phaseT, clockMs: Math.round(S.clockMs),
+    robot: { x: Math.round(S.r.x), y: Math.round(S.r.y), h: S.r.h * 180 / Math.PI, hopper: S.r.hopper.slice(), throat: S.r.throat, lift: Math.round(S.r.lift), onBar: !!S.r.onBar,
+      barS: S.r.onBar ? Math.round(S.r.onBar.s) : null, dist: frontDistance(), armDeg: S.r.armDeg, flag: S.r.flag,
+      out: { motors: S.r.motors.slice(), roller: S.r.roller, gate: S.r.gate, winch: S.r.winch, trav: S.r.trav } },
+    balls: S.balls.length, status: fw && Object.assign({}, fw.status()), score: scoreNow(), mountains: MTN.map(m => m.slots.map(x => x.length)),
+    mountainSlots: MTN.map(m => m.slots.map(x => x.join(''))), flags: MTN.map(m => m.flag), hpStock: Object.assign({}, S.hpStock),
+    oled: oled.slice(), crashed: fwCrashed, unplugged, battery: batteryVolts(), final: S.final || null }),
+  balls: () => S.balls.map(b => ({ x: b.x, y: b.y, c: b.c, v: Math.hypot(b.vx, b.vy) })),   // e2e driver scripts (sim/test/e2e)
+  logs: [] };                                                       // every log line ("12.34 text"), for the e2e scripts
 
 // ===================== boot =====================
 function start(saved) {

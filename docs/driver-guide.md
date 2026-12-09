@@ -33,7 +33,7 @@ Rung tay cầm:
 - Rung mạnh khi chọn profile trước trận: đã nhận profile.
 - Rung ngắn 0.3 s khi đang giữ R3: macro tự tới núi đã nhả xong.
 - Rung ngắn 0.3 s trong chế độ leo: **tự leo xong**. Rung mạnh 0.6 s: **tự leo bị huỷ** (móc chưa vào hoặc tuột khỏi thanh), xem log.
-- **3 nhịp rung ngay sau khi robot khởi động lại**: board vừa khởi động lại giữa trận (sụt áp) và đồng hồ trận đã được khôi phục. Lái tiếp bình thường. Nếu robot đang **treo trên thanh** lúc sụt áp, nó vẫn nhớ là đang treo: chế độ leo bật sẵn, bánh vẫn bị khoá; ← → trượt tiếp, START tự leo tiếp (bỏ qua bước kéo tời, ↑ vẫn kéo tay được; có công tắc đỉnh thì START kéo tiếp tới đỉnh rồi mới trượt).
+- **3 nhịp rung ngay sau khi robot khởi động lại**: board vừa khởi động lại giữa trận (sụt áp) và đồng hồ trận đã được khôi phục, cùng profile, màu mục tiêu và lọc màu đã chọn. Lái tiếp bình thường, nhưng **bấm R1 bật lại hút** (hút tắt sau khởi động lại) và nhớ rằng robot đếm phễu về 0: bóng đúng màu đang chở sẽ không ra bằng R2 / START. Nếu robot đang **treo trên thanh** lúc sụt áp, nó vẫn nhớ là đang treo: chế độ leo bật sẵn, bánh vẫn bị khoá; ← → trượt tiếp, START tự leo tiếp (bỏ qua bước kéo tời, ↑ vẫn kéo tay được; có công tắc đỉnh thì START kéo tiếp tới đỉnh rồi mới trượt).
 
 ## 1b. Tự tới núi và nhả bóng (giữ R3)
 

@@ -85,7 +85,7 @@ check(st().matchState === 'run' && st().resumed, 'resumed');
 check(Math.abs(st().secondsLeft - (180 - 52.4)) < 1.2, 'seconds left after resume');
 run(pad(0, 1), 127000); check(st().matchState === 'run', 'still running before real end');
 run(pad(0, 1), 1500); check(st().matchState === 'over' && motor[0] === 0 && nv[0] === 0, 'stops at real 3:00, record erased');
-check(nvWrites <= 2 * 180 + 6, 'EEPROM writes per match');
+check(nvWrites <= 2 * 180 + 12, 'EEPROM writes per match (+ settings record written and erased once)');
 restart(0); run(pad(), 400); check(st().matchState === 'wait', 'nothing to resume after the match');
 console.log('SELECT+START mid-match resets and erases the saved timer');
 run(pad(0, 1), 5000); check(nv[0] === 0xA5, 'saved'); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 100);
@@ -499,6 +499,30 @@ console.log('(separator)');
   check(st().lifted && st().climbMode, 'hang (no top switch): restored');
   tap(B.START); run(pad(), 100); check(st().climbPhase === 3 && sS[3] === 0, 'hang (no top switch): auto-climb counts the lift as done');
   hook = false; run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+  restart(0); run(pad(), 400);
+}
+
+// ---- driver settings across a restart tests (brown-out) ----
+{
+  console.log('driver settings survive a restart');
+  const C = fw.cfg, A = C.NV_SETTINGS_ADDR;
+  restart(0); run(pad(), 400); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);   // fresh match
+  check(A === 6 && nv[A] === 0, 'settings: no record before the match');
+  run(pad(0,0,0,B.START), 40); run(pad(0,0,0,B.START|B.CRO), 40); run(pad(), 40);       // profile 2: green, collect all
+  check(st().profile === 2 && !st().targetOrange && !st().sortAtIntake, 'settings: profile 2 picked');
+  let writes = 0; const w0 = nvWrites;
+  run(pad(0, 1), 300);
+  check(nv[A] === 0xC3 && nv[A + 1] === 2 && nv[A + 2] === ((0xC3 ^ 2 ^ 0xFF) & 0xFF), 'settings: written when the match starts');
+  tap(B.LEFT); check(nv[A + 1] === (2 | 8), 'settings: written again when sorting changes');
+  writes = nvWrites; run(pad(), 1500); check(nvWrites - writes <= 4 && w0 >= 0, 'settings: not written every tick');
+  const l0 = logs.length;
+  restart(C.RESUME_GAP_MS); run(pad(), 400);   // brown-out: a fresh program starts at profile 0
+  check(st().resumed && st().profile === 2 && !st().targetOrange && st().sortAtIntake, 'settings: profile, target and sorting restored');
+  check(logs.slice(l0).includes('settings restored: P2 target GR sort ON'), 'settings: log line');
+  nv[A + 2] ^= 0x55; restart(C.RESUME_GAP_MS); run(pad(), 400);
+  check(st().resumed && st().profile === 0 && st().targetOrange, 'settings: damaged record ignored (profile 0)');
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+  check(nv[A] === 0 && st().matchState === 'wait', 'settings: SELECT+START erases the record');
   restart(0); run(pad(), 400);
 }
 

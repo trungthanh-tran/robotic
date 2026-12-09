@@ -1,0 +1,66 @@
+# Chạy thử cả trận trong trình mô phỏng thật (e2e)
+
+Các script ở đây lái robot qua **trọn một trận 3:00** trong chính trang `sim/index.html`
+(trình duyệt Edge chạy ẩn, không mở cửa sổ), rồi kiểm tra những điều mà test đơn vị
+không thấy được: robot có dừng ở 3:00 không, số bóng robot đếm có khớp phễu thật không,
+màn hình trạng thái có khớp không, log có nói ngược với việc robot làm không, có lỗi
+JavaScript không.
+
+Không nằm trong `firmware/test/run_all.sh` (cần trình duyệt). Chạy tay trước khi gộp
+một thay đổi lớn về hành vi trận đấu.
+
+## Cách chạy
+
+Cần Node.js và Microsoft Edge (hoặc Chrome). Từ thư mục gốc của repo:
+
+```sh
+node sim/test/e2e/run.js                  # mọi kịch bản
+node sim/test/e2e/run.js fire sower       # chỉ vài kịch bản
+E2E_VERBOSE=1 node sim/test/e2e/run.js    # in cả các mục đạt và ghi chú (điểm, số đếm, log tự leo...)
+E2E_VERBOSE=2 node sim/test/e2e/run.js    # thêm toàn bộ log của robot
+E2E_SEED=42 node sim/test/e2e/run.js      # bố trí bóng khác (mỗi kịch bản có seed riêng)
+EDGE="C:/duong/dan/chrome.exe" node sim/test/e2e/run.js   # trình duyệt khác
+```
+
+Script tự chạy `node sim/build.js` trước, chép trang vào một thư mục tạm riêng (in ra ở
+cuối, kèm file JSON chi tiết từng trận) và không sửa gì trong repo. Mỗi trận mất khoảng
+20–40 giây. Cuối cùng in `all scenarios passed` hoặc danh sách mục hỏng.
+
+## Các kịch bản (`scenarios.js`)
+
+| Tên | Profile | Nội dung |
+|---|---|---|
+| `fire` | P1 fire runner | Gom cam 3 chuyến, nhả ở Fire Zone trái; **rút tay cầm** 1.5 s khi đang chạy; cắm cờ núi trái trên; tự leo vào vùng Nước |
+| `sower` | P2 mountain sower | Gom hết; R3 + ↓ (nhả theo bậc) để có mầm xanh ở cả 3 Slot rồi cắm cờ (40 điểm); L2 xả cam vào Fire Zone; **sụt áp** khi đang chở bóng; nhả ở núi thứ hai; tự leo |
+| `balanced` | P0 balanced | Gom cam bên phải, START nhả hết, R2 các chuyến sau; cắm cờ núi phải trên; **rút tay cầm khi đang tự leo** (tự leo bị huỷ, START làm tiếp); **sụt áp khi đang treo** |
+| `manual` | P3 rookie, chương trình sửa thành **không có công tắc đỉnh** | Leo tay: giữ ↑ (giới hạn mềm dừng tời), bấm lại ↑ (một nhịp ngắn), giữ → tới công tắc cuối thanh |
+| `dbg` | P1 | Kịch bản ngắn để thử bộ lái khi sửa `pilot.js` |
+
+Điểm in ra là điểm của **cả sân** theo cách trang mô phỏng tính (kể cả bóng do máy phát
+bóng bắn vào Fire Zone lúc chuẩn bị); "robot góp" là phần chênh so với ngay sau 10 s chuẩn bị.
+
+## Kiểm tra trong mọi trận (`pilot.js`)
+
+- Không có lỗi JavaScript, chương trình robot không bị "CRASH".
+- Sau 3:00 mọi đầu ra (bánh, con lăn, tời, trượt) đều tắt.
+- Bánh bị khoá khi robot đã treo (`lifted()`); tời không bao giờ quay xuống.
+- Rút tay cầm: sau 100 ms mọi đầu ra tắt.
+- Dòng 1 màn hình trạng thái khớp số bóng robot đếm; đồng hồ trên màn hình khớp đồng hồ robot.
+- Ghi chú (không làm hỏng trận): sai số đếm bóng lớn nhất so với phễu thật, chênh lệch
+  đồng hồ robot với đồng hồ trận, điện áp pin thấp nhất, màn hình cuối trận.
+- Mục `KNOWN` là vấn đề đã biết (ghi trong `MEMORY.md`), được in ra nhưng không làm hỏng trận.
+
+## Cách hoạt động
+
+- `run.js` chèn `head.js` vào `<head>` (Math.random có seed để bóng rơi giống nhau mỗi lần,
+  tắt vòng lặp khung hình của trang để chỉ bộ lái cho thời gian chạy, tay cầm giả để có
+  cần analog) và `pilot.js` + kịch bản vào cuối trang, rồi chạy
+  `msedge --headless --dump-dom --virtual-time-budget=60000`.
+- Bộ lái bấm nút bằng sự kiện bàn phím của trang (W/A/S/D, F = R2, X = R3, ...) và đẩy cần
+  qua tay cầm giả; tiến thời gian bằng `window.__sim.step()`; đọc trạng thái bằng
+  `window.__sim.state()`, `__sim.balls()`, `__sim.logs`; bấm nút "Sụt áp" / "Rút tay PS2"
+  của trang như người dùng.
+- Kết quả: `document.title` ("E2E ok ..." / "E2E FAIL ...") và JSON trong `<pre id="e2e-out">`.
+
+Thêm kịch bản: thêm một mục vào `scenarios.js` (hàm `run(E)` chỉ dùng API `E` trong
+`pilot.js`, vì nó được chép vào trang dưới dạng văn bản).

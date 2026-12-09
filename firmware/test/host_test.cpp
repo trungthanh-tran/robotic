@@ -293,7 +293,7 @@ int main() {
   run(pad(0, 1), 1500);                              // past the real 3:00
   CHECK(robot_status().matchOver && motor[M_FL] == 0);
   CHECK(nv[cfg::NV_MATCH_ADDR] == 0);                // record erased at the end
-  CHECK(nvWrites <= 2 * cfg::MATCH_S + 6);           // 2 changed bytes per second
+  CHECK(nvWrites <= 2 * cfg::MATCH_S + 12);          // 2 changed bytes per second, + settings record written and erased once
 
   puts("restart after the match: nothing to resume");
   robot_begin(); run(pad(), 400);
@@ -961,6 +961,40 @@ int main() {
     CHECK(robot_status().resumed && !robot_status().lifted && !robot_status().climbMode);
     hook = false;
     run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  }
+
+  // ---- driver settings across a restart tests (brown-out) ----
+  {
+    puts("settings: saved when the match starts and when they change, not every tick");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // fresh match
+    CHECK(nv[cfg::NV_SETTINGS_ADDR] == 0);
+    run(pad(0, 0, 0, B_START), 40); run(pad(0, 0, 0, B_START | B_CRO), 40); run(pad(), 40);   // profile 2: green, collect all
+    CHECK(robot_status().profile == 2 && !robot_status().targetOrange && !robot_status().sortAtIntake);
+    memset(nvCalls, 0, sizeof nvCalls);
+    run(pad(0, 1), 300);                                     // match starts
+    CHECK(nv[cfg::NV_SETTINGS_ADDR] == 0xC3 && nv[cfg::NV_SETTINGS_ADDR + 1] == 2 && nvCalls[cfg::NV_SETTINGS_ADDR] == 1);
+    tap(B_LEFT);                                             // sort at intake on
+    CHECK(nv[cfg::NV_SETTINGS_ADDR + 1] == (2 | 8) && nvCalls[cfg::NV_SETTINGS_ADDR] == 2);
+    run(pad(), 1500);
+    CHECK(nvCalls[cfg::NV_SETTINGS_ADDR] == 2);
+    puts("settings: restored after a restart mid-match");
+    now_ms += cfg::RESUME_GAP_MS; logClear();
+    robot_begin(); run(pad(), 400);
+    CHECK(robot_status().resumed && robot_status().profile == 2 && !robot_status().targetOrange && robot_status().sortAtIntake);
+    CHECK(logHas("settings restored: P2 target GR sort ON") && nvCalls[cfg::NV_SETTINGS_ADDR] == 2);   // no write back
+    puts("settings: a saved record of another profile is applied (P3, sort off)");
+    { uint8_t b = 3 | 4; nv[cfg::NV_SETTINGS_ADDR + 1] = b; nv[cfg::NV_SETTINGS_ADDR + 2] = (uint8_t)(0xC3 ^ b ^ 0xFF); }
+    now_ms += cfg::RESUME_GAP_MS; robot_begin(); run(pad(), 400);
+    CHECK(robot_status().resumed && robot_status().profile == 3 && robot_status().targetOrange && !robot_status().sortAtIntake);
+    puts("settings: a damaged record is ignored");
+    nv[cfg::NV_SETTINGS_ADDR + 2] ^= 0x55;
+    now_ms += cfg::RESUME_GAP_MS; logClear(); robot_begin(); run(pad(), 400);
+    CHECK(robot_status().resumed && !logHas("settings restored"));
+    puts("settings: SELECT+START erases the record");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+    CHECK(nv[cfg::NV_SETTINGS_ADDR] == 0 && !robot_status().matchRunning);
+    run(pad(0, 0, 0, B_START), 40); run(pad(0, 0, 0, B_START | B_TRI), 40); run(pad(), 40);   // back to profile 0
+    CHECK(robot_status().profile == 0 && robot_status().targetOrange);
   }
 
   // ---- battery on the status screen tests ----
