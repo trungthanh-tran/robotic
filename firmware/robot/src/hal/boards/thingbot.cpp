@@ -33,6 +33,7 @@
 //                 (EXP_LIFT_LIMIT). Not on GPIO 0 even without the hopper beam: GPIO 0
 //                 is a strapping pin, and a switch held closed at the top during a
 //                 brown-out would keep the board in its download mode, robot dead on the bar.
+//   bar-end switch (HAS_TRAVERSE_END): to GND on the expander, pin P3 (EXP_TRAVERSE_END).
 //                 Use 3.3 V parts or modules with a regulator: the ESP32-C3 pins are not
 //                 5 V tolerant.
 //
@@ -72,7 +73,8 @@ const uint8_t  BEAM_PIN = 0;                // sensor port (strapping pin, see a
 const uint8_t  SW_PIN = 3;                  // on-board button SW, active LOW: settings menu
 // PCF8574 expander (LINE_EXP_ADDR) pins: P0/P1 line sensors (LINE_EXP_PIN), switches to GND below
 const uint8_t  EXP_LIFT_LIMIT = 2;          // top-of-lift switch (HAS_LIFT_LIMIT)
-const bool     USE_EXPANDER = HAS_LINE_SENSORS || HAS_LIFT_LIMIT;
+const uint8_t  EXP_TRAVERSE_END = 3;        // bar-end switch (HAS_TRAVERSE_END)
+const bool     USE_EXPANDER = HAS_LINE_SENSORS || HAS_LIFT_LIMIT || HAS_TRAVERSE_END;
 // motor ports -> PCA channels {A, B}; order FL, FR, RL, RR = M1, M2, M3, M4
 const uint8_t  MOTOR_CH[4][2] = { {2, 3}, {4, 5}, {7, 6}, {1, 0} };
 // servo ports -> PCA channels; order ARM, INTAKE, GATE, WINCH, TRAVERSE = S1..S5
@@ -158,6 +160,12 @@ public:
   bool liftLimit() override {               // switch to GND: pin reads 0 when closed
     uint8_t raw;
     return expRead(raw) && !(raw & (1 << EXP_LIFT_LIMIT));   // bus error: "open" (the timer limits the lift)
+  }
+#endif
+#if HAS_TRAVERSE_END
+  bool traverseEnd() override {
+    uint8_t raw;
+    return expRead(raw) && !(raw & (1 << EXP_TRAVERSE_END)); // bus error: "open" (the timer limits the traverse)
   }
 #endif
 #if HAS_LINE_SENSORS

@@ -3,7 +3,7 @@
 // MPU6050 yaw sensor (HAS_IMU) and a front VL53L0X distance sensor
 // (HAS_DISTANCE) and drives a status OLED (HAS_DISPLAY), all on I2C SDA 20 / SCL 21,
 // and reads two IR line sensors under the front corners (HAS_LINE_SENSORS) on LINE_PINS
-// and the top-of-lift switch (HAS_LIFT_LIMIT) on LIFT_LIMIT_PIN.
+// and the top-of-lift / bar-end switches (HAS_LIFT_LIMIT / HAS_TRAVERSE_END).
 #include "../../../config.h"
 #if BOARD == BOARD_MEGA
 #include <Arduino.h>
@@ -36,6 +36,8 @@ static const uint8_t LINE_PINS[2] = {34, 35};
 static const uint8_t MENU_PIN = NO_PIN;
 // Top-of-lift microswitch to GND (HAS_LIFT_LIMIT): closed = the winch is at the top.
 static const uint8_t LIFT_LIMIT_PIN = 37;
+// Bar-end lever switch to GND (HAS_TRAVERSE_END): closed = the traverse is at the far end.
+static const uint8_t TRAVERSE_END_PIN = 38;
 
 class MegaBoard : public PinTableBoard {
 public:
@@ -69,6 +71,9 @@ private:
 #if HAS_LIFT_LIMIT
   bool liftLimit() override { return digitalRead(LIFT_LIMIT_PIN) == LOW; }
 #endif
+#if HAS_TRAVERSE_END
+  bool traverseEnd() override { return digitalRead(TRAVERSE_END_PIN) == LOW; }
+#endif
 protected:
   TofVl53l0x tof;
   OledSsd1306 oled;
@@ -82,6 +87,9 @@ protected:
     if (MENU_PIN != NO_PIN) pinMode(MENU_PIN, INPUT_PULLUP);
 #if HAS_LIFT_LIMIT
     pinMode(LIFT_LIMIT_PIN, INPUT_PULLUP);
+#endif
+#if HAS_TRAVERSE_END
+    pinMode(TRAVERSE_END_PIN, INPUT_PULLUP);
 #endif
     uint8_t why = MCUSR; MCUSR = 0;
     if (why & (1 << BORF)) Serial.println(F("RESET CAUSE: brown-out (battery sag!)"));

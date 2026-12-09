@@ -66,6 +66,7 @@ Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện 
 | Cột leo + móc | **Thẳng trên trọng tâm** robot | Khi treo, robot không bị nghiêng, móc không trượt khỏi thanh. |
 | Tời (S4) | Chân cột, thấp | Thấp thì trọng tâm thấp. Có **bánh cóc cơ khí**: tời chỉ kéo lên, cóc giữ robot ≥ 5 s sau khi tắt nguồn (P13). Không dùng lò xo, dây thun (RC04). |
 | Động cơ trượt (S5) | Trong móc, bánh lăn trên thanh | Trượt từ vùng Đất sang vùng Nước. |
+| Công tắc cuối thanh (tuỳ chọn, `HAS_TRAVERSE_END`) | Cần gạt nhô ra trước bánh trượt, phía vùng Nước | Công tắc cần gạt thường mở, nối xuống GND. Đóng khi cần gạt chạm trụ đỡ ở đầu thanh, trước khi bánh trượt chạm. Chỉ một đầu (phía Nước): trượt ← thì người lái tự dừng. Mega: chân 38. ThingBot: chân P3 của module PCF8574. |
 | Công tắc móc | Đáy trong của móc | Chỉ đóng khi thanh nằm đúng trong móc, để code biết khi nào được kéo tời. |
 | Công tắc đỉnh (tuỳ chọn, `HAS_LIFT_LIMIT`) | Đầu trên cột leo, cụm móc đè vào khi tới điểm chặn trên | Công tắc hành trình thường mở, nối xuống GND. Đóng **trước** điểm chặn cơ khí vài mm để tời dừng mà không kẹt. Mega: chân 37. ThingBot: chân P2 của module PCF8574 (cổng I²C), **không** dùng IO0 (chân khởi động: nếu công tắc đang đóng lúc board khởi động lại, board không chạy). |
 

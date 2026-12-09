@@ -34,6 +34,9 @@
 #ifndef HAS_LIFT_LIMIT
 #define HAS_LIFT_LIMIT    0   // microswitch at the top of the lift: the winch stops there (no stall)
 #endif
+#ifndef HAS_TRAVERSE_END
+#define HAS_TRAVERSE_END  0   // lever switch at the traverse wheel: stops the traverse at the far end of the bar
+#endif
 #ifndef HAS_HOPPER_BEAM
 #define HAS_HOPPER_BEAM   0   // IR break-beam at the hopper entrance: exact ball count
 #endif
@@ -172,7 +175,7 @@ constexpr float    WINCH_UP        = 1.0f;   // never driven down: ratchet holds
 constexpr float    TRAVERSE_SPEED  = 0.8f;
 constexpr uint16_t LIFT_LOCKOUT_MS = 400;    // winch time until wheels leave floor
 constexpr uint16_t AUTO_LIFT_MS    = 2500;   // auto-climb: winch time (with HAS_LIFT_LIMIT: the limit if the switch never closes)
-constexpr uint16_t AUTO_TRAVERSE_MS = 3000;  // auto-climb: traverse time (pauses are not counted)
+constexpr uint16_t AUTO_TRAVERSE_MS = 3000;  // auto-climb: traverse time (pauses are not counted; HAS_TRAVERSE_END may end it sooner)
 // Auto-climb sensors: SEAT -> LIFT -> SETTLE -> TRAVERSE (see features/climb/climb.h).
 // Hook switch (HAS_HOOK_SWITCH): confirms the hook is seated, aborts if it drops off.
 constexpr uint16_t AUTO_SEAT_MS         = 150;   // hook switch closed this long in a row = seated, lift starts
@@ -188,6 +191,9 @@ constexpr float    TRAVERSE_PAUSE_DPS   = 60.0f; // IMU: traverse pauses while t
 // stop. The winch stops there (by hand and auto-climb); auto LIFT ends on it. Then set
 // AUTO_LIFT_MS about 0.5 s above the measured time to the top: it only matters if the
 // switch fails. Mega: LIFT_LIMIT_PIN in boards/mega.cpp. ThingBot: PCF8574 expander pin P2.
+// Bar-end switch (HAS_TRAVERSE_END): a lever ahead of the traverse wheel that closes at
+// the far (Water) end of the bar. Traversing towards it (RIGHT) stops there, auto TRAVERSE
+// ends there (done). Mega: TRAVERSE_END_PIN in boards/mega.cpp. ThingBot: expander pin P3.
 
 // ---- Match -------------------------------------------------------------------
 constexpr uint16_t MATCH_S      = 180;  // 3:00

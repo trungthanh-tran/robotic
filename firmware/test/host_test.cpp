@@ -58,6 +58,7 @@ static float battV = -1;           // battery volts (-1 = not measured)
 static uint8_t rumbleV;            // last rumble strength
 static bool menuBtn;               // on-board settings button held
 static bool liftTop;               // top-of-lift switch closed (HAS_LIFT_LIMIT)
+static bool barEndSw;              // bar-end switch closed (HAS_TRAVERSE_END)
 static char logBuf[4096]; static size_t logLen;   // recent log lines, for logHas()
 static inline void logClear() { logLen = 0; logBuf[0] = 0; }
 static inline bool logHas(const char* s) { return strstr(logBuf, s) != nullptr; }
@@ -83,6 +84,7 @@ public:
   float    batteryVolts() override { return battV; }
   bool     menuButton() override { return menuBtn; }
   bool     liftLimit() override { return liftTop; }
+  bool     traverseEnd() override { return barEndSw; }
   void     rumble(uint8_t s) override { rumbleV = s; }
   float    headingDeg() override { return heading; }
   int16_t  distanceMm() override { return dist; }
@@ -1091,6 +1093,58 @@ int main() {
     CHECK(servoS[S_WINCH] == cfg::WINCH_UP && robot_status().lifted && !climb::atTop() && !robot_status().liftTop);
 #endif
     liftTop = false; hook = false;
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  }
+
+  // ---- bar-end switch tests (HAS_TRAVERSE_END) ----
+  {
+    puts("status screen: row 2 shows end at the bar-end switch");
+    Status s = {};
+    s.climbMode = true; s.climbPhase = climb::DONE; s.lifted = true; s.liftTop = true; s.barEnd = true;
+    char l[22];
+    statusLine(s, 2, l, sizeof l); CHECK(strcmp(l, "climb ON DONE end") == 0);
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // fresh match
+    run(pad(0, 1), 500); tap(B_L2 | B_R2);
+    hook = true; heading = NAN; liftTop = false;
+#if HAS_TRAVERSE_END
+    puts("bar-end switch: closed while on the floor = stuck: ignored, logged");
+    barEndSw = true; logClear();
+    run(pad(0, 0, 0, B_RIGHT), 200);
+    CHECK(servoS[S_TRAVERSE] == cfg::TRAVERSE_SPEED && !climb::atEnd() && logHas("bar-end switch closed on the floor"));
+    run(pad(0, 0, 0, B_UP), cfg::LIFT_LOCKOUT_MS + 200);              // hanging, switch still stuck: still ignored
+    run(pad(0, 0, 0, B_RIGHT), 100);
+    CHECK(robot_status().lifted && servoS[S_TRAVERSE] == cfg::TRAVERSE_SPEED && !climb::atEnd());
+    puts("bar-end switch: once it has opened it counts: RIGHT stops at the end, LEFT backs off");
+    barEndSw = false; run(pad(0, 0, 0, B_RIGHT), 100);
+    CHECK(servoS[S_TRAVERSE] == cfg::TRAVERSE_SPEED);
+    barEndSw = true; logClear(); run(pad(0, 0, 0, B_RIGHT), 40);
+    CHECK(servoS[S_TRAVERSE] == 0 && climb::atEnd() && robot_status().barEnd && logHas("climb: end of the bar, traverse stopped"));
+    logClear(); run(pad(0, 0, 0, B_RIGHT), 500);
+    CHECK(servoS[S_TRAVERSE] == 0 && !logHas("end of the bar"));        // held: stays stopped, logged once
+    run(pad(0, 0, 0, B_LEFT), 40);
+    CHECK(servoS[S_TRAVERSE] == -cfg::TRAVERSE_SPEED);                 // backing off is allowed
+    barEndSw = false; run(pad(0, 0, 0, B_RIGHT), 40);
+    CHECK(servoS[S_TRAVERSE] == cfg::TRAVERSE_SPEED && !climb::atEnd());
+    run(pad(), 40);
+    puts("bar-end switch: auto TRAVERSE ends at the end of the bar (done)");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+    run(pad(0, 1), 500); tap(B_L2 | B_R2); barEndSw = false; logClear();
+    tap(B_START); run(pad(), cfg::AUTO_SEAT_MS + cfg::AUTO_LIFT_MS + cfg::AUTO_SETTLE_MAX_MS + 200);
+    CHECK(climb::phase() == climb::TRAVERSE && servoS[S_TRAVERSE] == cfg::TRAVERSE_SPEED);
+    barEndSw = true; run(pad(), 40);
+    CHECK(climb::phase() == climb::DONE && servoS[S_TRAVERSE] == 0 && logHas("auto-climb: done, end of the bar"));
+    CHECK(climb::rumble(now_ms) == 200);                                 // done: short buzz
+    puts("bar-end switch: START again at the end finishes at once, no traverse");
+    tap(B_START); run(pad(), cfg::AUTO_SETTLE_MAX_MS + 200);
+    CHECK(climb::phase() == climb::DONE && servoS[S_TRAVERSE] == 0);
+#else
+    puts("bar-end switch: not fitted, the input is ignored");
+    barEndSw = false;
+    run(pad(0, 0, 0, B_UP), cfg::LIFT_LOCKOUT_MS + 200);
+    barEndSw = true; run(pad(0, 0, 0, B_RIGHT), 100);
+    CHECK(robot_status().lifted && servoS[S_TRAVERSE] == cfg::TRAVERSE_SPEED && !climb::atEnd() && !robot_status().barEnd);
+#endif
+    barEndSw = false; hook = false;
     run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
   }
 

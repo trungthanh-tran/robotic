@@ -39,6 +39,7 @@ public:
   virtual void     display(uint8_t /*row 0..3*/, const char* /*text, up to 21 chars*/) {}   // status screen
   virtual bool     menuButton() { return false; }    // on-board push button for the settings menu, true = held
   virtual bool     liftLimit() { return false; }     // top-of-lift switch, true = closed (winch at the top)
+  virtual bool     traverseEnd() { return false; }   // bar-end switch, true = closed (far end of the bar)
   virtual bool     nvRead(uint16_t, uint8_t*, uint8_t) { return false; }
   virtual void     nvWrite(uint16_t, const uint8_t*, uint8_t) {}
 };

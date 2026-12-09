@@ -41,6 +41,7 @@ void     hal_log(const char* msg);
 void     hal_display(uint8_t row, const char* text);   // status screen, row 0..3, up to 21 chars; no-op without one
 bool     hal_menuButton();                // on-board settings button held (ThingBot SW); false if the board has none
 bool     hal_liftLimit();                 // top-of-lift switch closed (winch at the top); false if not fitted
+bool     hal_traverseEnd();               // bar-end switch closed (traverse at the far end of the bar); false if not fitted
 // Non-volatile storage (EEPROM / flash): survives resets and power-off.
 bool     hal_nvRead(uint16_t addr, uint8_t* buf, uint8_t len);        // false: not available
 void     hal_nvWrite(uint16_t addr, const uint8_t* buf, uint8_t len); // writes only changed bytes

@@ -64,6 +64,7 @@ public:
   // uint8_t lineSensors() override { ... }   // bit0 = left front IR sensor sees a line, bit1 = right
   // bool menuButton() override { ... }       // on-board push button held: settings menu before the match
   // bool liftLimit() override { ... }        // top-of-lift switch closed (HAS_LIFT_LIMIT)
+  // bool traverseEnd() override { ... }      // bar-end switch closed (HAS_TRAVERSE_END)
 
 private:
   Ps2Pad pad;

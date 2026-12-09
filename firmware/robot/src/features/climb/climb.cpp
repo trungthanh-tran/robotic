@@ -15,6 +15,7 @@ static bool     aborted;                     // ... and whether it failed
 static bool     savedHang;                   // the "hanging" record is in storage (written once per match)
 static bool     top;                         // top-of-lift switch closed (HAS_LIFT_LIMIT), trusted reading
 static bool     topStuck;                    // ... read closed while on the floor: ignored until it opens
+static bool     barEnd, endStuck;            // bar-end switch (HAS_TRAVERSE_END): the same two
 
 // Saved record, next to the match timer: {HANG_MAGIC, 1, check}. Written once,
 // when the robot first hangs; erased together with the timer (match::forget()).
@@ -26,12 +27,13 @@ static uint8_t hangCheck() { return (uint8_t)(HANG_MAGIC ^ 1 ^ 0xFF); }
 void reset(const cfg::Profile&) {
   climbMode = false; ph = IDLE; winchMs = phaseMs = travMs = 0;
   hookClosedMs = hookOpenMs = stillMs = 0; lastDeg = NAN; endMs = 0; aborted = false; savedHang = false;
-  top = topStuck = false;
+  top = topStuck = false; barEnd = endStuck = false;
 }
 bool mode() { return climbMode; }
 bool lifted() { return winchMs >= cfg::LIFT_LOCKOUT_MS; }
 uint8_t phase() { return ph; }
 bool atTop() { return top; }
+bool atEnd() { return barEnd; }
 
 bool resume() {
   uint8_t rec[3];
@@ -115,6 +117,7 @@ static void autoStep(bool hook, float rate, bool haveRate, const Tick& t, float&
     go(TRAVERSE); hal_log("auto-climb: settled, traversing");
   }
   if (ph == TRAVERSE) {
+    if (barEnd) { finish(true, "auto-climb: done, end of the bar", t.now); return; }   // as far as it goes: surely in Water
     // twisting hard: wait, but never more than AUTO_SETTLE_MAX_MS of waiting in total
     bool twisting = haveRate && fabsf(rate) > cfg::TRAVERSE_PAUSE_DPS && phaseMs < travMs + cfg::AUTO_SETTLE_MAX_MS;
     if (hook && !twisting) { trav = cfg::TRAVERSE_SPEED; travMs += dtMs; }
@@ -149,6 +152,11 @@ void update(const Cmd& c, const Tick& t) {
   top = HAS_LIFT_LIMIT && climbMode &&
         limitClosed(hal_liftLimit(), topStuck, "climb: top switch closed on the floor, ignored (check it)");
   if (top && !wasTop) hal_log("climb: top of the lift, winch stopped");
+  // end of the bar (HAS_TRAVERSE_END): never traverse further towards it
+  bool wasEnd = barEnd;
+  barEnd = HAS_TRAVERSE_END && climbMode &&
+           limitClosed(hal_traverseEnd(), endStuck, "climb: bar-end switch closed on the floor, ignored (check it)");
+  if (barEnd && !wasEnd) hal_log("climb: end of the bar, traverse stopped");
 
   float winch = 0, trav = 0;
   if (climbMode) {
@@ -164,6 +172,7 @@ void update(const Cmd& c, const Tick& t) {
     }
   }
   if (top) winch = 0;                             // manual and auto: stop at the top
+  if (barEnd && trav > 0) trav = 0;               // ... and at the bar end (backing off is allowed)
   if (winch > 0) winchMs += dtMs;
   if (!savedHang && lifted()) saveHang();         // once per match: survives a brown-out
   hal_servoSpeed(S_WINCH, winch);

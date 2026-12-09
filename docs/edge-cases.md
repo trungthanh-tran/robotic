@@ -45,6 +45,8 @@ Cột "Kiểm chứng":
 | Robot đã treo (tời chạy ≥ 0.4 s) | Khoá bánh xe để không tự quay khi treo. | Test |
 | Giữ ↑ (kéo tay) khi tời đã tới đỉnh | Có công tắc đỉnh (`HAS_LIFT_LIMIT`): tời dừng ngay khi công tắc đóng, log "climb: top of the lift, winch stopped" một lần, servo không bị kẹt. Robot tụt khỏi đỉnh (công tắc mở): ↑ kéo lại được. Không có công tắc: tời kẹt ở điểm chặn trên (~2.5 A), có thể sụt áp. | Test, mô phỏng |
 | Tự leo: công tắc đỉnh không đóng (hỏng, đứt dây) | Bước kéo dừng sau `AUTO_LIFT_MS` như khi không có công tắc, log "top switch not reached". | Test |
+| Giữ → (trượt) tới cuối thanh | Có công tắc cuối thanh (`HAS_TRAVERSE_END`): dừng ở cuối thanh, log "climb: end of the bar, traverse stopped", ← vẫn lùi được. Tự leo đang trượt: xong luôn ("auto-climb: done, end of the bar"). Không có công tắc: servo trượt kẹt ở trụ đỡ (~2.5 A, có thể sụt áp). | Test, mô phỏng |
+| Công tắc cuối thanh đóng khi robot còn trên sàn (cần gạt chạm tường lúc vào chế độ leo) | Bị bỏ qua (log một lần) đến khi nó mở lại. Chỉ đọc trong chế độ leo, nên chạm tường khi lái bình thường không làm gì. | Test |
 | Công tắc đỉnh đóng khi robot còn trên sàn (kẹt, đấu sai) | Bị bỏ qua (log một lần) đến khi nó mở lại, nên không làm robot treo thấp. | Test |
 | Đang tự leo mà người lái bấm ↑ hoặc ← → | Huỷ tự leo, chuyển sang điều khiển tay. | Test |
 | Móc chạm thanh rồi trượt ra khi đang kéo (tự leo) | Tời dừng ngay khi công tắc mở. Mở quá 0.25 s: huỷ tự leo, rung mạnh, log "auto-climb: hook slipped off the bar". | Test |
