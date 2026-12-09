@@ -104,7 +104,7 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 | Công tắc móc hỏng (luôn mở) | Không leo được | Đặt `HAS_HOOK_SWITCH 0` và nạp lại (leo bằng mắt). |
 | Công tắc móc hỏng (luôn đóng) | Tời chạy khi móc chưa chạm, có thể kéo hỏng cơ cấu | Kiểm tra công tắc trước trận: bấm tay vào móc, xem log. |
 | Số đếm bóng lệch | Chip số bóng sai, cảnh báo đầy sai | Nguyên nhân chính (2 bóng cùng màu dính nhau, cảm biến không thấy khe hở) đã sửa bằng `BALL_PASS_MS`; cần đặt đúng giá trị cho robot thật. Đếm chính xác tuyệt đối: lắp cảm biến IR ở cửa phễu (`HAS_HOPPER_BEAM`). |
-| Pin yếu | Robot chậm dần, dễ sụt áp | Đo pin trước trận (≥ 8.2 V). Đo pin trong code chỉ có khi lắp cầu phân áp. |
+| Pin yếu | Robot chậm dần, dễ sụt áp. Có cầu phân áp: màn hình hiện số vôn kèm `!` (dưới `BATT_WARN_V`) và tay cầm rung mỗi 10 s | Đo pin trước trận (≥ 8.2 V). Đo pin trong code chỉ có khi lắp cầu phân áp. |
 | Con quay trôi (IMU) | Lái theo sân lệch dần (thường khoảng 1°/phút), lệch nhiều hơn nếu robot bị xê dịch lúc bật nguồn | Để robot đứng yên khi bật nguồn. Lệch thì quay robot ra xa người lái, bấm D-pad →. |
 
 ## Kiểm tra trước trận (2 phút)

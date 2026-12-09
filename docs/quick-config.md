@@ -34,7 +34,7 @@ File: `firmware/robot/config.h`. Sửa, lưu, nạp lại. Trình mô phỏng c�
 | `HAS_IMU` | 0 | Đặt 1 khi đã lắp IMU MPU6050 (GY-521) trên bus I²C: bật **lái theo sân** (L3) và **giữ hướng**. Robot phải đứng yên khoảng 0.5 s sau khi bật nguồn để đo sai số con quay. Xem mục "Lái theo sân và giữ hướng" bên dưới. |
 | `HAS_LINE_SENSORS` | 0 | Đặt **1** khi đã lắp 2 cảm biến vạch IR (module TCRT5000) dưới hai góc trước (xem [layout.md](layout.md)). Giữ R3: tự xoay vuông góc với vạch trước khi nhả; không có cảm biến khoảng cách thì bò tới vạch rồi nhả. Trình mô phỏng có sẵn cảm biến: đặt `HAS_LINE_SENSORS: true` trong tab "Mã robot" để thử. |
 | `HAS_DISPLAY` | 0 | Đặt **1** khi đã cắm màn OLED 128×64 I²C (SSD1306, bộ ThingBot có kèm) để xem trạng thái robot (mục "Màn hình trạng thái" bên dưới). Trình mô phỏng để sẵn `true`. |
-| `HAS_BATTERY_SENSE` | 0 | Đặt 1 khi đã lắp cầu phân áp (và BTC cho phép). Rung cảnh báo khi pin < `BATT_WARN_V`. |
+| `HAS_BATTERY_SENSE` | 0 | Đặt 1 khi đã lắp cầu phân áp (và BTC cho phép). Rung cảnh báo khi pin < `BATT_WARN_V`, và màn hình trạng thái hiện điện áp pin (dòng 2, `!` khi yếu). |
 | `RESUME_MATCH_AFTER_RESET` | 1 | Không muốn robot nhớ đồng hồ trận qua lần khởi động lại (board không có EEPROM). Xem [edge-cases.md](edge-cases.md). |
 | `DEBUG_SERIAL` | 1 | In trạng thái mỗi 0.5 s ra Serial Monitor (115200). Để 1 khi tập, có thể để 1 cả khi thi. |
 
@@ -146,6 +146,7 @@ Công tắc móc (`HAS_HOOK_SWITCH`) xác nhận móc đã vào thanh và huỷ 
 
 | Cài đặt | Mặc định | Ý nghĩa |
 |---|---|---|
+| `BATT_WARN_V` | 7.0 | Ngưỡng pin yếu (chỉ khi đo được pin): rung mỗi 10 s trong trận và `!` sau số vôn trên màn. Pack 2S: 8.4 V đầy, dưới 7.0 V là gần cạn. |
 | `DISPLAY_MS` | 100 | Mỗi lần gửi **một** dòng (4 dòng làm mới mỗi 0.4 s). Không gửi cả màn một lúc để vòng lặp 50 Hz không bị chậm. Dòng không đổi thì không gửi. |
 | `DISPLAY_ADDR` | 0x3C | Địa chỉ I²C của màn. Một số màn là 0x3D (xem chữ in sau màn). |
 | `DISPLAY_COL_OFFSET` | 0 | 0 = SSD1306 (0.96"). Màn 1.3" (SH1106) thì đặt 2, nếu không chữ bị lệch / có cột rác. |

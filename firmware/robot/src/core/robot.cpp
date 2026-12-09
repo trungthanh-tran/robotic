@@ -45,6 +45,8 @@ static void updateStatus(uint32_t now) {
   st.climbPhase = climb::phase();
   for (uint8_t i = 0; i < 4; i++) st.wheel[i] = drive::wheel(i);
   st.fieldOriented = heading::fieldOriented(); st.headingHold = heading::holding(); st.imuOk = heading::ok();
+  st.battVolts = hal_batteryVolts();
+  st.battLow = st.battVolts > 0 && st.battVolts < cfg::BATT_WARN_V;
 }
 
 void robot_reset() {
@@ -63,7 +65,8 @@ void robot_begin() {
 
 // Status screen text, one row (at most 21 characters + NUL):
 //   0  "2:31 RUN  P0 OR sort"   time left, WAIT/RUN/OVER/FAIL (failsafe), profile, target, sorting
-//   1  "hop 5 or3 gr2"          what the robot believes is in the hopper
+//   1  "hop 5 or3 gr2 7.4V"     what the robot believes is in the hopper; battery if measured
+//                               ("6.8V!" = below BATT_WARN_V)
 //   2  "climb ON SETTLE hang"   climb mode, auto-climb phase, hanging
 //   3  "imu ok FO H ap HOLD"    IMU, field-oriented, heading hold, approach phase
 void statusLine(const Status& s, uint8_t row, char* out, uint8_t size) {
@@ -75,7 +78,11 @@ void statusLine(const Status& s, uint8_t row, char* out, uint8_t size) {
     snprintf(out, size, "%d:%02d %-4s P%u %s %s", left / 60, left % 60, state, s.profile,
              s.targetOrange ? "OR" : "GR", s.sortAtIntake ? "sort" : "all");
   } else if (row == 1) {
-    snprintf(out, size, "hop %u or%u gr%u", s.hopper, s.nOrange, s.nGreen);
+    int n = snprintf(out, size, "hop %u or%u gr%u", s.hopper, s.nOrange, s.nGreen);
+    if (s.battVolts > 0 && n > 0 && n < size) {   // no %f: avr-libc snprintf has no float support
+      int dv = (int)(s.battVolts * 10 + 0.5f);
+      snprintf(out + n, size - n, " %d.%dV%s", dv / 10, dv % 10, s.battLow ? "!" : "");
+    }
   } else if (row == 2) {
     snprintf(out, size, "climb %s %s%s", s.climbMode ? "ON" : "off", s.climbPhase < 6 ? CLIMB[s.climbPhase] : "?",
              s.lifted ? " hang" : "");

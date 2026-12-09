@@ -27,6 +27,7 @@ Rung tay cầm:
 - 1 lần rung dài lúc **còn 0:30**: đi leo ngay.
 - Rung ngắt quãng **5 giây cuối**.
 - Rung ngắn mỗi giây: phễu đầy, hút đã tự tắt.
+- Rung 0.2 s mỗi 10 giây: pin yếu (chỉ khi robot đo được pin), màn hình hiện `!` sau số vôn.
 - Rung mạnh khi chọn profile trước trận: đã nhận profile.
 - Rung ngắn 0.3 s khi đang giữ R3: macro tự tới núi đã nhả xong.
 - Rung ngắn 0.3 s trong chế độ leo: **tự leo xong**. Rung mạnh 0.6 s: **tự leo bị huỷ** (móc chưa vào hoặc tuột khỏi thanh), xem log.
@@ -84,7 +85,7 @@ Bốn dòng, làm mới khoảng 0.4 s một lần. Trình mô phỏng hiện y 
 | Dòng | Ví dụ | Ý nghĩa |
 |---|---|---|
 | 1 | `2:31 RUN  P0 OR sort` | Thời gian còn lại; `WAIT` chưa bắt đầu / `RUN` đang thi / `OVER` hết giờ / `FAIL` mất tay cầm; profile; màu mục tiêu (`OR` cam, `GR` xanh); `sort` lọc màu khi hút, `all` gom hết |
-| 2 | `hop 5 or3 gr2` | Số bóng robot **nghĩ** là đang có trong phễu (tổng, cam, xanh) |
+| 2 | `hop 5 or3 gr2 7.4V` | Số bóng robot **nghĩ** là đang có trong phễu (tổng, cam, xanh); điện áp pin nếu robot đo được (Mega có cầu phân áp, `HAS_BATTERY_SENSE 1`). `6.8V!` = pin dưới `BATT_WARN_V` (7.0 V): thay pin sau trận. Không đo được (ThingBot, chưa lắp cầu phân áp) thì không hiện. |
 | 3 | `climb ON SETTLE hang` | Chế độ leo bật/tắt; bước tự leo (`SEAT` chờ móc, `LIFT` kéo, `SETTLE` chờ hết lắc, `TRAV` trượt, `DONE` xong, `-` không chạy); `hang` = đã treo, bánh bị khoá |
 | 4 | `imu ok FO H ap HOLD` | IMU chạy (`ok`) hay không (`--`); `FO` lái theo sân đang bật; `H` đang giữ hướng; bước tự tới núi (`GO`, `HOLD`, `REL` đang nhả, `DONE`) |
 

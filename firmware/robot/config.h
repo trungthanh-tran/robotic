@@ -215,6 +215,8 @@ constexpr Profile PROFILES[4] = {
 };
 
 // ---- Battery -------------------------------------------------------------------
+// Measured only with a divider (Mega + HAS_BATTERY_SENSE). Below BATT_WARN_V: a rumble
+// every 10 s during the match and "!" after the voltage on the status screen (row 1).
 constexpr float BATT_WARN_V = 7.0f;
 
 } // namespace cfg

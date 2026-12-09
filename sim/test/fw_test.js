@@ -11,12 +11,13 @@ let now = 0, motor = [0,0,0,0], sA = [], sS = [], ball = 0, hook = false, logs =
 let screen = ['', '', '', ''], screenWrites = 0;   // status screen (hal_display)
 let heading = NaN, dist = -1;   // IMU yaw (NaN = none), front distance mm (-1 = none)
 let lineBits = 0;               // front line sensors: bit0 left, bit1 right
+let batt = -1, rumbleV = 0;     // battery volts (-1 = not measured), last rumble strength
 let queue = [], mechOn = false, throatMs = 0, outOr = 0, outGr = 0;
 const names = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_hopperBeam','hal_batteryVolts','hal_headingDeg','hal_distanceMm','hal_log','hal_display','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH','S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN','hal_lineSensors'];
 const nv = new Uint8Array(64); let nvWrites = 0;      // fake EEPROM: survives a restart
 const boot = () => new Function(...names, '"use strict";\n' + fwSrc + '\nreturn {begin:robot_begin, step:robot_step, status:robot_status, cfg, FEATURES, drive, controls, approach, climb, statusLine};')(
-  () => now, (i, p) => { motor[i] = p; }, (s, d) => { sA[s] = d; }, (s, v) => { sS[s] = v; }, () => ball, () => hook, () => false, () => -1, () => heading, () => dist,
-  m => logs.push(m), (r, t) => { if (r >= 0 && r < 4) { screen[r] = String(t); screenWrites++; } }, () => {}, (a, n) => Array.from(nv.slice(a, a + n)),
+  () => now, (i, p) => { motor[i] = p; }, (s, d) => { sA[s] = d; }, (s, v) => { sS[s] = v; }, () => ball, () => hook, () => false, () => batt, () => heading, () => dist,
+  m => logs.push(m), (r, t) => { if (r >= 0 && r < 4) { screen[r] = String(t); screenWrites++; } }, v => { rumbleV = v; }, (a, n) => Array.from(nv.slice(a, a + n)),
   (a, b) => b.forEach((v, i) => { if (nv[a + i] !== v) { nv[a + i] = v; nvWrites++; } }),
   B, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3, () => lineBits);
 let fw = boot();
@@ -486,6 +487,27 @@ console.log('(separator)');
   run(pad(0, 1), 500); nv[A] = 0x5A; nv[A + 1] = 1; nv[A + 2] = 0;
   restart(C.RESUME_GAP_MS); run(pad(), 400); check(st().resumed && !st().lifted && !st().climbMode, 'hang: damaged record ignored');
   hook = false; run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+}
+
+// ---- battery on the status screen tests ----
+{
+  console.log('battery on the status screen');
+  const s = { hopper: 5, nOrange: 3, nGreen: 2 };
+  check(fw.statusLine(s, 1) === 'hop 5 or3 gr2', 'battery: none measured');
+  s.battVolts = 7.36; check(fw.statusLine(s, 1) === 'hop 5 or3 gr2 7.4V', 'battery: volts ' + fw.statusLine(s, 1));
+  s.battVolts = 6.84; s.battLow = true; check(fw.statusLine(s, 1) === 'hop 5 or3 gr2 6.8V!', 'battery: low marker');
+  Object.assign(s, { hopper: 12, nOrange: 12, nGreen: 0, battVolts: 10.06 }); check(fw.statusLine(s, 1) === 'hop 12 or12 gr0 10.1V', 'battery: fits 21');
+  restart(0); run(pad(), 400); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+  check(st().battVolts < 0 && !st().battLow, 'battery: not measured');
+  batt = 8.1; run(pad(), 100); check(Math.abs(st().battVolts - 8.1) < 0.01 && !st().battLow, 'battery: measured');
+  batt = fw.cfg.BATT_WARN_V - 0.2; run(pad(), 100); check(st().battLow, 'battery: low');
+  run(pad(), 400); check(screen[1].includes('6.8V!'), 'battery: low on screen ' + screen[1]);
+  run(pad(0, 1), 500);
+  let buzz = 0; for (let t = 0; t < 10000; t += 20) { run(pad(0, 1), 20); if (rumbleV === 160) buzz++; }
+  check(buzz >= 150 / 20 && buzz <= 250 / 20, 'battery: low rumble every 10 s (' + buzz + ')');
+  batt = 8.0; buzz = 0; for (let t = 0; t < 10000; t += 20) { run(pad(0, 1), 20); if (rumbleV === 160) buzz++; }
+  check(buzz === 0, 'battery: no rumble when fine');
+  batt = -1; run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
 }
 
 console.log(fails ? fails + ' FAILED' : 'all checks passed'); process.exit(fails ? 1 : 0);

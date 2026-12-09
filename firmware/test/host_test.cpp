@@ -53,6 +53,8 @@ static void ballIn(Ball b, int ms = 60) {
 static uint8_t nv[64];             // fake EEPROM: survives robot_begin()
 static int nvWrites;
 static int nvCalls[64];            // hal_nvWrite calls per start address
+static float battV = -1;           // battery volts (-1 = not measured)
+static uint8_t rumbleV;            // last rumble strength
 static char screen[4][22];         // fake status screen (HAS_DISPLAY)
 static int screenWrites;
 class TestBoard : public Board {
@@ -68,6 +70,8 @@ public:
   Ball     ballColour() override { return ball; }
   bool     hookSwitch() override { return hook; }
   bool     hopperBeam() override { return beam; }
+  float    batteryVolts() override { return battV; }
+  void     rumble(uint8_t s) override { rumbleV = s; }
   float    headingDeg() override { return heading; }
   int16_t  distanceMm() override { return dist; }
   uint8_t  lineSensors() override { return lineBits; }
@@ -916,6 +920,40 @@ int main() {
     now_ms += cfg::RESUME_GAP_MS; robot_begin(); run(pad(), 400);
     CHECK(robot_status().resumed && !robot_status().lifted && !robot_status().climbMode);
     hook = false;
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  }
+
+  // ---- battery on the status screen tests ----
+  {
+    puts("battery: voltage and low marker on screen row 1, only when measured");
+    Status s = {};
+    s.hopper = 5; s.nOrange = 3; s.nGreen = 2;
+    char l[22];
+    s.battVolts = -1; statusLine(s, 1, l, sizeof l); CHECK(strcmp(l, "hop 5 or3 gr2") == 0);
+    s.battVolts = 7.36f; statusLine(s, 1, l, sizeof l); CHECK(strcmp(l, "hop 5 or3 gr2 7.4V") == 0);
+    s.battVolts = 6.84f; s.battLow = true; statusLine(s, 1, l, sizeof l); CHECK(strcmp(l, "hop 5 or3 gr2 6.8V!") == 0);
+    s.hopper = 12; s.nOrange = 12; s.nGreen = 0; s.battVolts = 10.06f;
+    statusLine(s, 1, l, sizeof l); CHECK(strlen(l) <= 21 && strncmp(l, "hop 12 or12 gr0 10.1V", 21) == 0);
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+    run(pad(), 100);
+    CHECK(robot_status().battVolts < 0 && !robot_status().battLow);
+    battV = 8.1f; run(pad(), 100);
+    CHECK(fabsf(robot_status().battVolts - 8.1f) < 0.01f && !robot_status().battLow);
+    battV = cfg::BATT_WARN_V - 0.2f; run(pad(), 100);
+    CHECK(robot_status().battLow);
+#if HAS_DISPLAY
+    run(pad(), 4 * cfg::DISPLAY_MS);
+    CHECK(strstr(screen[1], "6.8V!") != nullptr);
+#endif
+    puts("battery: low battery rumbles every 10 s during the match");
+    run(pad(0, 1), 500);                                   // match starts
+    int buzz = 0;
+    for (int t = 0; t < 10000; t += cfg::LOOP_MS) { run(pad(0, 1), cfg::LOOP_MS); if (rumbleV == 160) buzz++; }
+    CHECK(buzz >= 150 / cfg::LOOP_MS && buzz <= 250 / cfg::LOOP_MS);
+    battV = 8.0f; buzz = 0;
+    for (int t = 0; t < 10000; t += cfg::LOOP_MS) { run(pad(0, 1), cfg::LOOP_MS); if (rumbleV == 160) buzz++; }
+    CHECK(buzz == 0);
+    battV = -1;
     run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
   }
 

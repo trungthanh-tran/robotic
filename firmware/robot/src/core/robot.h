@@ -38,6 +38,8 @@ struct Status {
   float wheel[4];
   bool  fieldOriented, headingHold;           // heading feature (IMU)
   bool  imuOk;                                // IMU fitted and giving readings
+  float battVolts;                            // battery voltage, < 0 if not measured (no divider / board without input)
+  bool  battLow;                              // measured and below BATT_WARN_V
 };
 
 Cmd  decodePad(const Pad& pad, uint16_t prevHeld, bool climbMode);   // controls.cpp

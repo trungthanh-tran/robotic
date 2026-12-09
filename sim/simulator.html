@@ -199,7 +199,8 @@ const cfg = {
   AUTO_SEAT_MS: 150, AUTO_SEAT_TIMEOUT_MS: 1500, AUTO_HOOK_LOST_MS: 250,
   AUTO_SETTLE_MS: 800, SETTLE_RATE_DPS: 20.0, SETTLE_STILL_MS: 300, AUTO_SETTLE_MAX_MS: 2000, TRAVERSE_PAUSE_DPS: 60.0,
   // match
-  MATCH_S: 180, WARN_CLIMB_S: 150, WARN_END_S: 175, RESET_HOLD_MS: 2000, BATT_WARN_V: 7.0,
+  MATCH_S: 180, WARN_CLIMB_S: 150, WARN_END_S: 175, RESET_HOLD_MS: 2000,
+  BATT_WARN_V: 7.0,                      // measured battery below this: rumble every 10 s, "!" on the screen (the simulator board measures it)
   // the match timer survives a board restart (saved to EEPROM once per second)
   RESUME_MATCH_AFTER_RESET: true, RESUME_GAP_MS: 1500, NV_MATCH_ADDR: 0,
   NV_CLIMB_ADDR: 3,                      // "robot hangs" record (written once when lifted, erased with the timer)
@@ -842,6 +843,8 @@ const match = {
     if (s === cfg.WARN_CLIMB_S) return 200;                         // 0:30 left: go climb
     if (s >= cfg.WARN_END_S) return ms < 300 ? 255 : 0;             // last 5 s
     if (hopperFull && ms < 150) return 120;
+    const v = hal_batteryVolts();
+    if (v > 0 && v < cfg.BATT_WARN_V && (s % 10) === 0 && ms < 200) return 160;
     return 0;
   },
 };
@@ -868,6 +871,7 @@ function updateStatus(now) {
   st.approachPhase = approach.phase;
   st.approachSlot = approach.slot(); st.approachOnLine = approach.onLine();
   st.climbPhase = climb.phase;
+  st.battVolts = hal_batteryVolts(); st.battLow = st.battVolts > 0 && st.battVolts < cfg.BATT_WARN_V;
 }
 function robot_reset() {
   const pf = match.current();
@@ -881,7 +885,7 @@ function robot_begin() {
   if (match.resumed) climb.resume();                // ... and "hanging": the drive stays locked on the bar
 }
 // Status screen text, one row (at most 21 characters):
-//   0 "2:31 RUN  P0 OR sort"  1 "hop 5 or3 gr2"  2 "climb ON SETTLE hang"  3 "imu ok FO H ap HOLD"
+//   0 "2:31 RUN  P0 OR sort"  1 "hop 5 or3 gr2 7.4V" (battery if measured, "!" = low)  2 "climb ON SETTLE hang"  3 "imu ok FO H ap HOLD"
 function statusLine(s, row) {
   const CLIMB = ['-', 'SEAT', 'LIFT', 'SETTLE', 'TRAV', 'DONE'], APPR = ['-', 'GO', 'HOLD', 'REL', 'DONE'];
   let t;
@@ -890,7 +894,10 @@ function statusLine(s, row) {
     const state = s.failsafe ? 'FAIL' : (s.matchState === 'over' ? 'OVER' : (s.matchState === 'run' ? 'RUN' : 'WAIT'));
     t = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + ' ' + state.padEnd(4) + ' P' + s.profile + ' ' +
         (s.targetOrange ? 'OR' : 'GR') + ' ' + (s.sortAtIntake ? 'sort' : 'all');
-  } else if (row === 1) t = 'hop ' + s.hopper + ' or' + s.nOrange + ' gr' + s.nGreen;
+  } else if (row === 1) {
+    t = 'hop ' + s.hopper + ' or' + s.nOrange + ' gr' + s.nGreen;
+    if (s.battVolts > 0) { const dv = Math.floor(s.battVolts * 10 + 0.5); t += ' ' + Math.floor(dv / 10) + '.' + (dv % 10) + 'V' + (s.battLow ? '!' : ''); }
+  }
   else if (row === 2) t = 'climb ' + (s.climbMode ? 'ON' : 'off') + ' ' + (CLIMB[s.climbPhase] || '?') + (s.lifted ? ' hang' : '');
   else t = 'imu ' + (s.imuOk ? 'ok' : '--') + ' ' + (s.fieldOriented ? 'FO' : '--') + ' ' + (s.headingHold ? 'H' : '-') + ' ap ' + (APPR[s.approachPhase] || '?');
   return t.slice(0, 21);
@@ -970,7 +977,7 @@ function newState() {
   return { phase:'ready', t:0, phaseT:0, balls:[], toRelease:[], paused:false,
     r:{x:850,y:F-RH-2,h:0,vf:0,vr:0,w:0, hopper:[], throat:null, throatT:0, ejectT:0, beamT:0, flag:'robot',
        lift:0, barS:0, onBar:null, swing:0, swingA:0, swingT:0, winchPrev:0, illegal:false, armDeg:90, roller:0, gate:0, winch:0, trav:0, motors:[0,0,0,0]},
-    flagFloor:null, hpStock:{or:0,gr:0}, hpT:0, loadT:0, warn:[], clockMs:0, ranOver:false };
+    battUsed:0, battLoad:0, flagFloor:null, hpStock:{or:0,gr:0}, hpT:0, loadT:0, warn:[], clockMs:0, ranOver:false };
 }
 function seedBalls() {
   const list = [];
@@ -995,7 +1002,7 @@ const hal = {
   hal_ballColour: () => S.r.throat ? (S.r.throat === 'or' ? 1 : 2) : 0,
   hal_hookSwitch: () => hookContact() !== null,
   hal_hopperBeam: () => S.r.beamT > 0 || S.r.ejectT > 0.09,   // blocked while a ball crosses into or out of the hopper
-  hal_batteryVolts: () => -1,
+  hal_batteryVolts: () => batteryVolts(),   // the simulator board has a divider (like HAS_BATTERY_SENSE 1)
   hal_headingDeg: () => { const d = ((S.r.h + S.r.swing) * 180 / Math.PI) % 360; return d > 180 ? d - 360 : (d < -180 ? d + 360 : d); },   // yaw, + = clockwise
   hal_distanceMm: () => frontDistance(),
   hal_lineSensors: () => lineSensors(),
@@ -1338,8 +1345,15 @@ function simStep(dt) {
     if (S.phase !== 'run') pad = { lx:0, ly:0, rx:0, held: S.phase === 'ready' && (pad.held & BTN.START) ? pad.held & (BTN.START|BTN.TRI|BTN.CIR|BTN.CRO|BTN.SQU) : 0 };
     fwStep(pad, !unplugged);
   }
-  stepRobot(dt); stepMechanisms(dt); stepBalls(dt);
+  stepRobot(dt); stepMechanisms(dt); stepBalls(dt); stepBattery(dt);
 }
+// battery: 2S pack, 8.3 V charged; drains with use and sags under load (smoothed over 0.5 s)
+function stepBattery(dt) {
+  const r = S.r, load = (Math.abs(r.motors[0]) + Math.abs(r.motors[1]) + Math.abs(r.motors[2]) + Math.abs(r.motors[3])) / 4 +
+    0.3 * Math.abs(r.roller) + 0.8 * Math.abs(r.winch) + 0.5 * Math.abs(r.trav);
+  S.battUsed += load * dt; S.battLoad += (load - S.battLoad) * Math.min(1, dt / 0.5);
+}
+function batteryVolts() { return Math.round((8.3 - 0.0035 * S.battUsed - 0.4 * S.battLoad) * 100) / 100; }
 
 // ===================== drawing =====================
 let px = 1;
