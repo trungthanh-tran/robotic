@@ -1,0 +1,144 @@
+# Build, nạp code và chạy thử trong trình mô phỏng
+
+Hướng dẫn từng bước cho người nạp code. Chi tiết (đi dây, bảng chân, thư viện, `arduino-cli`) nằm trong [../firmware/README.md](../firmware/README.md); ở đây là thứ tự làm và các bước kiểm tra.
+
+Mọi thứ chạy trên máy của đội, không cần mạng (trừ lúc cài thư viện và font chữ của trang mô phỏng). **Không** đưa trình mô phỏng hay tài liệu lên trang web hay dịch vụ lưu trữ nào.
+
+## 1. Chuẩn bị máy (một lần)
+
+| Cần | Để làm gì | Ghi chú |
+|---|---|---|
+| Git | lấy code | Trên Windows cài Git for Windows: có luôn **Git Bash** để chạy các script `.sh` |
+| Node.js (bản LTS) | dựng trang mô phỏng, test bản JS | `node --version` phải chạy được |
+| g++ (MinGW-w64 trên Windows) | test firmware trên máy tính | `g++ --version` phải chạy được |
+| Arduino IDE 2 | nạp code lên board | Thư viện: xem [firmware/README.md](../firmware/README.md#nạp-code-lên-arduino-mega) |
+| Microsoft Edge hoặc Chrome | mở trình mô phỏng, chạy test e2e | Edge có sẵn trên Windows |
+
+```sh
+git clone git@github.com:trungthanh-tran/robotic.git
+cd robotic
+```
+
+## 2. Build và test trên máy tính
+
+Chạy lệnh này **trước mỗi lần nạp code** và trước mỗi lần gộp code vào `main` (từ thư mục gốc, trong Git Bash):
+
+```sh
+bash firmware/test/run_all.sh --boards
+```
+
+Lệnh này làm 3 việc:
+1. Biên dịch và chạy `firmware/test/host_test.cpp` (phần cứng giả) cho từng tuỳ chọn `HAS_*` / `LOG_*`, khi tắt cảm biến màu, khi tắt công tắc móc, và khi bật hết. Cảnh báo cũng tính là lỗi.
+2. Dựng lại `sim/index.html` (`node sim/build.js`) và chạy `sim/test/fw_test.js`: cùng các test cho bản JavaScript.
+3. (`--boards`) Biên dịch thử toàn bộ firmware cho Mega và ThingBot với header giả trong `firmware/test/stubs/`.
+
+Mỗi bước in `ok` hoặc `FAIL`. **Dòng cuối phải là `ALL PASSED`.** Có `FAIL` thì không nạp: đọc dòng lỗi ngay phía trên.
+
+`--boards` không dùng thư viện thật nên không biết code chiếm bao nhiêu RAM. Trước khi nạp bản mới lên Mega lần đầu, nên biên dịch thêm bằng Arduino IDE (bấm **Verify**) hoặc `arduino-cli` ([firmware/README.md](../firmware/README.md#biên-dịch-với-thư-viện-thật-arduino-cli-tuỳ-chọn)) và xem dòng `Global variables use …`: trên Mega nên dưới khoảng **75 %**.
+
+## 3. Chọn board và linh kiện (`firmware/robot/config.h`)
+
+1. Board: `#define BOARD BOARD_MEGA` (mặc định) hoặc `BOARD_THINGBOT`.
+2. Linh kiện đã lắp: chỉ bật (`1`) cờ `HAS_*` của những gì **thật sự có trên robot** (`HAS_COLOUR_SENSOR`, `HAS_HOOK_SWITCH`, `HAS_HOPPER_BEAM`, `HAS_IMU`, `HAS_DISTANCE`, `HAS_DISPLAY`, `HAS_LINE_SENSORS`, `HAS_LIFT_LIMIT`, `HAS_TRAVERSE_END`…). Bật cờ mà chưa lắp linh kiện thì robot đọc giá trị rác.
+3. Các giá trị chỉnh (tốc độ, góc servo, thời gian): xem [quick-config.md](quick-config.md).
+4. Sửa `config.h` xong: chạy lại bước 2.
+
+## 4. Nạp code lên board
+
+### Arduino Mega 2560
+1. Mở `firmware/robot/robot.ino` trong Arduino IDE (giữ nguyên cả thư mục `firmware/robot/`).
+2. *Tools → Board → Arduino Mega or Mega 2560*, chọn cổng COM.
+3. Bấm **Upload**.
+
+### ThingBot (ESP32-C3)
+1. Cài core **esp32** và thư viện PS2X bản chạy trên ESP32 (xem [firmware/README.md](../firmware/README.md#chuyển-sang-thingbot)).
+2. `config.h`: `#define BOARD BOARD_THINGBOT`.
+3. *Tools → Board → ESP32C3 Dev Module*, *USB CDC On Boot → Enabled*, chọn cổng, **Upload**.
+
+Nếu Upload báo không thấy board: thử cáp USB khác (nhiều cáp chỉ có dây sạc), rồi chọn lại cổng COM.
+
+## 5. Kiểm tra sau khi nạp (trên bàn, kê robot cho bánh không chạm bàn)
+
+1. Mở **Serial Monitor**, 115200 baud. Phải thấy:
+   - `board: Arduino Mega 2560` hoặc `board: ThingBot`;
+   - không có dòng `... not found` cho linh kiện đã bật (`PCA9685 not found`, cảm biến màu, IMU…);
+   - dòng `RESET CAUSE: ...` (ThingBot) cho biết vì sao board vừa khởi động.
+2. Bật tay cầm PS2. Đẩy cần trái lên: cả 4 bánh quay tiến. Bánh nào quay ngược thì sửa `MOTOR_INVERT`; bánh nào ở sai góc thì đổi dây cắm.
+3. Thử lần lượt: R1 (con lăn hút), R2 (cổng nhả), △ / ✕ (tay cờ), L2+R2 (chế độ leo), rồi ↑ (tời chỉ quay lên). Mỗi nút làm gì: [driver-guide.md](driver-guide.md).
+4. Rút tay cầm (hoặc tắt tay cầm): mọi động cơ phải dừng trong khoảng 0.1 s.
+5. Nếu có màn hình (`HAS_DISPLAY 1`): 4 dòng trạng thái hiện lên, dòng 2 là số bóng (`hop 0 ...`).
+6. **Reset trước khi thi đấu:** đồng hồ trận đã chạy từ lần chạm cần đầu tiên và được lưu lại qua lần tắt nguồn. **Giữ SELECT + START 2 giây** để xoá (log `reset`). Chỉ tắt/bật nguồn thì **không** đủ: robot sẽ chạy tiếp đồng hồ cũ và rung 3 nhịp.
+
+Có lỗi khi kiểm tra: tra [error-handling.md](error-handling.md) theo dòng log.
+
+## 6. Chạy thử trong trình mô phỏng (bằng tay)
+
+Trình mô phỏng chạy **cùng logic** với firmware (bản JavaScript, cùng tên tính năng), trên sân nhìn từ trên xuống.
+
+### Mở trang
+1. Nếu vừa sửa code: `node sim/build.js` (bước 2 cũng làm việc này).
+2. Mở file `sim/index.html` bằng Edge hoặc Chrome (nhấp đúp, hoặc kéo file vào trình duyệt). Không cần máy chủ web.
+
+Sửa trang thì sửa `sim/simulator.html`, **không** sửa `sim/index.html` (file này được tạo lại mỗi lần build).
+
+### Chơi một trận
+1. Trước trận (tuỳ chọn): chọn profile bằng **Enter** + **I / O / K / U** (profile 0–3), hoặc phím **M** / nút **Nút SW (menu)** để mở menu cài đặt trên màn hình robot.
+2. Bấm **Bắt đầu trận** (hoặc phím **G**): 10 s chuẩn bị (máy phát bóng rải bóng, robot đứng yên), rồi 3:00 thi đấu.
+3. Lái bằng bàn phím, tay cầm USB/PS2 cắm vào máy, hoặc nút cảm ứng trên điện thoại/máy tính bảng. Danh sách phím ở mục **Điều khiển** trong tab **Trận đấu**; những phím hay dùng:
+
+| Phím | Nút PS2 | Việc |
+|---|---|---|
+| W A S D / Q E | cần trái / cần phải | chạy / xoay |
+| Shift | L1 | chậm 30 % |
+| Space | R1 | bật/tắt hút bóng |
+| F (giữ) | R2 | nhả bóng đúng màu |
+| J (giữ) | L2 | xả bóng sai màu |
+| C | SELECT | đổi màu mục tiêu |
+| Enter | START | nhả hết bóng đúng màu / tự leo |
+| X (giữ) | R3 | tự tới núi và nhả bóng |
+| I / K / O | △ / ✕ / ○ | tay lên / cắm cờ / thu tay |
+| T | L2 + R2 | chế độ leo |
+| ↑ / ← → | D-pad | kéo tời / trượt dọc thanh (khi leo) |
+| C + Enter (giữ 2 s) | SELECT + START | đặt lại trận |
+| P / R | | tạm dừng / đặt lại sân |
+
+4. Theo dõi ở bảng bên phải: đồng hồ, điểm và công thức tính, **Phễu: thực tế · robot đếm** (hai số phải gần nhau), màu mục tiêu, trạng thái leo, và **Màn hình robot** (giống màn OLED thật).
+
+### Thử lỗi giữa trận
+Các nút này giả lập sự cố để xem robot xử lý thế nào (so với [edge-cases.md](edge-cases.md)):
+
+| Nút | Giả lập | Robot phải |
+|---|---|---|
+| **Rút tay PS2** | mất tín hiệu tay cầm | dừng mọi động cơ sau 100 ms; cắm lại thì lái tiếp |
+| **Sụt áp** | board khởi động lại (tắt 1 s) | rung 3 nhịp, chạy tiếp đồng hồ trận, nhớ profile, số bóng, trạng thái treo |
+| **Hỏng cảm biến màu** | cảm biến màu ngừng trả lời | chuyển sang nhả hết theo thời gian, màn hình `hop ?` hoặc số không có màu |
+| **Nút SW (menu)** | nút trên board | trước trận: nhấn nhanh = mục tiếp theo, giữ 0.7 s = đổi giá trị |
+
+### Sửa chương trình ngay trong trang (tab **Mã robot**)
+- Ô lớn là chương trình robot (JavaScript, cùng tên với firmware C++). Sửa rồi bấm **Nạp vào robot** (Ctrl+S): robot khởi động lại với mã mới. Lỗi cú pháp hiện ngay dưới nút.
+- Phần `cfg` ở đầu là các cài đặt như `config.h`. Ví dụ đổi `HAS_HOPPER_BEAM: true` hoặc `HAS_IMU: true` để thử linh kiện tuỳ chọn, rồi nạp lại.
+- **Serial monitor** ở cuối tab: các dòng log giống hệt Serial Monitor của board thật.
+- **Hoàn tác lần nạp** / **Khôi phục bản gốc**: quay về mã trước đó / mã gốc từ firmware.
+- **Xuất Arduino C++**: xem các file firmware tương ứng.
+- Sửa trong trang **không** lưu vào repo và **không** đổi code nạp lên board. Muốn giữ thay đổi: sửa trong `firmware/robot/src/...` **và** trong `sim/simulator.html` (phần `<script id="fw-default">`), thêm test, rồi chạy lại bước 2.
+
+## 7. Chạy thử tự động cả trận (e2e)
+
+Bộ lái tự động chơi trọn một trận 3:00 trong chính trang mô phỏng (Edge chạy ẩn) và kiểm tra: robot dừng ở 3:00, failsafe, số bóng đếm khớp phễu, màn hình khớp trạng thái, không lỗi JavaScript. Không nằm trong `run_all.sh`; chạy trước khi gộp một thay đổi lớn về hành vi trận đấu.
+
+```sh
+node sim/test/e2e/run.js               # mọi kịch bản (khoảng 3–4 phút)
+node sim/test/e2e/run.js sower         # một kịch bản
+E2E_VERBOSE=1 node sim/test/e2e/run.js # in thêm ghi chú: điểm, số đếm, log tự leo
+```
+
+Mỗi kịch bản in `ok` hoặc `FAIL` kèm lý do; dòng cuối phải là `all scenarios passed`. Danh sách kịch bản và cách thêm kịch bản mới: [../sim/test/e2e/README.md](../sim/test/e2e/README.md).
+
+## Tóm tắt: trước mỗi trận
+
+1. `bash firmware/test/run_all.sh --boards` → `ALL PASSED`.
+2. `config.h`: đúng board, đúng các cờ `HAS_*` đã lắp.
+3. Upload, Serial Monitor: tên board đúng, không có `not found`.
+4. Kiểm tra trên bàn: 4 bánh tiến, các servo, rút tay cầm thì dừng.
+5. Giữ SELECT + START 2 s (xoá đồng hồ của lần thử).
+6. Pin đầy (màn hình không hiện `!` sau số vôn), chọn profile.

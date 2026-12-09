@@ -188,8 +188,6 @@ Linh kiện tuỳ chọn được test bằng cách bật cờ khi biên dịch,
    arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc firmware/robot
    ```
 
-Kết quả phải là `all checks passed`. Test giả lập phần cứng, phễu bóng và EEPROM, kiểm tra: chạy, failsafe, lọc màu, nhả chọn màu, xả sai màu, kẹt bóng, phễu rỗng, tay cờ, leo, hết giờ, reset, profile, menu cài đặt bằng nút trên board, khôi phục đồng hồ và trạng thái "đang treo" sau khi khởi động lại.
-
 ## Trình mô phỏng
 
 `sim/index.html` chạy cùng logic bằng JavaScript (cùng tên tính năng). Sau khi sửa firmware:
@@ -199,6 +197,8 @@ cd sim
 node build.js          # nhúng firmware mới vào trang
 node test/fw_test.js   # cùng các test như host_test, cho bản JS
 ```
+
+Cách dùng trình mô phỏng và các bước nạp code: [docs/build-deploy-test.md](../docs/build-deploy-test.md).
 
 Khi sửa logic, sửa **cả hai**: file C++ trong `features/` và object cùng tên trong `sim/simulator.html`.
 
