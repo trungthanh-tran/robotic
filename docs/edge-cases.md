@@ -16,6 +16,7 @@ Cột "Kiểm chứng":
 | Cảm biến đọc ra màu lạ (`UNKNOWN`) | Khi hút có lọc màu: coi là sai màu, nhổ ra. Khi gom hết: đếm như bóng cam. | Test |
 | Giữ R2 nhưng phễu không còn bóng đúng màu | Đưa từng bóng qua cảm biến, kéo bóng sai màu vào lại. Sau khi mọi bóng đều bị giữ lại một vòng thì dừng. Không nhả nhầm. | Test |
 | Giữ R2 nhưng phễu rỗng | Sau 0.9 s không có bóng (`FEED_TIMEOUT_MS`): đặt số đếm về 0, log "release: hopper empty", đóng cổng. | Test |
+| Nhả (R2, L2, START, R3) đến khi phễu rỗng nhưng số đếm sai | Phễu rỗng nghĩa là mọi bóng đã ra, nên số bóng đẩy ra (theo màu) là số thật. Robot so với số đếm lúc bắt đầu nhả, log một lần "count was N off (or+1 gr+0)" (`+` đếm thừa, `−` đếm thiếu), đặt số đếm về 0 và giữ độ lệch tổng trong trạng thái (`countOff`). Đếm đúng thì không log. Nhả bị ngắt giữa chừng (thả nút) thì lần nhả sau so từ số đếm mới. Nhả R2 dừng khi hết bóng màu mục tiêu theo số đếm (phễu chưa rỗng) thì không so được. Có cảm biến tia: mỗi lần số đếm theo màu được sửa theo tia cũng log độ lệch như vậy. | Test |
 | Vẫn giữ R2 sau khi đã nhả xong | Đóng cổng và chờ thả nút. Thả rồi bấm lại mới nhả tiếp. | Test |
 | Khi bắt đầu nhả đã có sẵn một bóng nằm ở cảm biến (lăn xuống lúc robot đang chạy) | Đọc màu bóng đó như bóng mới: đúng màu thì đẩy ra, sai màu thì kéo vào lại ngay (không bao giờ đẩy nhầm ra). | Test |
 | Số đếm sai (robot nghĩ không còn bóng xanh nhưng thật ra còn) | L2 (xả sai màu) **không** dựa vào số đếm, vẫn đưa từng bóng qua cảm biến. Khi cảm biến thấy bóng chưa được đếm, số đếm tự sửa. | Test |

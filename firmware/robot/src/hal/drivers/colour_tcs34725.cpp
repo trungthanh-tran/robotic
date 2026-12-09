@@ -12,6 +12,7 @@ Ball ColourTcs34725::read() {
   if (!ok) return BALL_NONE;
   uint16_t r, g, b, c;
   tcs.getRawData(&r, &g, &b, &c);
+  last = ColourRaw{r, g, b, c};                      // for raw(): calibration log
   if (c < cfg::BALL_MIN_CLEAR) return BALL_NONE;
   if (r > g * cfg::ORANGE_R_OVER_G) return BALL_ORANGE;
   if (g > r * cfg::GREEN_G_OVER_R) return BALL_GREEN;

@@ -27,6 +27,8 @@ static bool beam;                  // hopper-entrance beam blocked
 static float heading = NAN;        // IMU yaw, degrees (NAN = no IMU)
 static int16_t dist = -1;          // front distance, mm (-1 = no sensor)
 static uint8_t lineBits;           // front line sensors: bit0 left, bit1 right
+static ColourRaw raw;              // colour sensor raw counts (LOG_COLOUR_RAW)
+static bool rawOk;                 // false: the board gives no raw values
 static void mech() {
   if (beamMs > 0) { beamMs -= cfg::LOOP_MS; beam = beamMs > 0; }
   if (!mechOn) return;
@@ -59,6 +61,17 @@ static uint8_t rumbleV;            // last rumble strength
 static bool menuBtn;               // on-board settings button held
 static char screen[4][22];         // fake status screen (HAS_DISPLAY)
 static int screenWrites;
+static char logText[8192];         // every log line since logClear(), '\n'-separated
+static void logKeep(const char* m) {
+  size_t n = strlen(logText), k = strlen(m);
+  if (n + k + 2 < sizeof logText) { memcpy(logText + n, m, k); logText[n + k] = '\n'; logText[n + k + 1] = 0; }
+}
+static void logClear() { logText[0] = 0; }
+static int logCount(const char* s) {   // how many log lines contain s
+  int n = 0;
+  for (const char* p = strstr(logText, s); p; p = strstr(p + 1, s)) n++;
+  return n;
+}
 class TestBoard : public Board {
 public:
   const char* name() const override { return "test"; }
@@ -68,8 +81,9 @@ public:
   void     motor(Motor m, float p) override { ::motor[m] = cfg::MOTOR_INVERT[m] ? -p : p; }   // undo inversion: logical wheel power
   void     servoAngle(ServoCh s, float d) override { servoA[s] = d; }
   void     servoSpeed(ServoCh s, float v) override { servoS[s] = v; }
-  void     log(const char* m) override { printf("    [log] %s\n", m); }
+  void     log(const char* m) override { printf("    [log] %s\n", m); logKeep(m); }
   Ball     ballColour() override { return ball; }
+  bool     colourRaw(ColourRaw& o) override { if (!rawOk) return false; o = raw; return true; }
   bool     hookSwitch() override { return hook; }
   bool     hopperBeam() override { return beam; }
   float    batteryVolts() override { return battV; }
@@ -1030,6 +1044,125 @@ int main() {
     #undef MENU_PRESS
     run(pad(0, 0, 0, B_START), 40); run(pad(0, 0, 0, B_START | B_TRI), 40); run(pad(), 40);   // back to profile 0
     run(pad(), cfg::MENU_SHOW_MS);
+  }
+
+  // ---- count check tests (release finds the hopper empty, beam correction) ----
+  {
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // new match
+    mechOn = false; hook = false; tap(B_LEFT); tap(B_R1);   // collect all, intake on
+#if !HAS_HOPPER_BEAM
+    for (int i = 0; i < 3; i++) { ball = BALL_ORANGE; run(pad(), 60); ball = BALL_NONE; run(pad(), 60); }
+    tap(B_R1);
+    CHECK(robot_status().nOrange == 3 && robot_status().countOff == 0);
+    puts("count check: 3 oranges counted, 2 in the hopper -> 1 off, logged once, counts corrected");
+    qn = 0; queue[qn++] = BALL_ORANGE; queue[qn++] = BALL_ORANGE;
+    mechOn = true; outOr = outGr = 0; logClear();
+    run(pad(0, 0, 0, B_R2), 3000);
+    CHECK(outOr == 2 && qn == 0 && robot_status().hopper == 0 && robot_status().countOff == 1);
+    CHECK(logCount("count was 1 off (or+1 gr+0)") == 1 && logCount("count was") == 1);
+    run(pad(), 100);
+    puts("count check: oranges missed, a purge empties the hopper -> or-2 gr+1");
+    tap(B_SELECT);                                   // target green: orange is the wrong colour
+    mechOn = false; tap(B_R1);
+    ball = BALL_ORANGE; run(pad(), 60); ball = BALL_NONE; run(pad(), 60);
+    ball = BALL_GREEN;  run(pad(), 60); ball = BALL_NONE; run(pad(), 60);
+    tap(B_R1);
+    qn = 0; for (int i = 0; i < 3; i++) queue[qn++] = BALL_ORANGE;   // really 3 oranges, no green
+    mechOn = true; outOr = outGr = 0; logClear();
+    run(pad(0, 0, 0, B_L2), 4000);
+    CHECK(outOr == 3 && outGr == 0 && qn == 0 && robot_status().hopper == 0);
+    CHECK(logCount("count was 1 off (or-2 gr+1)") == 1 && robot_status().countOff == -1);
+    run(pad(), 100);
+    puts("count check: right count, nothing logged, status back to 0");
+    mechOn = false; tap(B_R1);
+    for (int i = 0; i < 2; i++) { ball = BALL_ORANGE; run(pad(), 60); ball = BALL_NONE; run(pad(), 60); }
+    tap(B_R1);
+    qn = 0; queue[qn++] = BALL_ORANGE; queue[qn++] = BALL_ORANGE;
+    mechOn = true; outOr = outGr = 0; logClear();
+    run(pad(0, 0, 0, B_L2), 3000);
+    CHECK(outOr == 2 && logCount("count was") == 0 && logCount("release: hopper empty") == 1 && robot_status().countOff == 0);
+    run(pad(), 100);
+    puts("count check: empty hopper, empty count: silent");
+    logClear(); run(pad(0, 0, 0, B_R2), 1500); run(pad(), 100);
+    CHECK(logCount("count was") == 0 && robot_status().countOff == 0);
+    mechOn = false;
+#else
+    puts("count check: the beam counts 2, the sensor saw 1 -> 1 off (or-1), logged once");
+    logClear();
+    ball = BALL_ORANGE; run(pad(), 60);
+    beam = true; beamMs = 60; run(pad(), 80);        // two touching oranges: the sensor sees one
+    ball = BALL_NONE; beam = true; beamMs = 60; run(pad(), 500);
+    CHECK(robot_status().hopper == 2 && robot_status().nOrange == 2);
+    CHECK(logCount("count was 1 off (or-1 gr+0)") == 1 && logCount("count was") == 1 && robot_status().countOff == -1);
+    tap(B_R1);
+#endif
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+    CHECK(robot_status().countOff == 0);
+  }
+
+  // ---- ball pass measurement tests (LOG_BALL_PASS) ----
+  {
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // new match
+    mechOn = false; tap(B_LEFT); tap(B_R1);          // collect all, intake on
+    logClear();
+    auto lone = [](Ball b, int ms) { ball = b; run(pad(), ms); ball = BALL_NONE; run(pad(), 60); };
+#if LOG_BALL_PASS
+    CHECK(cfg::BALL_PASS_LOG_N == 9);
+    puts("ball pass: each lone ball's time at the sensor is logged");
+    for (int i = 0; i < 9; i++) lone(BALL_ORANGE, 80);   // fills the ring (the flag was on for every test above)
+    CHECK(logCount("ball pass 80 ms (last 9: median 80 min 80 max 80)") >= 1 && logCount("ball pass") == 9);
+    CHECK(HAS_HOPPER_BEAM || robot_status().hopper == 9);   // counting unchanged (beam build: no beam pulses here)
+    puts("ball pass: samples survive a match reset; median / min / max of the last 9");
+    tap(B_R1);
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+    tap(B_LEFT); tap(B_R1); logClear();
+    lone(BALL_GREEN, 100); lone(BALL_ORANGE, 140); lone(BALL_GREEN, 120); lone(BALL_ORANGE, 120); lone(BALL_GREEN, 160);
+    CHECK(logCount("ball pass 100 ms (last 9: median 80 min 80 max 100)") == 1);
+    CHECK(logCount("ball pass 160 ms (last 9: median 100 min 80 max 160)") == 1 && logCount("ball pass") == 5);
+    puts("ball pass: touching balls, a spat ball, roller off: not logged");
+    logClear();
+    ball = BALL_GREEN; run(pad(), 60); ball = BALL_ORANGE; run(pad(), 60); ball = BALL_NONE; run(pad(), 60);
+    ball = BALL_GREEN; run(pad(), 40); run(pad(0, 0, 0, B_SQU), 100); ball = BALL_NONE; run(pad(), 60);
+    tap(B_R1); lone(BALL_ORANGE, 100); tap(B_R1);
+    CHECK(logCount("ball pass") == 0 && (HAS_HOPPER_BEAM || robot_status().hopper == 7));
+#else
+    puts("ball pass: nothing logged without LOG_BALL_PASS");
+    lone(BALL_ORANGE, 120);
+    CHECK(logCount("ball pass") == 0 && (HAS_HOPPER_BEAM || robot_status().hopper == 1));
+#endif
+    tap(B_R1);
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  }
+
+  // ---- colour calibration tests (LOG_COLOUR_RAW, hal_colourRaw) ----
+  {
+    puts("colour raw: hal_colourRaw forwards to the board, false when it has none");
+    ColourRaw r = {1, 2, 3, 4};
+    rawOk = false; CHECK(!hal_colourRaw(r) && r.c == 4);
+    rawOk = true; raw = ColourRaw{412, 203, 95, 702};
+    CHECK(hal_colourRaw(r) && r.r == 412 && r.g == 203 && r.b == 95 && r.c == 702);
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // new match, intake off
+    mechOn = false; logClear();
+#if LOG_COLOUR_RAW
+    puts("colour raw: raw values, ratios and result every COLOUR_LOG_MS");
+    ball = BALL_ORANGE; run(pad(), 1000);
+    CHECK(logCount("colour r412 g203 b95 c702 r/g 2.02 g/r 0.49 orange") == 1000 / cfg::COLOUR_LOG_MS);
+    logClear(); raw = ColourRaw{148, 262, 131, 548}; ball = BALL_GREEN; run(pad(), 500);
+    CHECK(logCount("colour r148 g262 b131 c548 r/g 0.56 g/r 1.77 green") == 1);
+    logClear(); raw = ColourRaw{31, 28, 22, 84}; ball = BALL_NONE; run(pad(), 500);   // empty throat: logged too (BALL_MIN_CLEAR)
+    CHECK(logCount("colour r31 g28 b22 c84 r/g 1.10 g/r 0.90 none") == 1);
+    logClear(); raw = ColourRaw{0, 0, 0, 0}; run(pad(), 500);
+    CHECK(logCount("colour r0 g0 b0 c0 r/g 0.00 g/r 0.00 none") == 1);
+    puts("colour raw: board without raw values: nothing logged");
+    logClear(); rawOk = false; run(pad(), 1000);
+    CHECK(logCount("colour r") == 0);
+#else
+    puts("colour raw: nothing logged without LOG_COLOUR_RAW");
+    ball = BALL_ORANGE; run(pad(), 1000); ball = BALL_NONE; run(pad(), 600);
+    CHECK(logCount("colour r") == 0);
+#endif
+    rawOk = false; ball = BALL_NONE;
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
   }
 
   printf(fails ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", fails);

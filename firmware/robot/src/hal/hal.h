@@ -22,6 +22,7 @@ struct Pad {
 enum Motor   : uint8_t { M_FL, M_FR, M_RL, M_RR };
 enum ServoCh : uint8_t { S_ARM, S_INTAKE, S_GATE, S_WINCH, S_TRAVERSE };
 enum Ball    : uint8_t { BALL_NONE, BALL_ORANGE, BALL_GREEN, BALL_UNKNOWN };
+struct ColourRaw { uint16_t r, g, b, c; };   // colour sensor raw counts: red, green, blue, clear
 
 void     hal_begin();
 uint32_t hal_millis();
@@ -31,6 +32,7 @@ void     hal_motor(Motor m, float power); // -1..1, polarity handled inside
 void     hal_servoAngle(ServoCh s, float deg);   // 180-degree servo
 void     hal_servoSpeed(ServoCh s, float speed); // 360-degree servo, -1..1
 Ball     hal_ballColour();                // what the intake sensor sees now
+bool     hal_colourRaw(ColourRaw& out);   // raw values behind the last hal_ballColour(); false if the board has none (calibration)
 bool     hal_hookSwitch();                // true = hook seated on the bar
 bool     hal_hopperBeam();                // true = a ball is breaking the hopper-entrance beam
 float    hal_batteryVolts();              // < 0 if not measured

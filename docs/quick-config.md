@@ -39,6 +39,8 @@ File: `firmware/robot/config.h`. Sửa, lưu, nạp lại. Trình mô phỏng c�
 | `HAS_BATTERY_SENSE` | 0 | Đặt 1 khi đã lắp cầu phân áp (và BTC cho phép). Rung cảnh báo khi pin < `BATT_WARN_V`, và màn hình trạng thái hiện điện áp pin (dòng 2, `!` khi yếu). |
 | `RESUME_MATCH_AFTER_RESET` | 1 | Không muốn robot nhớ đồng hồ trận qua lần khởi động lại (board không có EEPROM). Xem [edge-cases.md](edge-cases.md). |
 | `DEBUG_SERIAL` | 1 | In trạng thái mỗi 0.5 s ra Serial Monitor (115200). Để 1 khi tập, có thể để 1 cả khi thi. |
+| `LOG_BALL_PASS` | 0 | (Nằm ở phần Intake.) Đặt 1 chỉ khi đo `BALL_PASS_MS` trong Pit (mục 4). Để 0 khi thi. |
+| `LOG_COLOUR_RAW` | 0 | (Nằm ở phần Colour classification.) Đặt 1 chỉ khi hiệu chỉnh cảm biến màu (mục 3): in số đo thô mỗi `COLOUR_LOG_MS` (500 ms). Để 0 khi thi. |
 
 ### Các giá trị hay chỉnh
 
@@ -53,8 +55,8 @@ File: `firmware/robot/config.h`. Sửa, lưu, nạp lại. Trình mô phỏng c�
 | Bóng văng khỏi Fire Zone khi nhả | `INTAKE_RELEASE` | Gần 0 hơn (−0.3) |
 | Phễu chứa được nhiều/ít hơn 12 | `HOPPER_CAP` | Đặt đúng số bóng phễu chứa |
 | Báo kẹt bóng sai (bóng chỉ đi chậm) | `JAM_MS` | Tăng (2000) |
-| Hút 2 bóng cùng màu dính nhau nhưng chỉ đếm 1 | `BALL_PASS_MS` | Đặt bằng thời gian một bóng nằm trước cảm biến khi roller hút (`INTAKE_IN`). Đo: quay video 60 hình/s lúc hút từng bóng một, đếm số hình × 16.7 ms. |
-| Một bóng đi chậm bị đếm thành 2 | `BALL_PASS_MS` | Tăng (bóng thật đi chậm hơn giá trị đặt). Đặt 0 để tắt việc tách bóng. |
+| Hút 2 bóng cùng màu dính nhau nhưng chỉ đếm 1 | `BALL_PASS_MS` | Đặt bằng thời gian một bóng nằm trước cảm biến khi roller hút (`INTAKE_IN`). Đo bằng `LOG_BALL_PASS 1`: xem mục 4. Log `count was N off` với dấu `−` lặp lại cũng là dấu hiệu này. |
+| Một bóng đi chậm bị đếm thành 2 | `BALL_PASS_MS` | Tăng (bóng thật đi chậm hơn giá trị đặt), đo lại theo mục 4. Đặt 0 để tắt việc tách bóng. Log `count was N off` với dấu `+` lặp lại cũng là dấu hiệu này. |
 | "release: hopper empty" khi phễu còn bóng | `FEED_TIMEOUT_MS` | Tăng (1200), hoặc tăng độ dốc đáy phễu |
 | Sau khi khởi động lại, robot dừng sớm hoặc muộn hơn 3:00 thật | `RESUME_GAP_MS` | Đặt bằng thời gian đo được từ lúc mất điện đến khi robot chạy lại (mặc định 1500 ms) |
 | Bản ghi EEPROM đè lên dữ liệu khác của đội | `NV_MATCH_ADDR` (3 byte, mặc định 0), `NV_CLIMB_ADDR` (3 byte "đang treo", mặc định 3) | Dời sang vùng trống; hai bản ghi không được chồng lên nhau. ThingBot chỉ có 64 byte. |
@@ -177,13 +179,52 @@ Sửa một dòng trong `PROFILES`, ví dụ:
 
 Ánh sáng sân khác nhau, nên làm lại khi đến địa điểm thi.
 
-1. Nạp code với `DEBUG_SERIAL 1`, mở Serial Monitor 115200.
-2. Tạm thêm dòng in số đo thô trong `hal_ballColour()` (`src/hal/hal_common.cpp`): `r, g, b, c`.
-3. Đo ba trường hợp, mỗi trường hợp 10 lần: không có bóng, bóng cam, bóng xanh.
-4. Đặt:
-   - `BALL_MIN_CLEAR`: giữa giá trị `c` lớn nhất khi **không có bóng** và nhỏ nhất khi **có bóng**.
-   - `ORANGE_R_OVER_G`: nhỏ hơn tỉ lệ r/g nhỏ nhất của bóng cam khoảng 10 %.
-   - `GREEN_G_OVER_R`: nhỏ hơn tỉ lệ g/r nhỏ nhất của bóng xanh khoảng 10 %.
-5. Xoá dòng in thô, nạp lại, thử 20 bóng: không được nhầm quả nào.
+Robot phân loại theo số đo thô của TCS34725: `c` (clear, độ sáng tổng) nhỏ hơn `BALL_MIN_CLEAR` = không có bóng; `r > g × ORANGE_R_OVER_G` = cam; `g > r × GREEN_G_OVER_R` = xanh; còn lại = `unknown`.
+
+1. Trong `config.h` đặt `#define LOG_COLOUR_RAW 1` (phần "Colour classification"), giữ `DEBUG_SERIAL 1`, nạp code, mở Serial Monitor 115200. Bật tay cầm (khi mất tay cầm robot dừng mọi phần, không in).
+2. Robot in mỗi 0.5 s (`COLOUR_LOG_MS`), có bóng hay không:
+   `colour r412 g203 b95 c702 r/g 2.02 g/r 0.49 orange`
+   = số đo thô đỏ / xanh lá / xanh dương / clear, hai tỉ lệ mà ngưỡng so sánh, và kết quả hiện tại (`none` / `orange` / `green` / `unknown`).
+3. Đặt robot ở chỗ thi (ánh sáng sân), để tay cầm yên, đo ba trường hợp, mỗi trường hợp ít nhất 10 dòng:
+   - **không có bóng** trong cổ hút;
+   - **bóng cam** giữ tay ở đúng chỗ bóng dừng trước cảm biến, xoay bóng vài hướng (vết bẩn, đường nối);
+   - **bóng xanh** như trên. Dùng bóng thật của sân, cả bóng cũ lẫn mới.
+4. Ghi vào bảng, ví dụ:
+
+   | Trường hợp | `c` nhỏ nhất – lớn nhất | `r/g` nhỏ nhất – lớn nhất | `g/r` nhỏ nhất – lớn nhất |
+   |---|---|---|---|
+   | không bóng | 80 – 95 | | |
+   | cam | 650 – 720 | 1.90 – 2.15 | |
+   | xanh | 520 – 580 | 0.52 – 0.60 | 1.65 – 1.90 |
+
+5. Đặt:
+   - `BALL_MIN_CLEAR`: giữa `c` lớn nhất khi **không có bóng** và `c` nhỏ nhất khi **có bóng** (ví dụ trên: (95 + 520) / 2 ≈ 300).
+   - `ORANGE_R_OVER_G`: nhỏ hơn `r/g` nhỏ nhất của bóng cam khoảng 10 % (1.90 → 1.70), và phải lớn hơn `r/g` lớn nhất của bóng xanh (0.60).
+   - `GREEN_G_OVER_R`: nhỏ hơn `g/r` nhỏ nhất của bóng xanh khoảng 10 % (1.65 → 1.50), và phải lớn hơn `g/r` lớn nhất của bóng cam.
+6. Nạp lại, xem cột kết quả: mỗi bóng phải ra đúng màu, không bóng phải ra `none`. Thử thêm 20 bóng hút thật (R1): không được nhầm quả nào.
+7. Đặt lại `LOG_COLOUR_RAW 0` khi thi (log tốn thời gian Serial và RAM). Chỉ báo cáo, không đổi cách robot chạy.
+
+Trình mô phỏng có cùng cài đặt: tab "Mã robot", đặt `LOG_COLOUR_RAW: true`, nạp lại; cảm biến mô phỏng trả số đo giả (cam ≈ r412 g203, xanh ≈ r148 g262, không bóng c ≈ 84, rung vài %) để tập đọc log. Các ngưỡng thật (`BALL_MIN_CLEAR`, `ORANGE_R_OVER_G`, `GREEN_G_OVER_R`) chỉ có trong `config.h`.
+
+Board tự viết (`BOARD_CUSTOM`): cài `colourRaw()` trong `boards/custom.cpp` thì mới có log này; không có thì robot im lặng.
 
 Nếu cảm biến hay trả về `UNKNOWN`: che chắn ánh sáng ngoài (ống che màu đen quanh cảm biến) và giữ khoảng cách cảm biến–bóng cố định 5–10 mm.
+
+## 4. Đo `BALL_PASS_MS` (đếm bóng cùng màu dính nhau)
+
+Khi không có cảm biến tia (`HAS_HOPPER_BEAM 0`), hai bóng cùng màu dính nhau đi qua cảm biến màu không để lại khe hở. Robot tách chúng theo thời gian: thấy cùng một màu lâu hơn 1.5 × `BALL_PASS_MS` thì đếm thêm một bóng. Vì vậy `BALL_PASS_MS` phải bằng thời gian **một** bóng nằm trước cảm biến khi roller hút ở `INTAKE_IN`. Đo lại khi đổi roller, servo, khe cổ hút hoặc điện áp pin.
+
+1. Trong `config.h` đặt `#define LOG_BALL_PASS 1` (cạnh `BALL_PASS_MS`), giữ `DEBUG_SERIAL 1`, nạp code, mở Serial Monitor 115200.
+2. Bật hút (R1), bật gom hết (D-pad ←) để không bóng nào bị nhổ ra.
+3. Đưa **từng bóng một** vào roller, bóng sau cách bóng trước ít nhất một nhịp (cảm biến phải thấy khoảng trống trước và sau mỗi bóng). Làm ít nhất 9 bóng, cả cam lẫn xanh, như khi hút trên sân (cùng tốc độ tiến của robot).
+4. Mỗi bóng in một dòng:
+   `ball pass 124 ms (last 9: median 122 min 110 max 140)`
+   = bóng vừa rồi nằm trước cảm biến 124 ms; trung vị / nhỏ nhất / lớn nhất của 9 bóng gần nhất (`BALL_PASS_LOG_N`). Không in khi hai bóng dính nhau khác màu, khi bóng bị nhổ ra, khi roller không hút, hoặc khi đang nhả bóng.
+5. Đặt `BALL_PASS_MS` = **median** (làm tròn lên tới 10 ms). Kiểm tra `max` < 1.5 × `BALL_PASS_MS`; nếu không, bóng chậm nhất sẽ bị đếm thành 2: tìm nguyên nhân bóng chậm (roller trượt, khe hẹp) hoặc tăng `BALL_PASS_MS` tới `max` / 1.4.
+6. Đặt lại `LOG_BALL_PASS 0` khi thi (log tốn thời gian Serial và RAM). Việc đo không làm thay đổi cách robot đếm hay hút bóng.
+
+Ghi chú:
+- Nếu lỡ đưa hai bóng cùng màu dính nhau, dòng đó ghi khoảng gấp đôi; trung vị bỏ qua được một vài dòng như vậy.
+- 9 số gần nhất được giữ qua lần reset trận (SELECT + START), mất khi tắt nguồn.
+- Trình mô phỏng: trong tab "Mã robot" đặt `LOG_BALL_PASS: true`, nạp lại, hút bóng: cổ hút mô phỏng giữ bóng 120 ms, log in khoảng 121 ms.
+- Sau đó kiểm tra bằng log `count was N off` mỗi lần nhả hết phễu (xem [error-handling.md](error-handling.md)): không còn lệch là đạt.

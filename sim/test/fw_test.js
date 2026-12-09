@@ -13,14 +13,15 @@ let heading = NaN, dist = -1;   // IMU yaw (NaN = none), front distance mm (-1 =
 let lineBits = 0;               // front line sensors: bit0 left, bit1 right
 let batt = -1, rumbleV = 0;     // battery volts (-1 = not measured), last rumble strength
 let menuBtn = false;            // the board's settings button held
+let raw = null;                 // colour sensor raw counts {r, g, b, c} (null: the board has none)
 let queue = [], mechOn = false, throatMs = 0, outOr = 0, outGr = 0;
-const names = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_hopperBeam','hal_batteryVolts','hal_headingDeg','hal_distanceMm','hal_log','hal_display','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH','S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN','hal_lineSensors','hal_menuButton'];
+const names = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_hopperBeam','hal_batteryVolts','hal_headingDeg','hal_distanceMm','hal_log','hal_display','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH','S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN','hal_lineSensors','hal_menuButton','hal_colourRaw'];
 const nv = new Uint8Array(64); let nvWrites = 0;      // fake EEPROM: survives a restart
 const boot = () => new Function(...names, '"use strict";\n' + fwSrc + '\nreturn {begin:robot_begin, step:robot_step, status:robot_status, cfg, FEATURES, drive, controls, approach, climb, statusLine};')(
   () => now, (i, p) => { motor[i] = p; }, (s, d) => { sA[s] = d; }, (s, v) => { sS[s] = v; }, () => ball, () => hook, () => false, () => batt, () => heading, () => dist,
   m => logs.push(m), (r, t) => { if (r >= 0 && r < 4) { screen[r] = String(t); screenWrites++; } }, v => { rumbleV = v; }, (a, n) => Array.from(nv.slice(a, a + n)),
   (a, b) => b.forEach((v, i) => { if (nv[a + i] !== v) { nv[a + i] = v; nvWrites++; } }),
-  B, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3, () => lineBits, () => menuBtn);
+  B, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3, () => lineBits, () => menuBtn, () => raw);
 let fw = boot();
 function mech() {
   if (!mechOn) return;
@@ -550,6 +551,97 @@ console.log('(separator)');
   menuBtn = false; run(pad(), 100); check(st().menuItem === 0, 'menu: release after reset does nothing');
   press(200); check(st().menuItem === 1, 'menu: works again');
   run(pad(0,0,0,B.START), 40); run(pad(0,0,0,B.START|B.TRI), 40); run(pad(), 40); run(pad(), C.MENU_SHOW_MS);
+}
+
+// ---- count check tests (release finds the hopper empty, beam correction) ----
+{
+  console.log('count check');
+  const n = s => logs.filter(m => m.includes(s)).length, feedIn = (col, k) => { for (let i = 0; i < k; i++) { ball = col; run(pad(), 60); ball = 0; run(pad(), 60); } };
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+  mechOn = false; hook = false; tap(B.LEFT); tap(B.R1);     // collect all, intake on
+  feedIn(1, 3); tap(B.R1);
+  check(st().nOrange === 3 && st().countOff === 0, 'count check: 3 oranges counted');
+  queue = [1, 1]; mechOn = true; outOr = outGr = 0; logs = [];
+  run(pad(0,0,0,B.R2), 3000);
+  check(outOr === 2 && queue.length === 0 && st().hopper === 0 && st().countOff === 1, 'count check: 1 too many, counts corrected');
+  check(n('count was 1 off (or+1 gr+0)') === 1 && n('count was') === 1, 'count check: logged once: ' + logs.join(' | '));
+  run(pad(), 100);
+  tap(B.SELECT); mechOn = false; tap(B.R1); feedIn(1, 1); feedIn(2, 1); tap(B.R1);   // target green; counts or1 gr1
+  queue = [1, 1, 1]; mechOn = true; outOr = outGr = 0; logs = [];
+  run(pad(0,0,0,B.L2), 4000);
+  check(outOr === 3 && outGr === 0 && queue.length === 0 && st().hopper === 0, 'count check: purge empties the hopper');
+  check(n('count was 1 off (or-2 gr+1)') === 1 && st().countOff === -1, 'count check: or-2 gr+1: ' + logs.join(' | '));
+  run(pad(), 100);
+  mechOn = false; tap(B.R1); feedIn(1, 2); tap(B.R1);
+  queue = [1, 1]; mechOn = true; outOr = outGr = 0; logs = [];
+  run(pad(0,0,0,B.L2), 3000);
+  check(outOr === 2 && n('count was') === 0 && n('release: hopper empty') === 1 && st().countOff === 0, 'count check: right count, nothing logged');
+  run(pad(), 100);
+  logs = []; run(pad(0,0,0,B.R2), 1500); run(pad(), 100);
+  check(n('count was') === 0 && st().countOff === 0, 'count check: empty hopper, empty count: silent');
+  mechOn = false;
+  // beam correction (the test board has no beam: drive the beam count by hand)
+  const ik = fw.FEATURES.find(f => f.countCheck);
+  fw.cfg.HAS_HOPPER_BEAM = true; logs = [];
+  Object.assign(ik, { beamSeen: true, beamFailed: false, nOr: 0, nGr: 1, lastSeen: 2, inHopper: 2 });   // the sensor saw 1 green, the beam 2
+  run(pad(), 500);
+  check(st().nGreen === 2 && st().hopper === 2 && n('count was 1 off (or+0 gr-1)') === 1 && st().countOff === -1, 'count check: beam correction logged: ' + logs.join(' | '));
+  fw.cfg.HAS_HOPPER_BEAM = false;
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+  check(st().countOff === 0, 'count check: reset clears it');
+}
+
+// ---- ball pass measurement tests (LOG_BALL_PASS) ----
+{
+  console.log('ball pass measurement');
+  const n = s => logs.filter(m => m.includes(s)).length, lone = (col, ms) => { ball = col; run(pad(), ms); ball = 0; run(pad(), 60); };
+  const C = fw.cfg;
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+  mechOn = false; tap(B.LEFT); tap(B.R1); logs = [];       // collect all, intake on
+  check(C.LOG_BALL_PASS === false && C.BALL_PASS_LOG_N === 9, 'ball pass: off by default (as config.h)');
+  lone(1, 120); check(n('ball pass') === 0 && st().hopper === 1, 'ball pass: nothing logged when off');
+  C.LOG_BALL_PASS = true; tap(B.R1);
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400); tap(B.LEFT); tap(B.R1); logs = [];
+  lone(1, 120); check(n('ball pass 120 ms (last 1: median 120 min 120 max 120)') === 1, 'ball pass: first sample: ' + logs.join(' | '));
+  for (let i = 0; i < 8; i++) lone(1, 80);
+  check(n('ball pass 80 ms (last 9: median 80 min 80 max 120)') === 1 && n('ball pass') === 9 && st().hopper === 9, 'ball pass: ring full: ' + logs.slice(-1));
+  lone(1, 80);                                             // the 120 drops out of the ring
+  check(n('ball pass 80 ms (last 9: median 80 min 80 max 80)') === 1, 'ball pass: oldest sample dropped');
+  tap(B.R1);
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);   // samples survive a match reset
+  tap(B.LEFT); tap(B.R1); logs = [];
+  lone(2, 100); lone(1, 140); lone(2, 120); lone(1, 120); lone(2, 160);
+  check(n('ball pass 100 ms (last 9: median 80 min 80 max 100)') === 1 && n('ball pass 160 ms (last 9: median 100 min 80 max 160)') === 1 && n('ball pass') === 5,
+    'ball pass: median / min / max of the last 9: ' + logs.join(' | '));
+  logs = [];
+  ball = 2; run(pad(), 60); ball = 1; run(pad(), 60); ball = 0; run(pad(), 60);
+  ball = 2; run(pad(), 40); run(pad(0,0,0,B.SQU), 100); ball = 0; run(pad(), 60);
+  tap(B.R1); lone(1, 100); tap(B.R1);
+  check(n('ball pass') === 0 && st().hopper === 7, 'ball pass: touching balls, spat ball, roller off: not logged');
+  C.LOG_BALL_PASS = false; tap(B.R1);
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+}
+
+// ---- colour calibration tests (LOG_COLOUR_RAW, hal_colourRaw) ----
+{
+  console.log('colour raw');
+  const n = s => logs.filter(m => m.includes(s)).length, C = fw.cfg;
+  check(C.LOG_COLOUR_RAW === false && C.COLOUR_LOG_MS === 500, 'colour raw: off by default (as config.h)');
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);  // new match, intake off
+  mechOn = false; raw = { r: 412, g: 203, b: 95, c: 702 }; ball = 1; logs = []; run(pad(), 1000);
+  check(n('colour r') === 0, 'colour raw: nothing logged when off');
+  C.LOG_COLOUR_RAW = true; logs = []; run(pad(), 1000);
+  check(n('colour r412 g203 b95 c702 r/g 2.02 g/r 0.49 orange') === 1000 / C.COLOUR_LOG_MS, 'colour raw: orange every COLOUR_LOG_MS: ' + logs.join(' | '));
+  logs = []; raw = { r: 148, g: 262, b: 131, c: 548 }; ball = 2; run(pad(), 500);
+  check(n('colour r148 g262 b131 c548 r/g 0.56 g/r 1.77 green') === 1, 'colour raw: green');
+  logs = []; raw = { r: 31, g: 28, b: 22, c: 84 }; ball = 0; run(pad(), 500);
+  check(n('colour r31 g28 b22 c84 r/g 1.10 g/r 0.90 none') === 1, 'colour raw: empty throat logged too');
+  logs = []; raw = { r: 0, g: 0, b: 0, c: 0 }; run(pad(), 500);
+  check(n('colour r0 g0 b0 c0 r/g 0.00 g/r 0.00 none') === 1, 'colour raw: zero counts');
+  logs = []; raw = null; run(pad(), 1000);
+  check(n('colour r') === 0, 'colour raw: board without raw values: nothing logged');
+  C.LOG_COLOUR_RAW = false; ball = 0;
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
 }
 
 console.log(fails ? fails + ' FAILED' : 'all checks passed'); process.exit(fails ? 1 : 0);

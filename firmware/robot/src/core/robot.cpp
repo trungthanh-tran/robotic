@@ -40,6 +40,7 @@ static void updateStatus(uint32_t now) {
   st.sortAtIntake = intake::sortAtIntake();
   st.profile = match::profile();
   st.hopper = intake::total(); st.nOrange = intake::nOrange(); st.nGreen = intake::nGreen();
+  st.countOff = intake::countOff();
   st.armDeg = arm::angle();
   st.approachPhase = approach::phase();
   st.approachSlot = approach::slot();

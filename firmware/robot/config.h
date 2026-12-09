@@ -96,11 +96,27 @@ constexpr bool     SORT_AT_INTAKE  = true;  // start-up value; D-pad LEFT toggle
 // them): time one ball stays in front of the sensor while the roller pulls in
 // at INTAKE_IN. Colour seen 1.5x this long = the next ball. 0 = off.
 constexpr uint16_t BALL_PASS_MS    = 130;
+// Measuring BALL_PASS_MS in the pit (docs/quick-config.md): 1 = log how long each
+// lone ball (gap before and after) is seen at the sensor while the roller pulls in,
+// with the median / min / max of the last BALL_PASS_LOG_N. Set BALL_PASS_MS to the
+// median. No effect on the robot's behaviour; 0 for matches (saves RAM and log time).
+#ifndef LOG_BALL_PASS
+#define LOG_BALL_PASS 0
+#endif
+constexpr uint8_t  BALL_PASS_LOG_N = 9;
 
-// ---- Colour classification (calibrate with DEBUG_SERIAL) --------------------
+// ---- Colour classification (calibrate with LOG_COLOUR_RAW, docs/quick-config.md section 3)
+// TCS34725 raw counts: clear c below BALL_MIN_CLEAR = no ball; r > g * ORANGE_R_OVER_G
+// = orange; g > r * GREEN_G_OVER_R = green; anything else = unknown.
 constexpr uint16_t BALL_MIN_CLEAR = 120;   // below this: no ball in the throat
 constexpr float    ORANGE_R_OVER_G = 1.25f;
 constexpr float    GREEN_G_OVER_R  = 1.05f;
+// Calibration in the pit: 1 = log the raw r g b c, the ratios r/g and g/r and the
+// result every COLOUR_LOG_MS (ball or not). 0 for matches (saves RAM and log time).
+#ifndef LOG_COLOUR_RAW
+#define LOG_COLOUR_RAW 0
+#endif
+constexpr uint16_t COLOUR_LOG_MS  = 500;
 
 // ---- Hopper beam (HAS_HOPPER_BEAM) ---------------------------------------------
 // Mount the beam about 12 mm off the ball centre line: two touching balls then
