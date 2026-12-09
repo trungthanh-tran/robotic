@@ -23,6 +23,8 @@ Có hai chế độ: **bình thường** và **leo** (bật/tắt bằng L2 + R2
 | □ (giữ) | nhổ bóng ra (roller quay ngược hết tốc) | như bình thường |
 | R3 (giữ, ấn cần phải xuống) | **tự tới núi và nhả bóng đúng màu** (cần cảm biến khoảng cách hoặc 2 cảm biến vạch, xem mục 1b) | bị chặn |
 
+Không lắp cảm biến màu (`HAS_COLOUR_SENSOR 0`): robot gom hết mọi bóng; SELECT và D-pad ← không có tác dụng; R2, L2, START và R3 đều nhả **mọi** bóng (theo thời gian, khoảng 3 s, hoặc tới khi cảm biến tia đếm hết), nên chỉ nhả ở chỗ nhận được mọi màu.
+
 Rung tay cầm:
 - 1 lần rung dài lúc **còn 0:30**: đi leo ngay.
 - Rung ngắt quãng **5 giây cuối**.

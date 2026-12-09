@@ -100,8 +100,9 @@ void assist(Cmd& c, const Tick& t) {
   if (ph != RELEASE && now - startMs > cfg::APPROACH_TIMEOUT_MS) { finish(IDLE, "approach: timeout, target not reached"); return; }
 
   if (ph == RELEASE) {
-    // intake says the release finished (no target balls left / hopper empty)
-    bool empty = intake::releaseDone() || (!HAS_COLOUR_SENSOR && intake::total() == 0);
+    // intake says the release finished (no target balls left / hopper empty;
+    // no colour sensor: the timed release has run its full time)
+    bool empty = intake::releaseDone();
     if (empty || now - phaseMs > cfg::APPROACH_RELEASE_MS) {
       finish(DONE, empty ? "approach: done" : "approach: release timeout");
       doneMs = now;

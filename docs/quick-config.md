@@ -30,7 +30,7 @@ File: `firmware/robot/config.h`. Sửa, lưu, nạp lại. Trình mô phỏng c�
 | Cài đặt | Mặc định | Đặt 0 khi |
 |---|---|---|
 | `BOARD` | `BOARD_MEGA` | Đổi sang `BOARD_THINGBOT` (ESP32-C3, xem firmware/README.md: cài board esp32 và PS2X_lib cho ESP32) hoặc `BOARD_CUSTOM` |
-| `HAS_COLOUR_SENSOR` | 1 | Chưa lắp cảm biến màu. Khi đó nhả bóng theo thời gian (`RELEASE_MS_PER_BALL`) và không lọc màu được. |
+| `HAS_COLOUR_SENSOR` | 1 | Chưa lắp cảm biến màu. Khi đó hút gom hết, không lọc màu được, và R2 / L2 / START / R3 nhả **mọi** bóng theo thời gian: có cảm biến tia thì tới khi số đếm về 0, không có thì `HOPPER_CAP` × `RELEASE_MS_PER_BALL` (3 s). Xem [edge-cases.md](edge-cases.md). |
 | `HAS_HOOK_SWITCH` | 1 | Chưa lắp công tắc trong móc. Khi đó tời chạy mà không cần biết móc đã chạm thanh chưa: cẩn thận. |
 | `HAS_DISTANCE` | 0 | Đặt **1** khi đã lắp cảm biến khoảng cách VL53L0X ở mặt trước (xem [layout.md](layout.md)) và cài thư viện **VL53L0X** (Pololu). Bật macro tự tới núi (giữ R3). Trình mô phỏng để sẵn `true`. |
 | `HAS_IMU` | 0 | Đặt 1 khi đã lắp IMU MPU6050 (GY-521) trên bus I²C: bật **lái theo sân** (L3) và **giữ hướng**. Robot phải đứng yên khoảng 0.5 s sau khi bật nguồn để đo sai số con quay. Xem mục "Lái theo sân và giữ hướng" bên dưới. |

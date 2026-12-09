@@ -407,6 +407,10 @@ const drive = {
 // the balls ejected (per colour) are the truth: the difference to the counts at the
 // start of the release is logged once ("count was N off (or+1 gr+0)", + = counted too
 // many) and the counts corrected. A beam correction logs its difference the same way.
+// Without a colour sensor (HAS_COLOUR_SENSOR false) nothing is read or sorted: every ball
+// is collected, counted by the beam if fitted, and a release pushes out everything on a
+// timer: until the beam count is 0 (plus one ball time), or with no count for
+// HOPPER_CAP x RELEASE_MS_PER_BALL (a full hopper).
 const intake = {
   reset(pf) {   // target colour and sorting from the profile
     Object.assign(this, { on: false, targetOrange: pf.targetOrange, sortAtIntake: pf.sortAtIntake, releasingAll: false, nOr: 0, nGr: 0,
@@ -421,6 +425,7 @@ const intake = {
   toggleSort() { this.sortAtIntake = !this.sortAtIntake; hal_log(this.sortAtIntake ? 'sort at intake ON' : 'sort at intake OFF: collect all'); },   // D-pad LEFT, settings menu
   useBeam() { return cfg.HAS_HOPPER_BEAM && !this.beamFailed; },
   total() { return this.useBeam() ? this.inHopper : this.nOr + this.nGr; },
+  countKnown() { return cfg.HAS_COLOUR_SENSOR || this.useBeam(); },   // colour counting, or the beam
   ejected() { return this.nOut; },                           // balls pushed out since the release started
   countOff() { return this.lastOff; },                       // last count check: counted - real (0 = right or never checked)
   // Measuring BALL_PASS_MS (LOG_BALL_PASS): how long each lone ball is seen at the sensor while the
@@ -498,9 +503,9 @@ const intake = {
     if (c.targetToggle) this.toggleTarget();
     if (c.intakeToggle) this.on = !this.on;
     if (c.sortToggle) this.toggleSort();
-    if (c.releaseAll && this.total() > 0) this.releasingAll = true;
+    if (c.releaseAll && (this.total() > 0 || !this.countKnown())) this.releasingAll = true;
 
-    const b = hal_ballColour(), last = this.lastBall;
+    const b = cfg.HAS_COLOUR_SENSOR ? hal_ballColour() : BALL_NONE, last = this.lastBall;   // not fitted: never trust the board
     if (cfg.LOG_COLOUR_RAW) this.rawLog(b, now);
     const colourChange = b !== BALL_NONE && last !== BALL_NONE && b !== last && b !== BALL_UNKNOWN && last !== BALL_UNKNOWN;
     const newBall = (b !== BALL_NONE && last === BALL_NONE) || colourChange;
@@ -521,13 +526,22 @@ const intake = {
 
     if (this.jamUntil > now) {
       roller = cfg.INTAKE_REJECT;
-    } else if (want && !cfg.HAS_COLOUR_SENSOR) {
-      gate = cfg.GATE_OPEN; roller = cfg.INTAKE_RELEASE;          // no sensor: timed release
-      this.releaseAcc += dtMs;
-      while (this.releaseAcc >= cfg.RELEASE_MS_PER_BALL) { this.releaseAcc -= cfg.RELEASE_MS_PER_BALL; this.countDown(BALL_UNKNOWN); this.nOut++; }
-      if (!this.total()) this.releasingAll = false;
     } else if (want && this.relDone) {
       // finished: hold closed until the button is released
+    } else if (want && !cfg.HAS_COLOUR_SENSOR) {
+      gate = cfg.GATE_OPEN; roller = cfg.INTAKE_RELEASE;          // no sensor: timed release of everything
+      this.releaseAcc += dtMs;
+      while (this.releaseAcc >= cfg.RELEASE_MS_PER_BALL) { this.releaseAcc -= cfg.RELEASE_MS_PER_BALL; this.countDown(BALL_UNKNOWN); this.nOut++; }
+      let empty;
+      if (this.useBeam()) {                                        // beam count 0, then one ball time to clear the throat
+        if (this.total()) this.phaseSince = 0; else if (!this.phaseSince) this.phaseSince = now || 1;
+        empty = !!this.phaseSince && now - this.phaseSince >= cfg.RELEASE_MS_PER_BALL;
+      } else empty = this.nOut >= cfg.HOPPER_CAP;                  // no count: long enough to empty a full hopper
+      if (empty) {
+        this.nOr = this.nGr = 0; this.releasingAll = false; this.relDone = true;
+        gate = cfg.GATE_CLOSED; roller = 0;
+        hal_log('release: timed release done (no colour sensor)');
+      }
     } else if (want) {
       gate = cfg.GATE_OPEN;
       if (!this.relStarted) Object.assign(this, { relStarted: true, relOr: this.nOr, relGr: this.nGr, ejOr: 0, ejGr: 0 });
@@ -814,7 +828,7 @@ const approach = {
 
     if (this.phase === APPROACH_RELEASE) {
       // intake says the release finished (no target balls left / hopper empty)
-      const empty = intake.relDone || (!cfg.HAS_COLOUR_SENSOR && intake.total() === 0);
+      const empty = intake.relDone;                  // no colour sensor: the timed release has run its full time
       if (empty || now - this.phaseMs > cfg.APPROACH_RELEASE_MS) {
         this.finish(APPROACH_DONE, empty ? 'approach: done' : 'approach: release timeout');
         this.doneMs = now;

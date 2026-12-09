@@ -25,7 +25,7 @@ Cột "Kiểm chứng":
 | Hai, ba bóng **cùng màu** dính nhau đi qua cảm biến (cảm biến không thấy khe hở giữa chúng; trước đây là nguyên nhân số đếm thiếu, ví dụ đếm 1+1, thật ra 2+5) | Khi roller đang hút: thấy cùng một màu lâu hơn 1.5 × `BALL_PASS_MS` thì coi bóng trước đã vào phễu và bóng sau đang tới: đếm thêm 1. Không đếm thêm nếu việc đó làm phễu "đầy" (bóng cuối phải được thấy đi vào). | Test, Mô phỏng (8 lần hút thử: 7 lần đúng hoàn toàn, 1 lần thiếu 1 bóng khi phễu gần đầy; trước khi sửa cả 8 lần đều thiếu 1–6 bóng) |
 | Một bóng kẹt trước cảm biến trong khi roller hút | Lúc đầu bị đếm như nhiều bóng dính nhau; khi báo kẹt (`JAM_MS`) số bóng đếm thêm được trừ lại, log "intake jam: split balls not counted". | Test |
 | Bóng đi qua cảm biến chậm hơn `BALL_PASS_MS` × 1.5 (roller yếu, bóng móp) | Bị đếm thừa. Tăng `BALL_PASS_MS`, hoặc đặt 0 để tắt. | Chưa |
-| Không lắp cảm biến màu | Nhả theo thời gian: 250 ms một bóng, mọi màu. Không lọc màu. | Test |
+| Không lắp cảm biến màu (`HAS_COLOUR_SENSOR 0`) | Hút gom hết: không lọc màu, không nhổ bóng, không báo kẹt (SELECT và D-pad ← không có tác dụng). R2, L2, START và R3 đều nhả **mọi** bóng theo thời gian rồi tự đóng cổng, log "release: timed release done (no colour sensor)": có cảm biến tia thì dừng khi số đếm về 0 (thêm `RELEASE_MS_PER_BALL` cho bóng cuối); không có thì robot không biết số bóng (màn hình `hop 0`, không tự tắt hút khi đầy) nên nhả đủ thời gian của một phễu đầy, `HOPPER_CAP` × `RELEASE_MS_PER_BALL` = 12 × 250 ms = 3 s. START vẫn chạy khi số đếm là 0 (trước đây không làm gì), R3 chờ nhả xong mới báo xong (trước đây báo xong ngay, không nhả). | Test |
 
 ## Tay cờ
 

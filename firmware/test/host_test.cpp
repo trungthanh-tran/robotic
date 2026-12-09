@@ -45,7 +45,7 @@ static void mech() {
   else if (servoS[S_INTAKE] > 0.1f) { queue[qn++] = ball; ball = BALL_NONE; beam = true; beamMs = 60; }
 }
 static void run(const Pad& p, int ms, bool ok = true);
-#if HAS_HOPPER_BEAM
+#if HAS_HOPPER_BEAM && HAS_COLOUR_SENSOR
 // a ball rolls in from the floor: seen by the sensor for `ms`, then into the hopper (beam pulse)
 static void ballIn(Ball b, int ms = 60) {
   ball = b; run(Pad{0, 0, 0, 0}, ms); ball = BALL_NONE; beam = true; beamMs = 60; run(Pad{0, 0, 0, 0}, 80);
@@ -144,7 +144,7 @@ int main() {
   run(pad(), 100);
   CHECK(!robot_status().failsafe);
 
-#if !HAS_HOPPER_BEAM
+#if HAS_COLOUR_SENSOR && !HAS_HOPPER_BEAM
   puts("intake: colour sorting at the intake");
   tap(B_R1);                                         // intake on, target orange
   CHECK(servoS[S_INTAKE] == cfg::INTAKE_IN);
@@ -202,7 +202,7 @@ int main() {
     CHECK(robot_status().nOrange == o + 1 && robot_status().nGreen == g + 1); }
   tap(B_R1); tap(B_LEFT);
   run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // clean slate
-#else
+#elif HAS_COLOUR_SENSOR
   puts("beam: balls going in are counted by the beam");
   tap(B_LEFT); tap(B_R1);                            // collect all, intake on
   ballIn(BALL_ORANGE); ballIn(BALL_GREEN);
@@ -436,6 +436,7 @@ int main() {
       }
     };
     const Pad r3 = pad(0, 0, 0, B_R3);
+#if HAS_COLOUR_SENSOR
     // three counted balls in the hopper: orange, green, orange (collect-all, target orange)
     tap(B_LEFT); tap(B_R1);
     for (int i = 0; i < 3; i++) { ball = i == 1 ? BALL_GREEN : BALL_ORANGE; run(pad(), 60); ball = BALL_NONE; run(pad(), 60); }
@@ -472,6 +473,7 @@ int main() {
     runD(pad(), 100);
     CHECK(robot_status().approachPhase == approach::IDLE);
     mechOn = false;
+#endif
 
     puts("approach: too close backs off");
     wall = 10; runD(r3, 200);
@@ -547,7 +549,7 @@ int main() {
 #endif
 
   // ---- ball count tests (touching balls of the same colour) ----
-#if !HAS_HOPPER_BEAM
+#if HAS_COLOUR_SENSOR && !HAS_HOPPER_BEAM
   {
     run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // new match
     mechOn = false; tap(B_LEFT); tap(B_R1);          // collect all, intake on
@@ -593,7 +595,7 @@ int main() {
     c = decodePad(pad(0, 0, 0, B_DOWN), 0, false);
     CHECK(!c.slotSteps && c.armTrim == -1);
   }
-#if HAS_DISTANCE
+#if HAS_DISTANCE && HAS_COLOUR_SENSOR
   {
     puts("approach slot steps: Slot 1, Slot 2, then the rest to Slot 3");
     run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // new match
@@ -660,7 +662,7 @@ int main() {
   // ---- line sensor tests (square up on a line) ----
   CHECK(hal_lineSensors() == 0);                     // nothing under the sensors
   lineBits = 7; CHECK(hal_lineSensors() == 3); lineBits = 0;   // only two bits
-#if HAS_LINE_SENSORS
+#if HAS_LINE_SENSORS && HAS_COLOUR_SENSOR
   {
     run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // new match
     // fake world: the line (14 mm tape) is yL / yR mm ahead of the left / right sensor.
@@ -1050,7 +1052,7 @@ int main() {
   {
     run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // new match
     mechOn = false; hook = false; tap(B_LEFT); tap(B_R1);   // collect all, intake on
-#if !HAS_HOPPER_BEAM
+#if HAS_COLOUR_SENSOR && !HAS_HOPPER_BEAM
     for (int i = 0; i < 3; i++) { ball = BALL_ORANGE; run(pad(), 60); ball = BALL_NONE; run(pad(), 60); }
     tap(B_R1);
     CHECK(robot_status().nOrange == 3 && robot_status().countOff == 0);
@@ -1086,7 +1088,7 @@ int main() {
     logClear(); run(pad(0, 0, 0, B_R2), 1500); run(pad(), 100);
     CHECK(logCount("count was") == 0 && robot_status().countOff == 0);
     mechOn = false;
-#else
+#elif HAS_COLOUR_SENSOR
     puts("count check: the beam counts 2, the sensor saw 1 -> 1 off (or-1), logged once");
     logClear();
     ball = BALL_ORANGE; run(pad(), 60);
@@ -1128,7 +1130,7 @@ int main() {
 #else
     puts("ball pass: nothing logged without LOG_BALL_PASS");
     lone(BALL_ORANGE, 120);
-    CHECK(logCount("ball pass") == 0 && (HAS_HOPPER_BEAM || robot_status().hopper == 1));
+    CHECK(logCount("ball pass") == 0 && (HAS_HOPPER_BEAM || robot_status().hopper == (HAS_COLOUR_SENSOR ? 1 : 0)));
 #endif
     tap(B_R1);
     run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
@@ -1164,6 +1166,109 @@ int main() {
     rawOk = false; ball = BALL_NONE;
     run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
   }
+
+  // ---- no colour sensor tests (HAS_COLOUR_SENSOR 0: collect all, timed release) ----
+#if !HAS_COLOUR_SENSOR
+  {
+    const int FULL_MS = cfg::HOPPER_CAP * cfg::RELEASE_MS_PER_BALL;   // timed release with no count
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // new match
+    mechOn = false; logClear();
+    puts("no colour sensor: a colour from the board is ignored, nothing spat, no jam");
+    tap(B_R1);                                       // intake on (profile: target orange, sort ON)
+    CHECK(servoS[S_INTAKE] == cfg::INTAKE_IN && robot_status().sortAtIntake);
+    ball = BALL_GREEN; run(pad(), 100);
+    CHECK(servoS[S_INTAKE] == cfg::INTAKE_IN);       // not spat: nothing can be sorted
+    run(pad(), cfg::JAM_MS + 200);
+    CHECK(servoS[S_INTAKE] == cfg::INTAKE_IN && logCount("intake jam") == 0);
+    ball = BALL_NONE; run(pad(), 60);
+#if HAS_HOPPER_BEAM
+    puts("no colour sensor: the beam still counts every ball going in");
+    for (int i = 0; i < 4; i++) { beam = true; beamMs = 60; run(pad(), 120); }
+    run(pad(), 400);
+    CHECK(robot_status().hopper == 4 && robot_status().nOrange + robot_status().nGreen == 4);
+#else
+    CHECK(robot_status().hopper == 0 && robot_status().nOrange == 0 && robot_status().nGreen == 0);   // nothing counts it
+#endif
+    tap(B_R1);
+
+    puts("no colour sensor: R2 pushes out every ball on a timer, then closes and holds");
+    qn = 0; queue[qn++] = BALL_ORANGE; queue[qn++] = BALL_GREEN; queue[qn++] = BALL_ORANGE; queue[qn++] = BALL_GREEN;
+    mechOn = true; outOr = outGr = 0; logClear();
+#if HAS_HOPPER_BEAM
+    run(pad(0, 0, 0, B_R2), 500);
+    CHECK(servoA[S_GATE] == cfg::GATE_OPEN && servoS[S_INTAKE] == cfg::INTAKE_RELEASE);
+    run(pad(0, 0, 0, B_R2), 2000);                   // beam count reaches 0, plus one ball time
+    CHECK(outOr == 2 && outGr == 2 && qn == 0 && robot_status().hopper == 0);
+#else
+    run(pad(0, 0, 0, B_R2), FULL_MS - 100);
+    CHECK(servoA[S_GATE] == cfg::GATE_OPEN && servoS[S_INTAKE] == cfg::INTAKE_RELEASE);   // no count: keeps going
+    CHECK(outOr == 2 && outGr == 2 && qn == 0);
+    run(pad(0, 0, 0, B_R2), 200);
+#endif
+    CHECK(servoA[S_GATE] == cfg::GATE_CLOSED && servoS[S_INTAKE] == 0);
+    CHECK(logCount("release: timed release done (no colour sensor)") == 1);
+    run(pad(0, 0, 0, B_R2), 1000);                   // still held: stays closed
+    CHECK(servoA[S_GATE] == cfg::GATE_CLOSED && logCount("timed release done") == 1);
+    run(pad(), 100);
+
+    puts("no colour sensor: L2 (purge) also releases everything");
+    qn = 0; queue[qn++] = BALL_GREEN; queue[qn++] = BALL_ORANGE; outOr = outGr = 0;
+#if HAS_HOPPER_BEAM
+    tap(B_R1); for (int i = 0; i < 2; i++) { beam = true; beamMs = 60; run(pad(), 120); } tap(B_R1); run(pad(), 400);
+    CHECK(robot_status().hopper == 2);
+#endif
+    run(pad(0, 0, 0, B_L2), FULL_MS + 200);
+    CHECK(outOr == 1 && outGr == 1 && qn == 0 && servoA[S_GATE] == cfg::GATE_CLOSED);
+    run(pad(), 100);
+
+    puts("no colour sensor: START releases everything even with no count");
+    qn = 0; queue[qn++] = BALL_GREEN; queue[qn++] = BALL_GREEN; queue[qn++] = BALL_ORANGE; outOr = outGr = 0;
+#if HAS_HOPPER_BEAM
+    tap(B_R1); for (int i = 0; i < 3; i++) { beam = true; beamMs = 60; run(pad(), 120); } tap(B_R1); run(pad(), 400);
+    CHECK(robot_status().hopper == 3);
+#endif
+    logClear(); tap(B_START);
+    CHECK(servoA[S_GATE] == cfg::GATE_OPEN);         // running after START is let go
+    run(pad(), FULL_MS + 200);
+    CHECK(outOr == 1 && outGr == 2 && qn == 0 && servoA[S_GATE] == cfg::GATE_CLOSED && logCount("timed release done") == 1);
+    run(pad(), 200);
+    CHECK(servoA[S_GATE] == cfg::GATE_CLOSED && servoS[S_INTAKE] == 0);   // finished, not restarted
+#if HAS_HOPPER_BEAM
+    puts("no colour sensor: START with the beam counting 0 does nothing");
+    logClear(); tap(B_START); run(pad(), 200);
+    CHECK(servoA[S_GATE] == cfg::GATE_CLOSED && logCount("timed release") == 0);
+#endif
+    mechOn = false;
+#if HAS_DISTANCE
+    puts("no colour sensor: the approach macro releases for the full time, not done at once");
+    {
+      float wall = 300;
+      qn = 0; queue[qn++] = BALL_ORANGE; queue[qn++] = BALL_GREEN; outOr = outGr = 0; mechOn = true;
+#if HAS_HOPPER_BEAM
+      tap(B_R1); for (int i = 0; i < 2; i++) { beam = true; beamMs = 60; run(pad(), 120); } tap(B_R1); run(pad(), 400);
+#endif
+      auto runN = [&](const Pad& p, int ms) {
+        for (int t = 0; t < ms; t += cfg::LOOP_MS) {
+          dist = (int16_t)wall; now_ms += cfg::LOOP_MS; robot_step(p, true, now_ms); mech();
+          wall -= (motor[0] + motor[1] + motor[2] + motor[3]) / 4 * 680 * cfg::LOOP_MS / 1000.0f;
+          if (wall < 5) wall = 5;
+        }
+      };
+      const Pad r3 = pad(0, 0, 0, B_R3);
+      for (int i = 0; i < 400 && robot_status().approachPhase != approach::RELEASE; i++) runN(r3, 20);
+      CHECK(robot_status().approachPhase == approach::RELEASE);
+      runN(r3, 200);
+      CHECK(robot_status().approachPhase == approach::RELEASE && servoA[S_GATE] == cfg::GATE_OPEN);
+      runN(r3, FULL_MS + 200);
+      CHECK(outOr == 1 && outGr == 1 && qn == 0);
+      CHECK(robot_status().approachPhase == approach::DONE && servoA[S_GATE] == cfg::GATE_CLOSED);
+      runN(pad(), 100);
+      mechOn = false; dist = -1;
+    }
+#endif
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  }
+#endif
 
   printf(fails ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", fails);
   return fails ? 1 : 0;

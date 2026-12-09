@@ -16,6 +16,12 @@
 //    difference to the counts at the start of the release is logged once
 //    ("count was N off (or+1 gr+0)", + = counted too many) and the counts are
 //    corrected. A beam correction logs its difference the same way.
+//  - Without a colour sensor (HAS_COLOUR_SENSOR 0) nothing can be read or
+//    sorted: every ball is collected, counted by the beam if fitted, and a
+//    release (R2, L2, START, approach) pushes out everything on a timer:
+//    until the beam count is 0 (plus one ball time for the last ball to clear
+//    the throat), or, with no count at all, for HOPPER_CAP x
+//    RELEASE_MS_PER_BALL (a full hopper).
 #include <stdio.h>
 #include <stdlib.h>
 namespace intake {
@@ -60,6 +66,8 @@ static void countDown(Ball b) {
 }
 
 uint8_t total() { return useBeam() ? inHopper : nOr + nGr; }
+// The robot knows how many balls it holds: colour counting, or the beam.
+static bool countKnown() { return HAS_COLOUR_SENSOR || useBeam(); }
 bool targetOrange() { return tgtOrange; }
 bool sortAtIntake() { return sortIn; }
 bool on() { return isOn; }
@@ -197,9 +205,9 @@ void update(const Cmd& c, const Tick& t) {
   if (c.targetToggle) toggleTarget();
   if (c.intakeToggle) isOn = !isOn;
   if (c.sortToggle) toggleSort();
-  if (c.releaseAll && total() > 0) releasingAll = true;
+  if (c.releaseAll && (total() > 0 || !countKnown())) releasingAll = true;
 
-  Ball b = hal_ballColour();
+  Ball b = HAS_COLOUR_SENSOR ? hal_ballColour() : BALL_NONE;   // not fitted: never trust the board
 #if LOG_COLOUR_RAW
   rawLog(b, now);
 #endif
@@ -226,17 +234,28 @@ void update(const Cmd& c, const Tick& t) {
 
   if ((int32_t)(jamUntil - now) > 0) {
     roller = cfg::INTAKE_REJECT;
+  } else if (want != W_NONE && relDone) {
+    // finished: hold everything closed until the button is released
   } else if (want != W_NONE && !HAS_COLOUR_SENSOR) {
-    // no sensor: plain timed release of everything
+    // no sensor: plain timed release of everything (colours cannot be told apart)
     gate = cfg::GATE_OPEN; roller = cfg::INTAKE_RELEASE;
     releaseAcc += dtMs;
     while (releaseAcc >= cfg::RELEASE_MS_PER_BALL) {
       releaseAcc -= cfg::RELEASE_MS_PER_BALL; countDown(BALL_UNKNOWN);
       if (nOut < 255) nOut++;
     }
-    if (!total()) releasingAll = false;
-  } else if (want != W_NONE && relDone) {
-    // finished: hold everything closed until the button is released
+    bool empty;
+    if (useBeam()) {                                        // beam count 0, then one ball time to clear the throat
+      if (total()) phaseSince = 0; else if (!phaseSince) phaseSince = now ? now : 1;
+      empty = phaseSince && now - phaseSince >= cfg::RELEASE_MS_PER_BALL;
+    } else {
+      empty = nOut >= cfg::HOPPER_CAP;                      // no count: long enough to empty a full hopper
+    }
+    if (empty) {
+      nOr = nGr = 0; releasingAll = false; relDone = true;
+      gate = cfg::GATE_CLOSED; roller = 0;
+      hal_log("release: timed release done (no colour sensor)");
+    }
   } else if (want != W_NONE) {
     gate = cfg::GATE_OPEN;
     if (!relStarted) { relStarted = true; relOr = nOr; relGr = nGr; ejOr = ejGr = 0; }

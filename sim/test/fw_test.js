@@ -644,4 +644,55 @@ console.log('(separator)');
   run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
 }
 
+// ---- no colour sensor tests (HAS_COLOUR_SENSOR false: collect all, timed release) ----
+{
+  console.log('no colour sensor');
+  const C = fw.cfg, FULL_MS = C.HOPPER_CAP * C.RELEASE_MS_PER_BALL, n = s => logs.filter(m => m.includes(s)).length;
+  check(C.HAS_COLOUR_SENSOR === true, 'no sensor: HAS_COLOUR_SENSOR on by default (as config.h)');
+  C.HAS_COLOUR_SENSOR = false;
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);   // new match
+  mechOn = false; logs = []; tap(B.R1);
+  check(sS[1] === C.INTAKE_IN && st().sortAtIntake, 'no sensor: intake on, sort ON in the profile');
+  ball = 2; run(pad(), 100); check(sS[1] === C.INTAKE_IN, 'no sensor: a colour from the board is ignored, nothing spat');
+  run(pad(), C.JAM_MS + 200); check(sS[1] === C.INTAKE_IN && n('intake jam') === 0, 'no sensor: no jam detection');
+  ball = 0; run(pad(), 60);
+  check(st().hopper === 0 && st().nOrange === 0 && st().nGreen === 0, 'no sensor, no beam: nothing counted');
+  tap(B.R1);
+  queue = [1, 2, 1, 2]; mechOn = true; outOr = outGr = 0; logs = [];
+  run(pad(0,0,0,B.R2), FULL_MS - 100);
+  check(sA[2] === C.GATE_OPEN && sS[1] === C.INTAKE_RELEASE && outOr === 2 && outGr === 2 && queue.length === 0, 'no sensor: R2 pushes everything out, keeps going (no count)');
+  run(pad(0,0,0,B.R2), 200);
+  check(sA[2] === C.GATE_CLOSED && sS[1] === 0 && n('release: timed release done (no colour sensor)') === 1, 'no sensor: done after HOPPER_CAP x RELEASE_MS_PER_BALL');
+  run(pad(0,0,0,B.R2), 1000); check(sA[2] === C.GATE_CLOSED && n('timed release done') === 1, 'no sensor: held, stays closed');
+  run(pad(), 100);
+  queue = [2, 1]; outOr = outGr = 0;
+  run(pad(0,0,0,B.L2), FULL_MS + 200); check(outOr === 1 && outGr === 1 && queue.length === 0 && sA[2] === C.GATE_CLOSED, 'no sensor: L2 also releases everything');
+  run(pad(), 100);
+  queue = [2, 2, 1]; outOr = outGr = 0; logs = [];
+  tap(B.START); check(sA[2] === C.GATE_OPEN, 'no sensor: START releases with no count');
+  run(pad(), FULL_MS + 200);
+  check(outOr === 1 && outGr === 2 && queue.length === 0 && sA[2] === C.GATE_CLOSED && n('timed release done') === 1, 'no sensor: START release finished');
+  run(pad(), 200); check(sA[2] === C.GATE_CLOSED && sS[1] === 0, 'no sensor: not restarted');
+  // beam fitted: the timed release ends when the beam count is 0 (driven by hand: the test board has no beam)
+  const ik = fw.FEATURES.find(f => f.countCheck);
+  C.HAS_HOPPER_BEAM = true; Object.assign(ik, { beamSeen: true, beamFailed: false, inHopper: 0 }); logs = [];
+  tap(B.START); run(pad(), 200); check(sA[2] === C.GATE_CLOSED && n('timed release') === 0, 'no sensor, beam 0: START does nothing');
+  ik.inHopper = 2; queue = [1, 2]; outOr = outGr = 0;
+  run(pad(0,0,0,B.R2), 400); check(sA[2] === C.GATE_OPEN, 'no sensor, beam 2: releasing');
+  ik.inHopper = 0; run(pad(0,0,0,B.R2), C.RELEASE_MS_PER_BALL - 60); check(sA[2] === C.GATE_OPEN, 'no sensor, beam 0: one more ball time');
+  run(pad(0,0,0,B.R2), 100); check(sA[2] === C.GATE_CLOSED && n('timed release done') === 1, 'no sensor, beam 0: done');
+  run(pad(), 100); C.HAS_HOPPER_BEAM = false;
+  // approach macro: releases for the full time, not "done" at once
+  let wall = 300; queue = [1, 2]; outOr = outGr = 0;
+  const runN = (p, ms) => { for (let t = 0; t < ms; t += 20) { dist = Math.floor(wall); now += 20; fw.step(p, true, now); mech();
+    wall -= (motor[0] + motor[1] + motor[2] + motor[3]) / 4 * 680 * 0.02; if (wall < 5) wall = 5; } };
+  const r3 = pad(0, 0, 0, B.R3), ph = () => st().approachPhase;
+  for (let i = 0; i < 400 && ph() !== 3; i++) runN(r3, 20);
+  runN(r3, 200); check(ph() === 3 && sA[2] === C.GATE_OPEN, 'no sensor: approach still releasing');
+  runN(r3, FULL_MS + 200); check(outOr === 1 && outGr === 1 && ph() === 4 && sA[2] === C.GATE_CLOSED, 'no sensor: approach done after the timed release');
+  runN(pad(), 100); mechOn = false; dist = -1;
+  C.HAS_COLOUR_SENSOR = true;
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+}
+
 console.log(fails ? fails + ' FAILED' : 'all checks passed'); process.exit(fails ? 1 : 0);
