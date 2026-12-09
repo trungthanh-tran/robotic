@@ -1,6 +1,7 @@
 // Host unit tests for the robot logic (every feature), using a fake HAL.
-// Build and run from firmware/test:
-//   g++ -std=c++11 -Wall -Wextra host_test.cpp $(find ../robot/src/core ../robot/src/features -name '*.cpp') -o host_test && ./host_test
+// Every build option + the simulator test:  bash firmware/test/run_all.sh
+// One build, from firmware/test:
+//   g++ -std=c++11 -Wall -Wextra host_test.cpp ../robot/src/hal/hal.cpp $(find ../robot/src/core ../robot/src/features -name '*.cpp') -o host_test && ./host_test
 #include <cstdio>
 #include <cmath>
 #include <cstring>

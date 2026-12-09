@@ -98,11 +98,20 @@ Xử lý lỗi riêng của ThingBot:
 
 ## Chạy test trên máy tính
 
-Cần g++ (MinGW trên Windows):
+Cần g++ (MinGW trên Windows) và Node.js. Một lệnh chạy hết (Git Bash trên Windows cũng được):
+
+```sh
+bash firmware/test/run_all.sh            # host test cho từng tuỳ chọn HAS_* / LOG_* và khi bật hết, rồi test trình mô phỏng
+bash firmware/test/run_all.sh --boards   # thêm: biên dịch thử toàn bộ firmware cho Mega và ThingBot
+```
+
+Mỗi bản build in một dòng `ok` / `FAIL`; dòng cuối phải là `ALL PASSED`. Cảnh báo của trình biên dịch cũng tính là lỗi (`-Werror`). `--boards` (`compile_boards.sh`) dùng các header giả trong `firmware/test/stubs/` (chỉ có kiểu và tên hàm, không phải thư viện thật): bắt lỗi ở file board, driver và các nhánh `#if`, nhưng không thay được việc nạp thử bằng Arduino IDE.
+
+Chạy riêng một bản build:
 
 ```sh
 cd firmware/test
-g++ -std=c++11 -Wall -Wextra host_test.cpp $(find ../robot/src/core ../robot/src/features -name '*.cpp') -o host_test.exe
+g++ -std=c++11 -Wall -Wextra -DHAS_HOPPER_BEAM=1 host_test.cpp ../robot/src/hal/hal.cpp $(find ../robot/src/core ../robot/src/features -name '*.cpp') -o host_test.exe
 ./host_test.exe
 ```
 

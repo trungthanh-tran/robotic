@@ -1,0 +1,2 @@
+# Shell scripts keep LF line endings, or bash (also Git Bash on Windows) fails on the CR.
+*.sh text eol=lf
