@@ -286,6 +286,105 @@ int main() {
   }
 
   // ---- heading feature tests (field-oriented drive + heading hold) go here ----
+#if HAS_IMU
+  {
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // fresh match
+    const cfg::Profile& pf = cfg::PROFILES[0];
+    Tick tk = { now_ms, cfg::LOOP_MS, cfg::LOOP_MS / 1000.0f, &pf };
+    Cmd c = {};
+    puts("heading: registered first, with an assist");
+    const Feature* hf = &FEATURES[0];             // (the test's `heading` variable hides the namespace)
+    CHECK(strcmp(hf->name, "heading") == 0 && hf->assist);
+    // one assist tick with the given stick; leaves the rewritten command in c
+    auto step = [&](float vx, float vy, float w, bool toggle, bool zero) {
+      c = Cmd(); c.vx = vx; c.vy = vy; c.w = w; c.fieldToggle = toggle; c.headingZero = zero;
+      c.anyInput = vx != 0 || vy != 0 || w != 0 || toggle || zero;
+      tk.now += cfg::LOOP_MS; hf->assist(c, tk);
+    };
+    auto drv = [&](float vx, float vy, float w) { step(vx, vy, w, false, false); };
+    auto near = [](float a, float b) { return fabsf(a - b) < 0.02f; };
+
+    puts("heading: zero at the first input, L3 toggles field-oriented drive");
+    heading = 30; hf->reset(pf);
+    drv(1, 0, 0); CHECK(c.vx == 1 && c.vy == 0);                // field-oriented is off at the start
+    step(0, 0, 0, true, false);                                 // first input: zero = 30, field ON
+    heading = 40; drv(1, 0, 0.5f); CHECK(near(c.vx, cosf(0.17453f)) && near(c.vy, -sinf(0.17453f)));   // 10 deg
+    puts("heading: field-oriented stick at 90 deg (robot faces right)");
+    heading = 120;
+    drv(1, 0, 0.5f);                                            // stick forward -> robot strafes left
+    CHECK(near(c.vx, 0) && near(c.vy, -1) && c.w == 0.5f);
+    drv(0, 1, 0.5f);                                            // stick right -> robot drives forward
+    CHECK(near(c.vx, 1) && near(c.vy, 0));
+    heading = -150;                                             // 180 deg: everything reversed
+    drv(1, 0, 0.5f);
+    CHECK(near(c.vx, -1) && near(c.vy, 0));
+    puts("heading: D-pad RIGHT re-zeroes, L3 turns it off");
+    heading = 120; step(0, 0, 0, false, true);
+    drv(1, 0, 0.5f);
+    CHECK(near(c.vx, 1) && near(c.vy, 0));
+    heading = -150; step(0, 0, 0, true, false);                 // off: robot-oriented again
+    drv(1, 0, 0.5f);
+    CHECK(c.vx == 1 && c.vy == 0);
+
+    puts("heading: hold corrects towards the captured heading");
+    heading = 100; drv(0, 0, 0.5f);                             // turning
+    drv(1, 0, 0);
+    CHECK(c.w == 0);                     // settling after the turn
+    for (int i = 0; i < 20; i++) drv(1, 0, 0);                  // 400 ms: heading captured at 100
+    CHECK(c.w == 0);
+    heading = 90; drv(1, 0, 0); drv(1, 0, 0);                   // pushed 10 deg anticlockwise
+    CHECK(c.w > 0.1f && c.w <= cfg::HOLD_MAX_W);                // turns clockwise back
+    heading = 110; drv(1, 0, 0); drv(1, 0, 0);
+    CHECK(c.w < -0.1f && c.w >= -cfg::HOLD_MAX_W);
+    heading = 160; drv(0, 1, 0); drv(0, 1, 0);                  // big error: clamped
+    CHECK(c.w == -cfg::HOLD_MAX_W);
+    heading = 100.5f; drv(1, 0, 0); drv(1, 0, 0);               // inside the deadband
+    CHECK(c.w == 0);
+    puts("heading: driver rotation releases the hold");
+    heading = 140; drv(1, 0, 0.3f);
+    CHECK(c.w == 0.3f);
+    drv(1, 0, 0);
+    CHECK(c.w == 0);                                            // no snap back to 100
+    puts("heading: no creep with the stick centred");
+    for (int i = 0; i < 20; i++) drv(1, 0, 0);
+    heading = 120; drv(0, 0, 0); drv(0, 0, 0);
+    CHECK(c.vx == 0 && c.vy == 0 && c.w == 0);
+
+    puts("heading: through the robot loop (L3, wheels, no creep)");
+    robot_reset(); run(pad(), 100);                             // new match (SELECT+START before the match is quick config)
+    heading = 0; tap(B_L3);                                     // match starts: zero = 0, field ON
+    CHECK(robot_status().fieldOriented);
+    heading = 90; run(pad(0, 1), 1000);                         // stick forward, robot faces right
+    CHECK(motor[M_FL] < -0.5f && motor[M_FR] > 0.5f && motor[M_RL] > 0.5f && motor[M_RR] < -0.5f);
+    heading = 60; run(pad(), 1500);                             // heading error, but no input
+    for (int i = 0; i < 4; i++) CHECK(fabsf(motor[i]) < 0.001f);
+    tap(B_RIGHT);                                               // D-pad RIGHT: forward = 60
+    run(pad(0, 1), 1000);
+    CHECK(motor[M_FL] > 0.9f && motor[M_FR] > 0.9f && robot_status().headingHold);
+    heading = 45; run(pad(0, 1), 300);                          // knocked 15 deg anticlockwise
+    CHECK(motor[M_FL] + motor[M_RL] - motor[M_FR] - motor[M_RR] > 0.3f);   // wheels turn it clockwise
+    puts("heading: no hold in climb mode");
+    run(pad(0, 0, 0, B_L2 | B_R2), 40); run(pad(), 40);
+    CHECK(robot_status().climbMode);
+    run(pad(0, 1), 500); heading = 40; run(pad(0, 1), 200);
+    CHECK(!robot_status().headingHold);
+    tap(B_SELECT);
+    CHECK(!robot_status().climbMode);
+
+    puts("heading: IMU lost mid-match -> robot-oriented, stays off until re-zero");
+    CHECK(robot_status().fieldOriented);
+    heading = NAN; run(pad(0, 1), 1000);
+    CHECK(!robot_status().fieldOriented && !robot_status().headingHold);
+    for (int i = 0; i < 4; i++) CHECK(motor[i] > 0.9f);         // plain forward
+    heading = 90; run(pad(0, 1), 500);                          // back, but not trusted
+    CHECK(!robot_status().fieldOriented);
+    for (int i = 0; i < 4; i++) CHECK(motor[i] > 0.9f);
+    tap(B_RIGHT);                                               // re-zero: trusted again
+    CHECK(robot_status().fieldOriented);
+    heading = NAN;
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  }
+#endif
 
   run(pad(), 100);   // (separator: keeps the two feature test blocks apart for merging)
 

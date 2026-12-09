@@ -3,6 +3,7 @@
 Facts and decisions that are not obvious from the code. Newest first inside each section. Update when something is decided or learned.
 
 ## Decisions
+- 2026-12-09: Heading feature (`HAS_IMU`, off by default; first in the registry). Field-oriented drive off at start (L3 toggles); "forward" = heading at the first driver input after a reset, or D-pad RIGHT. Heading hold only while translating with w == 0, captured 300 ms after the last turn; never with the stick centred, in climb mode, hanging or with R3 held. IMU lost (NAN) = robot-oriented and latched until D-pad RIGHT. Mega reads an MPU6050 (gyro Z integration, bias measured for `IMU_CAL_MS` at power-up, which is added to `RESUME_GAP_MS`). The simulator keeps `HAS_IMU: false` like config.h; its IMU is ideal (no drift).
 - 2026-12-09: Feature interface: every feature is `reset(profile) / update(cmd, tick) / stop()`, optional `assist(cmd, tick)` (driver aids run first and may change the command). Registry `core/features.cpp`, order climb, arm, intake, drive; match stays in core. New sensors are optional `Board` methods with "not fitted" defaults: `hal_headingDeg()` NAN, `hal_distanceMm()` -1.
 - 2026-12-09: Board interface: `class Board` (`hal/board.h`); `hal_*` forward to `board()`. Pin-table boards subclass `PinTableBoard`; part drivers in `hal/drivers/`. Replaces `hal_common.cpp`.
 - 2026-12-09: Hopper break-beam (`HAS_HOPPER_BEAM`, off by default) gives the exact ball total; colour counts are reconciled to it. Falls back to colour counting if the beam misses 3 balls.
@@ -28,7 +29,7 @@ Facts and decisions that are not obvious from the code. Newest first inside each
 - Hopper ball count can drift from the real contents in collect-all mode (seen in the simulator: counted 1+1, held 2+5). Release and purge still end correctly because they rely on the sensor.
 - `boards/thingbot.cpp` has TODO pins and an `#error` on purpose.
 - Never compiled in the real Arduino IDE or run on hardware; checked only with g++ against stub headers.
-- Not built yet: IR line sensors, settings on the ThingBot display. In progress: IMU field-oriented drive + heading hold, distance-based mountain release macro.
+- Not built yet: IR line sensors, settings on the ThingBot display. In progress: distance-based mountain release macro. IMU heading feature: tested on host and in the simulator only; MPU6050 driver never run on hardware (gains, drift and sign need a real check).
 
 ## Strategy conclusions (docs/strategy.md)
 - Travel between field areas is 1–4 s; trips are limited by collecting and releasing, about 20–25 s each.

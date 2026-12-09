@@ -6,11 +6,12 @@
 #include "../features/arm/arm.h"
 #include "../features/intake/intake.h"
 #include "../features/drive/drive.h"
+#include "../features/heading/heading.h"
 // new features: include here
 
 const Feature FEATURES[] = {
   // assists (driver aids) go first:
-  // FEATURE_ASSIST(heading),        <- IMU field-oriented drive + heading hold
+  FEATURE_ASSIST(heading),           // IMU field-oriented drive + heading hold
   // FEATURE_ASSIST(approach),       <- distance-sensor mountain release macro
   FEATURE(climb),
   FEATURE(arm),

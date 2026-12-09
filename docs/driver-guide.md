@@ -8,6 +8,7 @@ Có hai chế độ: **bình thường** và **leo** (bật/tắt bằng L2 + R2
 |---|---|---|
 | Cần trái | chạy tiến/lùi/ngang (mecanum) | chạy (bị khoá khi robot đã treo) |
 | Cần phải (trục X) | xoay | xoay |
+| L3 (bấm cần trái xuống) | bật/tắt **lái theo sân** (chỉ khi có IMU) | như bình thường |
 | L1 (giữ) | chậm 30 % để căn chỉnh | chậm 30 % |
 | R1 | bật/tắt hút bóng | bật/tắt hút bóng |
 | R2 (giữ) | **nhả bóng đúng màu mục tiêu** (chỉ màu đó) | — |
@@ -18,6 +19,7 @@ Có hai chế độ: **bình thường** và **leo** (bật/tắt bằng L2 + R2
 | △ / ✕ / ○ | tay cờ: dựng lên / cắm cờ / thu gọn | như bình thường |
 | D-pad ↑ ↓ | chỉnh góc tay cờ ±2° (chỉ khi ở vị trí cắm cờ) | ↑ = kéo tời |
 | D-pad ← | bật/tắt **lọc màu khi hút** (tắt = gom hết) | ← → = trượt dọc thanh |
+| D-pad → | **đặt hướng "phía trước"**: hướng robot đang quay mặt lúc bấm = hướng ra xa người lái (chỉ khi có IMU) | ← → = trượt dọc thanh |
 | □ (giữ) | nhổ bóng ra (roller quay ngược hết tốc) | như bình thường |
 
 Rung tay cầm:
@@ -26,6 +28,13 @@ Rung tay cầm:
 - Rung ngắn mỗi giây: phễu đầy, hút đã tự tắt.
 - Rung mạnh khi chọn profile trước trận: đã nhận profile.
 - **3 nhịp rung ngay sau khi robot khởi động lại**: board vừa khởi động lại giữa trận (sụt áp) và đồng hồ trận đã được khôi phục. Lái tiếp bình thường.
+
+### Lái theo sân và giữ hướng (khi robot có IMU, `HAS_IMU 1`)
+
+- **Lái theo sân** (bấm L3 để bật/tắt): đẩy cần trái lên là robot chạy **ra xa người lái**, gạt phải là chạy sang phải của người lái, **bất kể robot đang quay mặt hướng nào**. Cần phải vẫn xoay robot như cũ. Tắt (L3 lần nữa) là về lái theo robot như bình thường.
+- **Hướng "phía trước"** được chốt ở **lần chạm tay cầm đầu tiên** của trận (lúc bắt đầu). Vì vậy đặt robot trong khu xuất phát **quay mặt ra xa người lái**. Nếu lái theo sân bị lệch (con quay trôi dần, hoặc sau khi board khởi động lại): quay robot ra xa người lái rồi bấm **D-pad →**.
+- **Giữ hướng** (luôn bật nếu có IMU): khi chạy mà không xoay, robot tự giữ hướng, kể cả khi bị va chạm hoặc bánh trượt. Chạm cần phải là robot thôi giữ; thả cần phải 0.3 s sau robot giữ hướng mới. Thả hết cần thì robot đứng yên, không tự xoay. Không giữ hướng trong chế độ leo, khi đang treo, và khi đang giữ R3.
+- Mất IMU giữa trận (dây lỏng): robot tự về lái theo robot, không giật. Khi IMU chạy lại, phải bấm **D-pad →** (robot quay ra xa người lái) thì lái theo sân mới bật lại.
 
 ## 2. Quy trình một trận
 

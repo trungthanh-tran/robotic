@@ -9,6 +9,7 @@
 #include "../features/arm/arm.h"
 #include "../features/climb/climb.h"
 #include "../features/match/match.h"
+#include "../features/heading/heading.h"
 
 static Status   st;
 static uint16_t prevHeld;
@@ -32,6 +33,7 @@ static void updateStatus(uint32_t now) {
   st.hopper = intake::total(); st.nOrange = intake::nOrange(); st.nGreen = intake::nGreen();
   st.armDeg = arm::angle();
   for (uint8_t i = 0; i < 4; i++) st.wheel[i] = drive::wheel(i);
+  st.fieldOriented = heading::fieldOriented(); st.headingHold = heading::holding();
 }
 
 void robot_reset() {

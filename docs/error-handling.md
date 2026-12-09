@@ -20,6 +20,14 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 | `RESET CAUSE: reset button` | Bấm nút reset | — |
 | `PS2 not found, error N` | Không thấy bộ thu PS2 | Kiểm tra dây DAT/CMD/ATT/CLK, nguồn 3.3 V, bật tay cầm. Robot tự thử lại mỗi 1 s. |
 | `TCS34725 not found: colour sorting off` | Không thấy cảm biến màu | Kiểm tra dây I²C (SDA/SCL) và nguồn. Không lọc được màu: đổi chiến thuật hoặc đặt `HAS_COLOUR_SENSOR 0`. |
+| `MPU6050 not found: field-oriented drive and heading hold off` | `HAS_IMU 1` nhưng không thấy IMU lúc khởi động | Kiểm tra dây SDA/SCL, nguồn, chân AD0 để trống (địa chỉ 0x68). Robot vẫn lái theo robot như bình thường. |
+| `IMU lost: robot-oriented drive, heading hold off` | IMU ngừng trả lời giữa trận (driver MPU6050: 5 lần đọc lỗi liên tiếp) | Robot tự về lái theo robot, không giật. Sau trận kiểm tra dây I²C và đầu cắm. |
+| `IMU back` | IMU chạy lại và người lái đã bấm D-pad → | — |
+| `field-oriented drive ON` / `OFF` | Bấm L3 | — |
+| `heading zero: robot faces forward` | Bấm D-pad →: hướng hiện tại là "phía trước" | — |
+| `field-oriented drive: no IMU (HAS_IMU 0)` | Bấm L3 nhưng code không bật IMU | Lắp IMU và đặt `HAS_IMU 1`, hoặc bỏ qua. |
+| `field-oriented drive: IMU not working` | Bấm L3 nhưng IMU không trả lời | Như `MPU6050 not found`. |
+| `field-oriented drive: IMU was lost, press D-pad RIGHT to re-zero` | Bấm L3 sau khi IMU bị mất rồi chạy lại | Quay robot ra xa người lái, bấm D-pad →, rồi L3. |
 | `intake jam: reversing` | Bóng kẹt ở cổ hút > 1.5 s, roller tự quay ngược | Nếu lặp lại liên tục: kiểm tra khe hở cổ hút, bóng móp. |
 | `release: hopper empty` | Không còn bóng tới cảm biến | Bình thường khi phễu rỗng. Nếu phễu còn bóng: đáy phễu chưa đủ dốc, hoặc tăng `FEED_TIMEOUT_MS`. |
 | `auto-climb: hook not on the bar` | Tự leo bị huỷ vì móc chưa chạm thanh | Căn lại vị trí, thử lại. Nếu móc đã chạm mà vẫn báo: kiểm tra công tắc móc. |
@@ -43,6 +51,7 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 | Móc chưa chạm thanh | Công tắc móc mở | Không cho chạy tời. |
 | Hết giờ | Đồng hồ robot ≥ 3:00 | Dừng tất cả, bỏ qua mọi nút. |
 | Board khởi động lại giữa trận | Có bản ghi đồng hồ trong EEPROM lúc khởi động | Chạy tiếp đồng hồ trận, vẫn dừng đúng 3:00. |
+| Mất IMU giữa trận | Đọc góc ra NAN | Về lái theo robot, tắt giữ hướng, log một lần. Không tự bật lại khi IMU chạy lại: chờ người lái bấm D-pad →. |
 | Giá trị điều khiển ngoài khoảng | Mọi lệnh | Giới hạn: động cơ −1..1, servo 0–180°. |
 
 ## Lỗi robot **không** tự xử lý được
@@ -56,12 +65,13 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 | Công tắc móc hỏng (luôn đóng) | Tời chạy khi móc chưa chạm, có thể kéo hỏng cơ cấu | Kiểm tra công tắc trước trận: bấm tay vào móc, xem log. |
 | Số đếm bóng lệch | Chip số bóng sai, cảnh báo đầy sai | Tin vào mắt, không tin số đếm. Lỗi đã biết, chưa sửa. |
 | Pin yếu | Robot chậm dần, dễ sụt áp | Đo pin trước trận (≥ 8.2 V). Đo pin trong code chỉ có khi lắp cầu phân áp. |
+| Con quay trôi (IMU) | Lái theo sân lệch dần (thường khoảng 1°/phút), lệch nhiều hơn nếu robot bị xê dịch lúc bật nguồn | Để robot đứng yên khi bật nguồn. Lệch thì quay robot ra xa người lái, bấm D-pad →. |
 
 ## Kiểm tra trước trận (2 phút)
 
 1. Pin ≥ 8.2 V.
 2. Log khởi động không có `RESET CAUSE: brown-out`, `PS2 not found`, `TCS34725 not found`.
-3. Chạy tiến, lùi, ngang trái, ngang phải, xoay: đúng hướng.
+3. Chạy tiến, lùi, ngang trái, ngang phải, xoay: đúng hướng. Nếu có IMU: log khởi động không có `MPU6050 not found`; bấm L3, quay robot 90° rồi đẩy cần lên: robot phải chạy ra xa người lái; bấm L3 lần nữa để tắt.
 4. Hút 1 cam + 1 xanh với mục tiêu Cam: bóng xanh bị nhổ ra, log `hop=1(or1 gr0)`.
 5. Giữ R2: bóng cam ra.
 6. △ ✕ ○: tay cờ đúng góc.

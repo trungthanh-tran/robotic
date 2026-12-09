@@ -1,9 +1,11 @@
 // boards/mega.cpp - Arduino Mega 2560 + 2x TB6612FNG + PS2 receiver.
-// A pin-table board plus one extra: it reports why the board restarted.
+// A pin-table board plus extras: it reports why the board restarted, and
+// reads an MPU6050 yaw sensor when HAS_IMU (I2C: SDA 20, SCL 21).
 #include "../../../config.h"
 #if BOARD == BOARD_MEGA
 #include <Arduino.h>
 #include "pin_table_board.h"
+#include "../drivers/imu_mpu6050.h"
 
 static const BoardPins PINS = {
   "Arduino Mega 2560",
@@ -25,6 +27,15 @@ static const BoardPins PINS = {
 class MegaBoard : public PinTableBoard {
 public:
   MegaBoard() : PinTableBoard(PINS) {}
+#if HAS_IMU
+  void begin() override {
+    PinTableBoard::begin();                     // outputs safe first, then calibrate (robot still)
+    if (!imu.begin(cfg::IMU_CAL_MS)) Serial.println(F("MPU6050 not found: field-oriented drive and heading hold off"));
+  }
+  float headingDeg() override { return imu.headingDeg(); }
+private:
+  ImuMpu6050 imu;
+#endif
 protected:
   void beginExtra() override {
     // Error handling: report why the board restarted (the Mega bootloader may

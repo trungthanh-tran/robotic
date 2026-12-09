@@ -32,6 +32,7 @@ struct Status {
   uint8_t hopper, nOrange, nGreen, profile;   // what the robot believes is in the hopper
   float armDeg, secondsLeft;
   float wheel[4];
+  bool  fieldOriented, headingHold;           // heading feature (IMU)
 };
 
 Cmd  decodePad(const Pad& pad, uint16_t prevHeld, bool climbMode);   // controls.cpp

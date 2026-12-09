@@ -15,6 +15,7 @@ firmware/
     src/features/arm/         tay cờ
     src/features/climb/       leo thanh
     src/features/match/       đồng hồ trận, profile, rung
+    src/features/heading/     IMU: lái theo sân, giữ hướng (HAS_IMU)
     src/hal/hal.h             giao diện phần cứng chung (13 hàm, gồm lưu EEPROM)
     src/hal/hal_common.cpp    driver dùng chung: PS2, cầu H, servo, cảm biến màu
     src/hal/boards/           mỗi board một file: bảng chân, hoặc adapter
@@ -43,6 +44,7 @@ Code tính năng (`core/`, `features/`) **không bao giờ** gọi chân trực 
 | Servo ARM / INTAKE / GATE / WINCH / TRAVERSE | 9 / 10 / 11 / 12 / 13 |
 | Công tắc móc | 32 ↔ GND (dùng điện trở kéo lên trong board) |
 | Cảm biến màu TCS34725 | SDA 20, SCL 21, 5 V, GND |
+| IMU MPU6050 / GY-521 (tuỳ chọn, `HAS_IMU 1`) | SDA 20, SCL 21 (chung bus I²C với cảm biến màu), 5 V, GND, chân AD0 để trống |
 | Đo pin (tuỳ chọn) | A0 qua cầu phân áp 20k/10k |
 
 Bảng chân nằm trong `src/hal/boards/mega.cpp`.
