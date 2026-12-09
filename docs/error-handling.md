@@ -46,6 +46,12 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 | `approach: no distance sensor` | Giữ R3 nhưng không có số đo (chưa lắp, `HAS_DISTANCE 0`, hoặc cảm biến lỗi) | Căn và nhả bằng tay (R2) |
 | `approach: nothing in range` | Không thấy gì gần hơn `APPROACH_RANGE_MM` | Lái gần núi hơn, quay mặt trước thẳng vào núi |
 | `approach: blocked in climb mode` | Giữ R3 khi đang ở chế độ leo | Thoát chế độ leo trước |
+| `approach: started, creeping to the line` | Giữ R3, không có số đo khoảng cách nhưng có cảm biến vạch (`HAS_LINE_SENSORS 1`): robot bò chậm tới vạch | Nếu không muốn: thả R3 |
+| `approach: square on the line` | Cả hai cảm biến vạch đã thấy vạch: robot đã vuông góc với vạch | — |
+| `approach: at the line, releasing` | Đã đứng ở vạch 0.3 s, bắt đầu nhả bóng đúng màu | — |
+| `approach: only one line sensor found the line` | Một cảm biến thấy vạch nhưng cảm biến kia không thấy trong `LINE_SQUARE_MS`: huỷ, không nhả | Vạch ngắn/cong, bóng nằm dưới cảm biến, hoặc một cảm biến chỉnh sai (xem đèn trên module). Căn tay rồi R2. |
+| `approach: could not square on the line` | Có cảm biến khoảng cách: chỉ một cảm biến vạch thấy vạch gần núi. Robot vẫn tới khoảng cách nhả, không vuông góc | Như trên. Quay thẳng robot trước khi giữ R3. |
+| `approach: slot steps need the distance sensor` | Bấm D-pad ↓ khi đang bò tới vạch (không có cảm biến khoảng cách) | Không có tác dụng; mọi bóng nhả ở vạch. |
 | `approach: blocked, arm is lowered` | Tay cờ đang hạ, sẽ chạm núi | Dựng tay cờ (△) rồi thử lại |
 | `approach: cancelled, climb mode or arm lowered` | Vào chế độ leo hoặc hạ tay cờ khi macro đang chạy | — |
 | `approach: cancelled, R3 released` | Thả R3 giữa chừng | — |

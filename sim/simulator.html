@@ -169,7 +169,8 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
 // HAL: hal_millis(), hal_motor(M_FL..M_RR, -1..1), hal_servoAngle(S_ARM|S_GATE, deg),
 // hal_servoSpeed(S_INTAKE|S_WINCH|S_TRAVERSE, -1..1), hal_hopperBeam(), hal_ballColour() -> BALL_NONE|
 // BALL_ORANGE|BALL_GREEN|BALL_UNKNOWN, hal_hookSwitch(), hal_batteryVolts(),
-// hal_rumble(0..255), hal_log(text), hal_nvRead(addr, n) -> bytes, hal_nvWrite(addr, bytes) (EEPROM). Buttons: B.SELECT B.START B.UP B.RIGHT B.DOWN
+// hal_rumble(0..255), hal_log(text), hal_nvRead(addr, n) -> bytes, hal_nvWrite(addr, bytes) (EEPROM),
+// hal_lineSensors() -> bit0 left / bit1 right front sensor sees a line (0 if none). Buttons: B.SELECT B.START B.UP B.RIGHT B.DOWN
 // B.LEFT B.L2 B.R2 B.L1 B.R1 B.TRI B.CIR B.CRO B.SQU
 
 // ===== config.h: QUICK CONFIG =====
@@ -209,6 +210,10 @@ const cfg = {
   // slot steps (R3 held + D-pad DOWN): one ball from SLOT1, one from SLOT2, the rest from APPROACH_TARGET_MM
   // (simulator landing: Slot 3 up to 85 mm, Slot 2 85-120 mm, Slot 1 120-190 mm)
   APPROACH_SLOT2_MM: 102, APPROACH_SLOT1_MM: 155, APPROACH_STEP_TOL_MM: 10,
+  // line sensors: 2 IR sensors under the front corners (the simulator has them: set true to try)
+  HAS_LINE_SENSORS: false,               // config.h default is 0 until they are fitted
+  LINE_CREEP: 0.20, LINE_SQUARE_MS: 1500, LINE_SQUARE_RANGE_MM: 150,   // creep power, squaring time limit, square-up range
+  LINE_PIVOT: 2.0,                       // (half wheelbase + half track) / half the sensor spacing: pivot about the waiting sensor
   // quick-config profiles: before the match hold START + TRIANGLE/CIRCLE/CROSS/SQUARE
   PROFILES: [
     { name: 'balanced',       speed: 1.00, rampTau: 0.20, targetOrange: true,  sortAtIntake: true  },
@@ -557,11 +562,19 @@ const climb = {
 // Slot steps (D-pad DOWN while R3 is held, before the release): one ball from
 // APPROACH_SLOT1_MM (lands in Slot 1), one from APPROACH_SLOT2_MM (Slot 2), the rest
 // from APPROACH_TARGET_MM (Slot 3): the mountain then qualifies for the 40-point flag.
+// Line sensors (HAS_LINE_SENSORS): with no distance target, creep at LINE_CREEP until both
+// front sensors see the line (squaring up on it), then release; with a distance target,
+// square up on the line when it is crossed within LINE_SQUARE_RANGE_MM of the mountain.
 const APPROACH_IDLE = 0, APPROACH_APPROACH = 1, APPROACH_HOLD = 2, APPROACH_RELEASE = 3, APPROACH_DONE = 4;
 const approach = {
   phase: APPROACH_IDLE, latched: false, startMs: 0, phaseMs: 0, doneMs: 0, lostMs: 0,
   stage: 2,                                         // slot steps: 0 = one ball to Slot 1, 1 = one to Slot 2, 2 = the rest to Slot 3
-  reset(pf) { this.phase = APPROACH_IDLE; this.latched = false; this.startMs = this.phaseMs = this.doneMs = this.lostMs = 0; this.stage = 2; },
+  lineMode: false, seenL: false, seenR: false, squared: false, sideMs: 0,   // line sensors
+  reset(pf) {
+    this.phase = APPROACH_IDLE; this.latched = false; this.startMs = this.phaseMs = this.doneMs = this.lostMs = 0; this.stage = 2;
+    this.lineMode = this.seenL = this.seenR = this.squared = false; this.sideMs = 0;
+  },
+  onLine() { return this.active() && this.lineMode; },   // driving by the line sensors (no distance target)
   active() { return this.phase === APPROACH_APPROACH || this.phase === APPROACH_HOLD || this.phase === APPROACH_RELEASE; },
   slot() { return this.active() ? this.stage + 1 : 0; },   // slot the current step aims at, 0 when not active
   // release distance and tolerance of the current stage: the further away, the further out the ball lands
@@ -577,6 +590,21 @@ const approach = {
     const a = clampf(Math.abs(cfg.APPROACH_KP * err), cfg.APPROACH_MIN, cfg.APPROACH_MAX);
     return err > 0 ? a : -a;
   },
+  // line sensors under the front corners: the sensor that has seen the line stays on it, the
+  // other drives on until it sees it too, so the robot ends square. A mecanum robot turning
+  // with w also moves its "stopped" side, so the turn is LINE_PIVOT x vx (pivot about the sensor).
+  lookAtLine(now) {
+    const s = cfg.HAS_LINE_SENSORS ? hal_lineSensors() : 0;
+    if (s & 1) this.seenL = true;
+    if (s & 2) this.seenR = true;
+    if ((this.seenL || this.seenR) && !this.sideMs) this.sideMs = now;
+  },
+  squareUp(v) {                                     // -> [vx, w]
+    if (this.seenL && !this.seenR) return [v / 2, -v / 2 * cfg.LINE_PIVOT];   // left sensor waits
+    if (this.seenR && !this.seenL) return [v / 2, v / 2 * cfg.LINE_PIVOT];    // right sensor waits
+    return [v, 0];
+  },
+  startLine() { this.seenL = this.seenR = this.squared = false; this.sideMs = 0; },
   assist(c, t) {
     const now = t.now;
     if (!c.approach) {                              // dead-man let go: driver has control
@@ -589,13 +617,17 @@ const approach = {
       const d = cfg.HAS_DISTANCE ? hal_distanceMm() : -1;
       if (climb.mode || climb.lifted()) { this.finish(APPROACH_IDLE, 'approach: blocked in climb mode'); return; }
       if (arm.now < cfg.ARM_LOWERED) { this.finish(APPROACH_IDLE, 'approach: blocked, arm is lowered'); return; }
-      if (d < 0) { this.finish(APPROACH_IDLE, 'approach: no distance sensor'); return; }
-      if (d > cfg.APPROACH_RANGE_MM) { this.finish(APPROACH_IDLE, 'approach: nothing in range'); return; }
-      this.phase = APPROACH_APPROACH; this.startMs = this.phaseMs = now; this.lostMs = 0; this.stage = 2;
-      hal_log('approach: started');
+      this.lineMode = d < 0 || d > cfg.APPROACH_RANGE_MM;   // nothing to measure: line sensors only
+      if (this.lineMode && !cfg.HAS_LINE_SENSORS) {
+        this.finish(APPROACH_IDLE, d < 0 ? 'approach: no distance sensor' : 'approach: nothing in range');
+        return;
+      }
+      this.phase = APPROACH_APPROACH; this.startMs = this.phaseMs = now; this.lostMs = 0; this.stage = 2; this.startLine();
+      hal_log(this.lineMode ? 'approach: started, creeping to the line' : 'approach: started');
     }
+    if (c.slotSteps && this.lineMode) hal_log('approach: slot steps need the distance sensor');
     // R3 held + D-pad DOWN before the release starts: slot steps (flag 40 needs a green in every slot)
-    if (c.slotSteps && this.stage === 2 && this.phase !== APPROACH_RELEASE) {
+    if (c.slotSteps && !this.lineMode && this.stage === 2 && this.phase !== APPROACH_RELEASE) {
       this.stage = 0; this.phase = APPROACH_APPROACH; this.startMs = this.phaseMs = now;
       hal_log('approach: slot steps, one ball each to Slot 1 and Slot 2, the rest to Slot 3');
     }
@@ -618,8 +650,21 @@ const approach = {
       }
     }
 
+    let v = 0, w = 0;
+    const s = t.profile && t.profile.speed > 0.05 ? t.profile.speed : 1;
+    if (this.lineMode) {                            // creep forward, square up on the line, release
+      this.lookAtLine(now);
+      if (this.phase === APPROACH_APPROACH) {
+        if (this.seenL && this.seenR) { this.phase = APPROACH_HOLD; this.phaseMs = now; hal_log('approach: square on the line'); }
+        else if (this.sideMs && now - this.sideMs > cfg.LINE_SQUARE_MS) { this.finish(APPROACH_IDLE, 'approach: only one line sensor found the line'); return; }
+        else [v, w] = this.squareUp(cfg.LINE_CREEP);
+      }
+      if (this.phase === APPROACH_HOLD && now - this.phaseMs >= cfg.APPROACH_SETTLE_MS) { this.phase = APPROACH_RELEASE; this.phaseMs = now; hal_log('approach: at the line, releasing'); }
+      c.vx = clampf(v / s, -1, 1); c.vy = 0; c.w = clampf(w / s, -1, 1); c.precision = false;
+      c.release = this.phase === APPROACH_RELEASE; c.purge = false; c.spit = false; c.releaseAll = false;
+      return;
+    }
     const d = hal_distanceMm();
-    let v = 0;
     if (d < 0 || d > cfg.APPROACH_RANGE_MM) {       // bad reading: stand still
       if (this.lostMs < 60000) this.lostMs += t.dtMs;
       if (this.phase !== APPROACH_RELEASE && this.lostMs >= cfg.APPROACH_LOST_MS) { this.finish(APPROACH_IDLE, 'approach: target lost'); return; }
@@ -628,7 +673,16 @@ const approach = {
       const err = d - this.targetMm(), tol = this.tolMm();
       const there = err <= tol && err >= -tol;
       if (this.phase === APPROACH_APPROACH) {
-        if (there) { this.phase = APPROACH_HOLD; this.phaseMs = now; }
+        // line sensors near the mountain: once one side has crossed the line, finish squaring up first
+        let squaring = false;
+        if (cfg.HAS_LINE_SENSORS && !this.squared && d <= cfg.LINE_SQUARE_RANGE_MM) {
+          this.lookAtLine(now);
+          if (this.seenL && this.seenR) { this.squared = true; hal_log('approach: square on the line'); }
+          else if (this.sideMs && now - this.sideMs > cfg.LINE_SQUARE_MS) { this.squared = true; hal_log('approach: could not square on the line'); }
+          else squaring = this.seenL || this.seenR;
+        }
+        if (squaring) [v, w] = this.squareUp(Math.max(this.speedFor(err), cfg.APPROACH_MIN));
+        else if (there) { this.phase = APPROACH_HOLD; this.phaseMs = now; }
         else v = this.speedFor(err);
       }
       if (this.phase === APPROACH_HOLD || this.phase === APPROACH_RELEASE) {   // small corrections only
@@ -640,8 +694,7 @@ const approach = {
       }
     }
     // take over the command: straight drive only, own speed (profile and L1 ignored)
-    const s = t.profile && t.profile.speed > 0.05 ? t.profile.speed : 1;
-    c.vx = clampf(v / s, -1, 1); c.vy = 0; c.w = 0; c.precision = false;
+    c.vx = clampf(v / s, -1, 1); c.vy = 0; c.w = clampf(w / s, -1, 1); c.precision = false;
     c.release = this.phase === APPROACH_RELEASE; c.purge = false; c.spit = false; c.releaseAll = false;
   },
 };
@@ -719,7 +772,7 @@ function updateStatus(now) {
     resumed: match.resumed, secondsLeft: match.secondsLeft(now) });
   st.fieldOriented = heading.fieldOriented(); st.headingHold = heading.holding();
   st.approachPhase = approach.phase;
-  st.approachSlot = approach.slot();
+  st.approachSlot = approach.slot(); st.approachOnLine = approach.onLine();
 }
 function robot_reset() {
   const pf = match.current();
@@ -806,7 +859,7 @@ function seedBalls() {
 // ===================== firmware (flashed program) =====================
 const HAL_NAMES = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_hopperBeam',
   'hal_batteryVolts','hal_headingDeg','hal_distanceMm','hal_log','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH',
-  'S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN'];
+  'S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN', 'hal_lineSensors'];
 const BTN = {SELECT:1,START:2,UP:4,RIGHT:8,DOWN:16,LEFT:32,L2:64,R2:128,L1:256,R1:512,TRI:1024,CIR:2048,CRO:4096,SQU:8192,L3:16384,R3:32768};
 const nvMem = new Uint8Array(64);     // the board's EEPROM: survives restarts and flashing
 let fw = null, fwCrashed = false, fwPrev = null, flashing = null;
@@ -821,13 +874,15 @@ const hal = {
   hal_batteryVolts: () => -1,
   hal_headingDeg: () => { const d = (S.r.h * 180 / Math.PI) % 360; return d > 180 ? d - 360 : (d < -180 ? d + 360 : d); },   // yaw, + = clockwise
   hal_distanceMm: () => frontDistance(),
+  hal_lineSensors: () => lineSensors(),
   hal_log: m => log(String(m)),
   hal_rumble: v => { rumble = v; },
   hal_nvRead: (a, n) => Array.from(nvMem.slice(a, a + n)),
   hal_nvWrite: (a, bytes) => { bytes.forEach((v, i) => { nvMem[a + i] = v & 0xFF; }); },
 };
 const HAL_VALUES = [hal.hal_millis, hal.hal_motor, hal.hal_servoAngle, hal.hal_servoSpeed, hal.hal_ballColour,
-  hal.hal_hookSwitch, hal.hal_hopperBeam, hal.hal_batteryVolts, hal.hal_headingDeg, hal.hal_distanceMm, hal.hal_log, hal.hal_rumble, hal.hal_nvRead, hal.hal_nvWrite, BTN, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3];
+  hal.hal_hookSwitch, hal.hal_hopperBeam, hal.hal_batteryVolts, hal.hal_headingDeg, hal.hal_distanceMm, hal.hal_log, hal.hal_rumble, hal.hal_nvRead, hal.hal_nvWrite, BTN, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3,
+  hal.hal_lineSensors];
 let rumble = 0;
 window.__fwLoad = factory => { flashing = factory; };
 function flash(src, quiet) {
@@ -927,6 +982,20 @@ function frontDistance() {
     if (x <= 0 || y <= 0 || x >= F || y >= F || mountainAt(x, y, 0)) return Math.round(d);
   }
   return DIST_MAX;
+}
+// IR line sensors under the front corners: bit0 left, bit1 right. "Line" = any field
+// marking: the taped outlines (mountain area, ladder, starting and loading zones; 14 mm,
+// drawn inside the zone edge) and the painted Fire Zones.
+const LINE_FWD = RH - 15, LINE_SIDE = 100, TAPE_W = 14;
+const TAPED = [{x:573,y:573,w:1254,h:1254}, ...LADDER, START.red, START.blue, LOAD.red, LOAD.blue];
+function onMarking(x, y) {
+  if (FIRE.some(z => inRect(z, x, y))) return true;
+  return TAPED.some(z => inRect(z, x, y) && !(x > z.x + TAPE_W && x < z.x + z.w - TAPE_W && y > z.y + TAPE_W && y < z.y + z.h - TAPE_W));
+}
+function lineSensors() {
+  const r = S.r;
+  if (r.lift > 20) return 0;
+  return (onMarking(...world(r, LINE_FWD, -LINE_SIDE)) ? 1 : 0) | (onMarking(...world(r, LINE_FWD, LINE_SIDE)) ? 2 : 0);
 }
 function mountainAt(x, y, pad) { return MTN.find(m => Math.abs(x - m.x) <= 200 + pad && Math.abs(y - m.y) <= 200 + pad); }
 // Where a released ball ends up on the stepped mountain. The outlet sits above Slot 3
@@ -1245,7 +1314,7 @@ function hud() {
   $('clb').textContent = (st.resumed ? 'đồng hồ khôi phục · ' : '') + (st.climbMode ? 'BẬT' : 'tắt') + (S.r.onBar ? ' · trên thanh ' + Math.round(S.r.lift) + ' mm' : (hookContact() ? ' · móc chạm thanh' : ''));
   $('pad').textContent = unplugged ? 'ĐÃ RÚT (failsafe)' : (st.failsafe ? 'failsafe' : padName) + (st.fieldOriented ? ' · lái theo sân' : '') + (fwCrashed ? ' · chương trình lỗi' : '') +
     (st.approachPhase ? ' · tự tới núi: ' + (['', 'đang tới', 'căn khoảng cách', 'đang nhả', 'xong'][st.approachPhase] || st.approachPhase) +
-      (st.approachSlot ? ' (Slot ' + st.approachSlot + ')' : '') : '');
+      (st.approachOnLine ? ' (theo vạch)' : st.approachSlot ? ' (Slot ' + st.approachSlot + ')' : '') : '');
   $('hp').textContent = S.hpStock.or + ' cam · ' + S.hpStock.gr + ' xanh';
 }
 

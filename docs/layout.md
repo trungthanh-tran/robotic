@@ -41,6 +41,7 @@ Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện 
 | IMU MPU6050 / GY-521 (tuỳ chọn, `HAS_IMU 1`) | **Nằm phẳng**, gần tâm xoay của robot (giữa 4 bánh), cách động cơ TT, servo và dây nguồn ≥ 5 cm. Mặt linh kiện quay lên | Code chỉ dùng góc xoay quanh trục đứng (Z): mạch nghiêng là đo sai. Gần tâm thì ít rung. Xa động cơ để tránh rung và nhiễu từ. Bắt chặt bằng vít (có thể thêm đệm cao su mỏng), không dùng băng dính xốp dày làm mạch lắc. Nếu buộc phải lắp úp ngược: `IMU_INVERT true`. Dây I²C ngắn, chung bus với cảm biến màu. |
 | Pin 2×18650 | Thấp nhất, giữa, hộp pin chắc chắn | Trọng tâm thấp và ở giữa: chạy ổn, treo cân. |
 | Công tắc nguồn | Mép sau, dễ bấm | Luật bắt buộc có công tắc. Trọng tài phải tắt được nhanh. |
+| 2 cảm biến vạch IR TCRT5000 (tuỳ chọn, `HAS_LINE_SENSORS 1`) | **Dưới hai góc trước**, ngay sau roller hút, cách nhau ≈ 200 mm (trái–phải, đối xứng qua tâm), mắt cảm biến hướng thẳng xuống, cách sàn **≈ 10 mm** (module TCRT5000 đọc tốt ở 5–15 mm). Phía trước trục bánh trước. | Hai cảm biến cách xa nhau thì xoay vuông góc chính xác hơn. Đặt trước bánh để robot dừng trước khi bánh lên vạch. Gần sàn hơn thì ít bị ánh sáng sân làm nhiễu. Sau khi lắp: đo (nửa chiều dài cơ sở + nửa vệt bánh) / (nửa khoảng cách hai cảm biến) và ghi vào `LINE_PIVOT`. |
 | Cảm biến khoảng cách VL53L0X (tuỳ chọn, `HAS_DISTANCE`) | **Mặt trước, chính giữa**, mặt kính hướng thẳng ra trước, ngay trên roller hút. Độ cao: **trên đỉnh bóng** (> 45 mm từ sàn) nhưng **dưới mép bậc thấp nhất của núi**, để tia đo chạm thành núi chứ không chạm bóng trên sàn hay bóng trong slot. | Macro tự tới núi (giữ R3) đo từ mặt trước robot tới thành núi. Lệch tâm thì đo sai khi robot hơi xoay. Mặt kính ngang bằng mặt trước robot để số đo = khoảng cách mặt trước–núi. |
 
 ## 2. Nhìn từ bên cạnh
@@ -76,6 +77,7 @@ Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện 
 | Servo | Dây nối dài có khoá. Dán nhãn S1–S5 đúng thứ tự trong code: ARM, INTAKE, GATE, WINCH, TRAVERSE. |
 | Cảm biến | Đi xa dây động cơ (nhiễu). I²C ngắn ≤ 30 cm. |
 | VL53L0X | SDA 20, SCL 21 (chung bus với TCS34725), VIN 5 V (module có ổn áp), GND. Chân XSHUT để trống. **Trùng địa chỉ 0x29 với TCS34725:** code đổi VL53L0X sang 0x30 lúc khởi động (trước khi bật cảm biến màu). Nếu một trong hai cảm biến báo "not found": nối XSHUT của VL53L0X vào một chân số, hoặc dùng mạch chia I²C TCA9548A. |
+| Cảm biến vạch | Chân ra số (DO) của cảm biến trái vào **D34**, phải vào **D35** (Mega). VCC 5 V, GND. Chỉnh biến trở trên module tại sân. ThingBot: chưa có chân, xem `boards/custom.cpp` (`lineSensors()`). |
 | Nguồn | Dây đỏ/đen to hơn dây tín hiệu. Công tắc nằm trên dây dương, ngay sau pin. |
 
 ## 4. Góp ý thiết kế
@@ -90,4 +92,4 @@ Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện 
 8. **Kiểm tra kích thước ở mọi tư thế:** tay cờ ở △, ✕, ○ và khi treo. Dùng khung đo 300 × 300 × 500 mm.
 9. **Đo `APPROACH_TARGET_MM` trên robot thật:** đặt robot sát núi ở chỗ nhả bóng rơi đúng vào slot, đọc khoảng cách (log), ghi vào `config.h`. Làm tương tự cho `APPROACH_SLOT2_MM` và `APPROACH_SLOT1_MM` (nhả theo bậc).
 10. **Cửa nhả bóng lên núi phải cao hơn Slot 3 (130 mm) và vươn qua mép núi ≈ 120 mm.** Theo sơ đồ trên, bóng ra ở roller hút sát sàn, nên chỉ tới được sàn hoặc Slot 1. Muốn ghi Slot 2/3 (10/15 điểm) cần thêm đường ra trên cao (ví dụ máng nghiêng từ phễu lên, hoặc phễu đặt cao và cổng nhả ở mặt trước phía trên). Luật cho một chiều vươn tới 500 mm, nên máng thò ra trước ≈ 150 mm vẫn hợp lệ. Trình mô phỏng giả định đã có máng này (`LAND_REACH`: bóng rơi cách mặt trước 190 mm).
-11. Chừa chỗ cho **IMU** ở chính giữa thân (giữ hướng, lái theo sân: đã có code, bật bằng `HAS_IMU`) và **2 cảm biến IR** dưới đầu robot (nhận vạch Fire Zone: code chưa dùng, nhưng sẽ cần).
+11. Chừa chỗ cho **IMU** ở chính giữa thân (giữ hướng, lái theo sân: đã có code, bật bằng `HAS_IMU`) và **2 cảm biến IR** dưới đầu robot (đã có code: macro R3 xoay vuông góc với vạch và dừng ở vạch, bật bằng `HAS_LINE_SENSORS`; xem bảng trên).

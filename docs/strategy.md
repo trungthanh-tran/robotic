@@ -103,9 +103,9 @@ Trình mô phỏng (`sim/index.html`) chơi được như trận thật: dùng �
 |---|---|---|---|
 | 1 | ~~Nhớ đồng hồ trận qua lần khởi động lại~~ **Đã làm (0.2.0)** | Robot vẫn dừng đúng 3:00 sau sụt áp, tránh phạt G12 | — |
 | 2 | **Đếm bóng bằng cảm biến IR trong phễu** | Sửa lỗi số đếm lệch, cảnh báo đầy chính xác | 1 cảm biến IR |
-| 3 | **Macro nhả lên núi** (giữ R3): tự chạy tới khoảng cách cố định rồi nhả bóng đúng màu. R3 + D-pad ↓: 1 bóng Slot 1, 1 bóng Slot 2, còn lại Slot 3. **Đã làm (firmware + mô phỏng), chưa thử trên robot thật.** Chưa có: tự xoay vuông góc với núi. | Nhả nhanh, không cần người lái căn khoảng cách; cờ 40 ngay từ chuyến đầu | Cảm biến khoảng cách (VL53L0X), `HAS_DISTANCE 1`; cửa nhả cao hơn Slot 3 |
+| 3 | **Macro nhả lên núi** (giữ R3): tự chạy tới khoảng cách cố định rồi nhả bóng đúng màu. R3 + D-pad ↓: 1 bóng Slot 1, 1 bóng Slot 2, còn lại Slot 3. **Đã làm (firmware + mô phỏng), chưa thử trên robot thật.** Tự xoay vuông góc với núi: có, nếu lắp cảm biến vạch (mục 5). | Nhả nhanh, không cần người lái căn khoảng cách; cờ 40 ngay từ chuyến đầu | Cảm biến khoảng cách (VL53L0X), `HAS_DISTANCE 1`; cửa nhả cao hơn Slot 3 |
 | 4 | **Lái theo sân** (IMU): đẩy cần lên là robot đi lên sân, bất kể đang quay hướng nào | Người lái mới lái nhanh hơn rõ rệt, ít nhầm hướng khi robot quay ngược | IMU (MPU6050) |
-| 5 | **Dừng ở vạch** Fire Zone / khu nạp | Không nhả bóng ra ngoài Fire Zone | 2 cảm biến IR dưới đầu robot |
+| 5 | **Dừng ở vạch** (giữ R3): bò tới vạch, xoay vuông góc, nhả. Có cảm biến khoảng cách thì chỉ dùng vạch để xoay vuông góc trước núi. **Đã làm (firmware + mô phỏng), chưa thử trên robot thật.** | Nhả thẳng vào slot dù robot tới xiên; macro R3 dùng được khi không có VL53L0X | 2 cảm biến IR dưới đầu robot, `HAS_LINE_SENSORS 1`; sân phải có vạch quanh núi |
 | 6 | **Tự căn thanh trước khi leo** | Leo nhanh và chắc hơn | Công tắc móc đã có. Thêm cảm biến khoảng cách nếu cần. |
 
 Mỗi cảm biến mới phải báo BTC duyệt (RE05). Theo luật, số cảm biến không giới hạn và không tốn suất động cơ/servo.

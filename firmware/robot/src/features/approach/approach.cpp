@@ -10,13 +10,21 @@ static bool     latched;                 // finished or cancelled: nothing until
 static uint32_t startMs, phaseMs, doneMs;
 static uint16_t lostMs;                  // bad readings in a row, ms
 static uint8_t  stage = 2;               // slot steps: 0 = one ball to Slot 1, 1 = one to Slot 2, 2 = the rest to Slot 3
+// line sensors (HAS_LINE_SENSORS)
+static bool     lineMode;                // no distance target: creep to the line instead
+static bool     seenL, seenR, squared;   // each front sensor has seen the line; squaring finished
+static uint32_t sideMs;                  // when the first sensor saw the line
 
 uint8_t phase() { return ph; }
 uint8_t slot() { return active() ? stage + 1 : 0; }
 bool active() { return ph == APPROACH || ph == HOLD || ph == RELEASE; }
 uint8_t rumble(uint32_t now) { return (ph == DONE && now - doneMs < 300) ? 200 : 0; }
 
-void reset(const cfg::Profile&) { ph = IDLE; latched = false; startMs = phaseMs = doneMs = 0; lostMs = 0; stage = 2; }
+void reset(const cfg::Profile&) {
+  ph = IDLE; latched = false; startMs = phaseMs = doneMs = 0; lostMs = 0; stage = 2;
+  lineMode = seenL = seenR = squared = false; sideMs = 0;
+}
+bool onLine() { return active() && lineMode; }
 
 // Match over, failsafe, reset: forget the run; R3 must be let go before it starts again.
 void stop() { if (active()) ph = IDLE; latched = true; }
@@ -43,6 +51,23 @@ static float speedFor(int16_t err) {
   return err > 0 ? a : -a;
 }
 
+// Line sensors under the front corners: the sensor that has seen the line stays
+// on it, the other one drives on until it sees it too, so the robot ends square
+// to the line. A mecanum robot turning with w also moves its "stopped" side, so
+// the turn is LINE_PIVOT x vx: the robot pivots about the waiting sensor.
+static void lookAtLine(uint32_t now) {
+  uint8_t s = HAS_LINE_SENSORS ? hal_lineSensors() : 0;
+  if (s & 1) seenL = true;
+  if (s & 2) seenR = true;
+  if ((seenL || seenR) && !sideMs) sideMs = now;
+}
+static void squareUp(float v, float& vx, float& w) {
+  if (seenL && !seenR)      { vx = v / 2; w = -v / 2 * cfg::LINE_PIVOT; }   // left sensor waits
+  else if (seenR && !seenL) { vx = v / 2; w = v / 2 * cfg::LINE_PIVOT; }    // right sensor waits
+  else                        vx = v;
+}
+static void startLine() { seenL = seenR = squared = false; sideMs = 0; }
+
 void assist(Cmd& c, const Tick& t) {
   uint32_t now = t.now;
   if (!c.approach) {                                   // dead-man let go: driver has control
@@ -55,13 +80,17 @@ void assist(Cmd& c, const Tick& t) {
     int16_t d = HAS_DISTANCE ? hal_distanceMm() : -1;
     if (climb::mode() || climb::lifted()) { finish(IDLE, "approach: blocked in climb mode"); return; }
     if (arm::angle() < cfg::ARM_LOWERED) { finish(IDLE, "approach: blocked, arm is lowered"); return; }
-    if (d < 0) { finish(IDLE, "approach: no distance sensor"); return; }
-    if (d > cfg::APPROACH_RANGE_MM) { finish(IDLE, "approach: nothing in range"); return; }
-    ph = APPROACH; startMs = phaseMs = now; lostMs = 0; stage = 2;
-    hal_log("approach: started");
+    lineMode = d < 0 || d > cfg::APPROACH_RANGE_MM;   // nothing to measure: line sensors only
+    if (lineMode && !HAS_LINE_SENSORS) {
+      finish(IDLE, d < 0 ? "approach: no distance sensor" : "approach: nothing in range");
+      return;
+    }
+    ph = APPROACH; startMs = phaseMs = now; lostMs = 0; stage = 2; startLine();
+    hal_log(lineMode ? "approach: started, creeping to the line" : "approach: started");
   }
+  if (c.slotSteps && lineMode) hal_log("approach: slot steps need the distance sensor");
   // R3 held + D-pad DOWN before the release starts: slot steps (flag 40 needs a green in every slot)
-  if (c.slotSteps && stage == 2 && ph != RELEASE) {
+  if (c.slotSteps && !lineMode && stage == 2 && ph != RELEASE) {
     stage = 0; ph = APPROACH; startMs = phaseMs = now;
     hal_log("approach: slot steps, one ball each to Slot 1 and Slot 2, the rest to Slot 3");
   }
@@ -84,8 +113,21 @@ void assist(Cmd& c, const Tick& t) {
     }
   }
 
+  float v = 0, w = 0;
+  if (lineMode) {                                      // creep forward, square up on the line, release
+    lookAtLine(now);
+    if (ph == APPROACH) {
+      if (seenL && seenR) { ph = HOLD; phaseMs = now; hal_log("approach: square on the line"); }
+      else if (sideMs && now - sideMs > cfg::LINE_SQUARE_MS) { finish(IDLE, "approach: only one line sensor found the line"); return; }
+      else squareUp(cfg::LINE_CREEP, v, w);
+    }
+    if (ph == HOLD && now - phaseMs >= cfg::APPROACH_SETTLE_MS) { ph = RELEASE; phaseMs = now; hal_log("approach: at the line, releasing"); }
+    float s = t.profile && t.profile->speed > 0.05f ? t.profile->speed : 1.0f;
+    c.vx = clampf(v / s, -1, 1); c.vy = 0; c.w = clampf(w / s, -1, 1); c.precision = false;
+    c.release = ph == RELEASE; c.purge = false; c.spit = false; c.releaseAll = false;
+    return;
+  }
   int16_t d = hal_distanceMm();
-  float v = 0;
   if (d < 0 || d > cfg::APPROACH_RANGE_MM) {           // bad reading: stand still
     if (lostMs < 60000u) lostMs += (uint16_t)t.dtMs;
     if (ph != RELEASE && lostMs >= cfg::APPROACH_LOST_MS) { finish(IDLE, "approach: target lost"); return; }
@@ -94,7 +136,16 @@ void assist(Cmd& c, const Tick& t) {
     int16_t err = d - targetMm(), tol = tolMm();
     bool there = err <= tol && err >= -tol;
     if (ph == APPROACH) {
-      if (there) { ph = HOLD; phaseMs = now; }
+      // line sensors near the mountain: once one side has crossed the line, finish squaring up first
+      bool squaring = false;
+      if (HAS_LINE_SENSORS && !squared && d <= cfg::LINE_SQUARE_RANGE_MM) {
+        lookAtLine(now);
+        if (seenL && seenR) { squared = true; hal_log("approach: square on the line"); }
+        else if (sideMs && now - sideMs > cfg::LINE_SQUARE_MS) { squared = true; hal_log("approach: could not square on the line"); }
+        else squaring = seenL || seenR;
+      }
+      if (squaring) { float vx = 0; squareUp(fmaxf(speedFor(err), cfg::APPROACH_MIN), vx, w); v = vx; }
+      else if (there) { ph = HOLD; phaseMs = now; }
       else v = speedFor(err);
     }
     if (ph == HOLD || ph == RELEASE) {                 // small corrections only
@@ -107,7 +158,7 @@ void assist(Cmd& c, const Tick& t) {
   }
   // take over the command: straight drive only, own speed (profile and L1 ignored)
   float s = t.profile && t.profile->speed > 0.05f ? t.profile->speed : 1.0f;
-  c.vx = clampf(v / s, -1, 1); c.vy = 0; c.w = 0; c.precision = false;
+  c.vx = clampf(v / s, -1, 1); c.vy = 0; c.w = clampf(w / s, -1, 1); c.precision = false;
   c.release = ph == RELEASE; c.purge = false; c.spit = false; c.releaseAll = false;
 }
 }

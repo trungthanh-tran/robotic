@@ -32,6 +32,7 @@ File: `firmware/robot/config.h`. Sửa, lưu, nạp lại. Trình mô phỏng c�
 | `HAS_HOOK_SWITCH` | 1 | Chưa lắp công tắc trong móc. Khi đó tời chạy mà không cần biết móc đã chạm thanh chưa: cẩn thận. |
 | `HAS_DISTANCE` | 0 | Đặt **1** khi đã lắp cảm biến khoảng cách VL53L0X ở mặt trước (xem [layout.md](layout.md)) và cài thư viện **VL53L0X** (Pololu). Bật macro tự tới núi (giữ R3). Trình mô phỏng để sẵn `true`. |
 | `HAS_IMU` | 0 | Đặt 1 khi đã lắp IMU MPU6050 (GY-521) trên bus I²C: bật **lái theo sân** (L3) và **giữ hướng**. Robot phải đứng yên khoảng 0.5 s sau khi bật nguồn để đo sai số con quay. Xem mục "Lái theo sân và giữ hướng" bên dưới. |
+| `HAS_LINE_SENSORS` | 0 | Đặt **1** khi đã lắp 2 cảm biến vạch IR (module TCRT5000) dưới hai góc trước (xem [layout.md](layout.md)). Giữ R3: tự xoay vuông góc với vạch trước khi nhả; không có cảm biến khoảng cách thì bò tới vạch rồi nhả. Trình mô phỏng có sẵn cảm biến: đặt `HAS_LINE_SENSORS: true` trong tab "Mã robot" để thử. |
 | `HAS_BATTERY_SENSE` | 0 | Đặt 1 khi đã lắp cầu phân áp (và BTC cho phép). Rung cảnh báo khi pin < `BATT_WARN_V`. |
 | `RESUME_MATCH_AFTER_RESET` | 1 | Không muốn robot nhớ đồng hồ trận qua lần khởi động lại (board không có EEPROM). Xem [edge-cases.md](edge-cases.md). |
 | `DEBUG_SERIAL` | 1 | In trạng thái mỗi 0.5 s ra Serial Monitor (115200). Để 1 khi tập, có thể để 1 cả khi thi. |
@@ -60,6 +61,8 @@ File: `firmware/robot/config.h`. Sửa, lưu, nạp lại. Trình mô phỏng c�
 | Tự tới núi: robot dừng hơi xa rồi nhích tới mãi | `APPROACH_MIN` | Tăng (0.18–0.22) đến khi robot nhích được với lực đó |
 | Tự tới núi: lắc qua lại ở đích | `APPROACH_TOL_MM` | Tăng (25–30), hoặc giảm `APPROACH_MIN` |
 | Tự tới núi báo `timeout` khi bắt đầu xa | `APPROACH_TIMEOUT_MS` | Tăng (5000), hoặc bắt đầu gần hơn |
+| Bò tới vạch nhưng không dừng ở vạch | `LINE_ACTIVE_LOW`, biến trở trên module | Xem đèn báo trên module khi đặt tay robot lên vạch. Đèn sáng ngược (sáng trên sàn, tắt trên vạch): đổi `LINE_ACTIVE_LOW`. |
+| Xoay vuông góc xong vẫn còn lệch | `LINE_PIVOT` | Xem bảng cảm biến vạch ở trên |
 | Nhả theo bậc: bóng "Slot 1" hoặc "Slot 2" rơi nhầm slot | `APPROACH_SLOT1_MM`, `APPROACH_SLOT2_MM` | Rơi vào slot cao hơn: tăng. Rơi xuống slot thấp hơn hoặc ra sàn: giảm. |
 | Nhả theo bậc: robot lắc qua lại, không chịu nhả | `APPROACH_STEP_TOL_MM` | Tăng (12–15), miễn là vẫn nằm trong dải của slot |
 
@@ -87,6 +90,16 @@ Khoảng cách tính từ cảm biến (mặt trước robot) tới thành núi.
 Đo trên núi thật: đặt robot vuông góc với núi, mở cổng, đẩy từng bóng ra ở nhiều khoảng cách, ghi lại bóng nằm ở slot nào. Lấy **giữa** dải của mỗi slot. Trình mô phỏng: Slot 3 khi robot cách núi ≤ 85 mm, Slot 2 từ 85 đến 120 mm, Slot 1 từ 120 đến 190 mm, xa hơn thì bóng rơi xuống sàn.
 
 Macro không dùng tốc độ của profile và L1: luôn chạy theo các giá trị trên.
+
+### Cảm biến vạch (`HAS_LINE_SENSORS`)
+
+| Cài đặt | Mặc định | Ý nghĩa |
+|---|---|---|
+| `LINE_ACTIVE_LOW` | true | Chân ra của module ở mức LOW khi thấy vạch (vạch sáng trên sàn tối). Sân có vạch tối trên sàn sáng: đặt `false`. Chỉnh biến trở trên module ngay tại sân cho đèn báo chỉ sáng trên vạch. |
+| `LINE_CREEP` | 0.20 | Lực bò tới vạch khi không có cảm biến khoảng cách. Nhỏ thì dừng chính xác hơn. |
+| `LINE_SQUARE_MS` | 1500 | Một cảm biến thấy vạch, cảm biến kia phải thấy trong thời gian này, nếu không thì huỷ |
+| `LINE_SQUARE_RANGE_MM` | 150 | Có cảm biến khoảng cách: chỉ xoay vuông góc khi cách núi dưới mức này (để không bám nhầm vạch khác trên đường đi) |
+| `LINE_PIVOT` | 2.0 | (nửa chiều dài cơ sở + nửa chiều rộng vệt bánh) / (nửa khoảng cách hai cảm biến). Robot xoay quanh cảm biến đã thấy vạch. Sau khi xoay, góc đã thấy vạch bị lùi ra sau vạch: giảm. Góc đó vẫn trượt qua vạch: tăng. |
 
 ### Lái theo sân và giữ hướng (`HAS_IMU 1`)
 

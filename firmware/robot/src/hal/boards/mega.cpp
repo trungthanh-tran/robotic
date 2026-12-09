@@ -1,7 +1,8 @@
 // boards/mega.cpp - Arduino Mega 2560 + 2x TB6612FNG + PS2 receiver.
 // A pin-table board plus extras: it reports why the board restarted, reads an
 // MPU6050 yaw sensor (HAS_IMU) and a front VL53L0X distance sensor
-// (HAS_DISTANCE), both on I2C SDA 20 / SCL 21.
+// (HAS_DISTANCE), both on I2C SDA 20 / SCL 21, and two IR line sensors under
+// the front corners (HAS_LINE_SENSORS) on LINE_PINS.
 #include "../../../config.h"
 #if BOARD == BOARD_MEGA
 #include <Arduino.h>
@@ -25,12 +26,24 @@ static const BoardPins PINS = {
   /* battery: A0 through a 20k/10k divider */ A0, 5.0f / 1023.0f * 3.0f,
   /* PWM full scale */ 255,
 };
+// IR line sensors (HAS_LINE_SENSORS): digital outputs, left and right front corner
+static const uint8_t LINE_PINS[2] = {34, 35};
 
 class MegaBoard : public PinTableBoard {
 public:
   MegaBoard() : PinTableBoard(PINS) {}
 #if HAS_DISTANCE
   int16_t distanceMm() override { return tof.read(); }
+#endif
+#if HAS_LINE_SENSORS
+  uint8_t lineSensors() override {
+    uint8_t bits = 0;
+    for (uint8_t i = 0; i < 2; i++) {
+      bool low = digitalRead(LINE_PINS[i]) == LOW;
+      if (cfg::LINE_ACTIVE_LOW ? low : !low) bits |= 1 << i;
+    }
+    return bits;
+  }
 #endif
 #if HAS_IMU
   void begin() override {
@@ -47,6 +60,9 @@ protected:
     // Error handling: report why the board restarted (the Mega bootloader may
     // clear MCUSR first; then nothing prints). A brown-out means the battery
     // sagged (weak pack, or several MG996Rs stalled at once).
+#if HAS_LINE_SENSORS
+    for (uint8_t i = 0; i < 2; i++) pinMode(LINE_PINS[i], INPUT);   // modules drive the pin themselves
+#endif
     uint8_t why = MCUSR; MCUSR = 0;
     if (why & (1 << BORF)) Serial.println(F("RESET CAUSE: brown-out (battery sag!)"));
     else if (why & (1 << WDRF)) Serial.println(F("RESET CAUSE: watchdog"));

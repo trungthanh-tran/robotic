@@ -36,6 +36,7 @@ bool     hal_hopperBeam();                // true = a ball is breaking the hoppe
 float    hal_batteryVolts();              // < 0 if not measured
 float    hal_headingDeg();                // IMU yaw: degrees, + = clockwise, -180..180; NAN if no IMU
 int16_t  hal_distanceMm();                // front distance sensor in mm; -1 if none, DIST_MAX_MM if nothing in range
+uint8_t  hal_lineSensors();               // front line sensors: bit0 = left sees the line, bit1 = right; 0 if not fitted
 void     hal_log(const char* msg);
 // Non-volatile storage (EEPROM / flash): survives resets and power-off.
 bool     hal_nvRead(uint16_t addr, uint8_t* buf, uint8_t len);        // false: not available

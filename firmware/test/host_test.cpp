@@ -24,6 +24,7 @@ static Ball queue[16]; static int qn, outOr, outGr, throatMs, feedMs = -1, beamM
 static bool beam;                  // hopper-entrance beam blocked
 static float heading = NAN;        // IMU yaw, degrees (NAN = no IMU)
 static int16_t dist = -1;          // front distance, mm (-1 = no sensor)
+static uint8_t lineBits;           // front line sensors: bit0 left, bit1 right
 static void mech() {
   if (beamMs > 0) { beamMs -= cfg::LOOP_MS; beam = beamMs > 0; }
   if (!mechOn) return;
@@ -65,6 +66,7 @@ public:
   bool     hopperBeam() override { return beam; }
   float    headingDeg() override { return heading; }
   int16_t  distanceMm() override { return dist; }
+  uint8_t  lineSensors() override { return lineBits; }
   bool     nvRead(uint16_t a, uint8_t* b, uint8_t n) override { memcpy(b, nv + a, n); return true; }
   void     nvWrite(uint16_t a, const uint8_t* b, uint8_t n) override { for (int i = 0; i < n; i++) if (nv[a + i] != b[i]) { nv[a + i] = b[i]; nvWrites++; } }
 };
@@ -79,6 +81,8 @@ static void run(const Pad& p, int ms, bool ok) {
   for (int t = 0; t < ms; t += cfg::LOOP_MS) { now_ms += cfg::LOOP_MS; robot_step(p, ok, now_ms); mech(); }
 }
 static void tap(uint16_t b) { run(pad(0, 0, 0, b), 40); run(pad(), 40); }
+// R3 with no distance target: does nothing, or (line sensors fitted) creeps forward to find a line
+#define NO_TARGET_OK() (HAS_LINE_SENSORS ?   (robot_status().approachPhase == approach::APPROACH && motor[M_FL] > 0.05f) :   (robot_status().approachPhase == approach::IDLE && fabsf(motor[M_FL]) < 0.02f))
 
 int main() {
   puts("feature registry: every feature has reset/update/stop, drive runs last");
@@ -467,13 +471,13 @@ int main() {
 
     puts("approach: no sensor reading, or nothing in range: does nothing");
     wall = -1; runD(r3, 500);
-    CHECK(robot_status().approachPhase == approach::IDLE && fabsf(motor[M_FL]) < 0.02f);
+    CHECK(NO_TARGET_OK());
     runD(pad(), 100);
     wall = 1500; runD(r3, 500);
-    CHECK(robot_status().approachPhase == approach::IDLE && fabsf(motor[M_FL]) < 0.02f);
+    CHECK(NO_TARGET_OK());
     runD(pad(), 100);
     wall = 5000; runD(r3, 500);                      // nothing at all: DIST_MAX_MM
-    CHECK(robot_status().approachPhase == approach::IDLE && fabsf(motor[M_FL]) < 0.02f);
+    CHECK(NO_TARGET_OK());
     runD(pad(), 100);
 
     puts("approach: reading lost on the way aborts");
@@ -511,7 +515,7 @@ int main() {
   puts("approach: without HAS_DISTANCE, R3 does nothing");
   dist = 300;
   run(pad(0, 0, 0, B_R3), 500);
-  CHECK(robot_status().approachPhase == 0 && fabsf(motor[M_FL]) < 0.02f);
+  CHECK(NO_TARGET_OK());
   run(pad(), 100);
   dist = -1;
 #endif
@@ -623,6 +627,85 @@ int main() {
     CHECK(nAt == 2 && at[0] <= 85 && at[1] <= 85 && robot_status().approachPhase == approach::DONE);
     runS(pad(), 100);
     mechOn = false; dist = -1;
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  }
+#endif
+
+  // ---- line sensor tests (square up on a line) ----
+  CHECK(hal_lineSensors() == 0);                     // nothing under the sensors
+  lineBits = 7; CHECK(hal_lineSensors() == 3); lineBits = 0;   // only two bits
+#if HAS_LINE_SENSORS
+  {
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // new match
+    // fake world: the line (14 mm tape) is yL / yR mm ahead of the left / right sensor.
+    // Mecanum kinematics as in the simulator: sensors 100 mm left/right of the centre,
+    // (half wheelbase + half track) = 198 mm, full power = 680 mm/s.
+    float yL = 0, yR = 0; bool rightDead = false, useDist = false;
+    auto runL = [&](const Pad& p, int ms) {
+      for (int t = 0; t < ms; t += cfg::LOOP_MS) {
+        lineBits = (yL <= 0 && yL > -14 ? 1 : 0) | (!rightDead && yR <= 0 && yR > -14 ? 2 : 0);
+        dist = useDist ? (int16_t)((yL + yR) / 2 + 70) : -1;   // line 70 mm in front of the mountain
+        now_ms += cfg::LOOP_MS; robot_step(p, true, now_ms); mech();
+        float vf = (motor[M_FL] + motor[M_FR] + motor[M_RL] + motor[M_RR]) / 4 * 680;
+        float om = (motor[M_FL] - motor[M_FR] + motor[M_RL] - motor[M_RR]) / 4 * 680 / 198;   // rad/s clockwise
+        yL -= (vf + om * 100) * cfg::LOOP_MS / 1000.0f;
+        yR -= (vf - om * 100) * cfg::LOOP_MS / 1000.0f;
+      }
+    };
+    auto load2 = [&]() {                               // two oranges in the hopper (target orange)
+      mechOn = false; tap(B_R1);
+#if HAS_HOPPER_BEAM
+      ballIn(BALL_ORANGE); ballIn(BALL_ORANGE);
+#else
+      for (int i = 0; i < 2; i++) { ball = BALL_ORANGE; run(pad(), 60); ball = BALL_NONE; run(pad(), 60); }
+#endif
+      tap(B_R1);
+      qn = 0; queue[qn++] = BALL_ORANGE; queue[qn++] = BALL_ORANGE; mechOn = true; outOr = outGr = 0;
+    };
+    const Pad r3 = pad(0, 0, 0, B_R3);
+
+    puts("line: no distance target -> creep to the line, square up, release");
+    load2();
+    CHECK(robot_status().nOrange == 2);
+    yL = 60; yR = 110;                                 // robot skewed: left corner nearer the line
+    runL(r3, 200);
+    CHECK(approach::onLine() && motor[M_FL] > 0.05f && motor[M_FR] > 0.05f);
+    runL(pad(0, 0, 0, B_R3 | B_DOWN), 40);             // slot steps need the distance sensor: ignored
+    CHECK(robot_status().approachSlot == 3);
+    for (int i = 0; i < 300 && yL > 0; i++) runL(r3, 20);
+    runL(r3, 200);                                     // pivot about the left sensor (wheels still ramping)
+    CHECK(motor[M_FL] < 0.05f && motor[M_RL] < 0.05f && motor[M_FR] > motor[M_FL] + 0.2f);
+    runL(r3, 5000);
+    CHECK(outOr == 2 && robot_status().approachPhase == approach::DONE);
+    CHECK(fabsf(yL - yR) < 12 && yL <= 0 && yR <= 0 && yL > -45 && yR > -45);
+    runL(pad(), 100);
+    CHECK(robot_status().approachPhase == approach::IDLE);
+
+    puts("line: only one sensor ever sees the line -> abort, nothing released");
+    load2(); rightDead = true;
+    yL = 60; yR = 60;
+    runL(r3, 3000 + cfg::LINE_SQUARE_MS);
+    CHECK(robot_status().approachPhase == approach::IDLE && outOr == 0 && fabsf(motor[M_FL]) < 0.05f);
+    runL(r3, 500);
+    CHECK(fabsf(motor[M_FR]) < 0.05f);                 // latched until R3 is let go
+    runL(pad(), 100); rightDead = false;
+    mechOn = false; qn = 0;
+
+#if HAS_DISTANCE
+    puts("line: distance approach squares up on the line, then goes on to the release distance");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+    load2(); useDist = true;
+    yL = 180; yR = 240;
+    runL(r3, 200);
+    CHECK(!approach::onLine() && robot_status().approachPhase == approach::APPROACH);
+    runL(r3, 6000);
+    CHECK(outOr == 2 && robot_status().approachPhase == approach::DONE);
+    CHECK(fabsf(yL - yR) < 12);
+    CHECK(fabsf((yL + yR) / 2 + 70 - cfg::APPROACH_TARGET_MM) <= cfg::APPROACH_TOL_MM + 10);
+    runL(pad(), 100);
+    useDist = false; mechOn = false; qn = 0;
+#endif
+    lineBits = 0; dist = -1;
     run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
   }
 #endif

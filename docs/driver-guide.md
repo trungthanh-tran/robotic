@@ -21,7 +21,7 @@ Có hai chế độ: **bình thường** và **leo** (bật/tắt bằng L2 + R2
 | D-pad ← | bật/tắt **lọc màu khi hút** (tắt = gom hết) | ← → = trượt dọc thanh |
 | D-pad → | **đặt hướng "phía trước"**: hướng robot đang quay mặt lúc bấm = hướng ra xa người lái (chỉ khi có IMU) | ← → = trượt dọc thanh |
 | □ (giữ) | nhổ bóng ra (roller quay ngược hết tốc) | như bình thường |
-| R3 (giữ, ấn cần phải xuống) | **tự tới núi và nhả bóng đúng màu** (cần cảm biến khoảng cách, xem mục 1b) | bị chặn |
+| R3 (giữ, ấn cần phải xuống) | **tự tới núi và nhả bóng đúng màu** (cần cảm biến khoảng cách hoặc 2 cảm biến vạch, xem mục 1b) | bị chặn |
 
 Rung tay cầm:
 - 1 lần rung dài lúc **còn 0:30**: đi leo ngay.
@@ -46,6 +46,11 @@ Chỉ chạy khi robot có cảm biến khoảng cách phía trước (`HAS_DIST
 3. tiến tới `APPROACH_TARGET_MM` (≈ 5 cm), nhả **hết** số còn lại → Slot 3.
 
 Dùng một lần cho núi định cắm cờ, khi Slot 1 và Slot 2 của núi đó còn trống. Các lần sau chỉ giữ R3 (mọi bóng vào Slot 3, 15 điểm). Màn hình mô phỏng ghi "(Slot 1)", "(Slot 2)", "(Slot 3)" khi đang chạy. Bấm ↓ sau khi robot đã bắt đầu nhả thì không có tác dụng.
+
+**Có 2 cảm biến vạch dưới đầu robot (`HAS_LINE_SENSORS 1`):**
+- Có cảm biến khoảng cách: khi đi qua vạch gần núi (trong 15 cm), robot **tự xoay vuông góc với vạch** rồi mới đi tiếp tới khoảng cách nhả. Bóng rơi đúng giữa slot hơn.
+- Không có cảm biến khoảng cách (hoặc không thấy gì trong 60 cm): giữ R3 là robot **bò chậm thẳng tới** (20 %), dừng ở **vạch đầu tiên** cả hai cảm biến cùng thấy, xoay vuông góc với vạch, đứng 0.3 s rồi nhả bóng. Dùng được ở vạch quanh khu núi (cách mặt ngoài núi ≈ 7 cm, chỉ có ở mặt ngoài) và ở mép Fire Zone. Robot dừng ở **bất kỳ** vạch nào (cả vạch khu xuất phát, khu nạp), nên chỉ giữ R3 khi trước mặt robot là vạch mình muốn. Nhả theo bậc (↓) không dùng được khi chỉ có cảm biến vạch.
+- Chỉ một cảm biến thấy vạch quá 1.5 s (`LINE_SQUARE_MS`): robot dừng, không nhả (có thể đó là bóng hoặc vết bẩn, không phải vạch).
 
 Huỷ bất cứ lúc nào:
 - **Thả R3**: robot dừng macro ngay, cần trái điều khiển lại bình thường.

@@ -40,6 +40,9 @@
 #ifndef HAS_DISTANCE
 #define HAS_DISTANCE      0   // front distance sensor (e.g. VL53L0X): mountain approach macro
 #endif
+#ifndef HAS_LINE_SENSORS
+#define HAS_LINE_SENSORS  0   // 2 IR line sensors under the front corners: R3 squares up on / drives to a line
+#endif
 #ifndef HAS_BATTERY_SENSE
 #define HAS_BATTERY_SENSE 0   // Mega only: divider 20k/10k into A0 (ask BTC first)
 #endif
@@ -140,6 +143,19 @@ constexpr uint16_t APPROACH_RELEASE_MS = 8000;   // release phase limit (12 ball
 constexpr int16_t  APPROACH_SLOT2_MM    = 102;   // release distance for Slot 2
 constexpr int16_t  APPROACH_SLOT1_MM    = 155;   // release distance for Slot 1
 constexpr int16_t  APPROACH_STEP_TOL_MM = 10;    // +- for the one-ball steps (the slot bands are narrow)
+
+// ---- Line sensors (HAS_LINE_SENSORS) -----------------------------------------
+// Two digital IR reflective sensors (TCRT5000-type modules) under the front
+// corners, about 10 mm above the floor. "Sees the line" = over tape or a zone
+// marking that differs from the bare floor; set the module's potentiometer on the field.
+constexpr bool     LINE_ACTIVE_LOW       = true;   // module output LOW = sees the line (light tape on a dark floor)
+constexpr float    LINE_CREEP            = 0.20f;  // R3 without a distance target: forward power until the line
+constexpr uint16_t LINE_SQUARE_MS        = 1500;   // one sensor saw the line: the other must see it within this
+constexpr int16_t  LINE_SQUARE_RANGE_MM  = 150;    // with a distance target: square up only this close to the mountain
+// Squaring pivots about the sensor that saw the line first. LINE_PIVOT =
+// (half wheelbase + half track) / (half the distance between the two sensors).
+// Simulator: 198 / 100. Too much: the waiting corner backs off the line; too little: it creeps past.
+constexpr float    LINE_PIVOT            = 2.0f;
 
 // ---- Climb (MG996R 360 winch + MG996R 360 traverse) ------------------------
 constexpr float    WINCH_UP        = 1.0f;   // never driven down: ratchet holds

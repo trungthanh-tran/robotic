@@ -9,14 +9,15 @@ new Function(main);   // syntax check of the page script (not run)
 const B = {SELECT:1,START:2,UP:4,RIGHT:8,DOWN:16,LEFT:32,L2:64,R2:128,L1:256,R1:512,TRI:1024,CIR:2048,CRO:4096,SQU:8192,L3:16384,R3:32768};
 let now = 0, motor = [0,0,0,0], sA = [], sS = [], ball = 0, hook = false, logs = [];
 let heading = NaN, dist = -1;   // IMU yaw (NaN = none), front distance mm (-1 = none)
+let lineBits = 0;               // front line sensors: bit0 left, bit1 right
 let queue = [], mechOn = false, throatMs = 0, outOr = 0, outGr = 0;
-const names = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_hopperBeam','hal_batteryVolts','hal_headingDeg','hal_distanceMm','hal_log','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH','S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN'];
+const names = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_hopperBeam','hal_batteryVolts','hal_headingDeg','hal_distanceMm','hal_log','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH','S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN','hal_lineSensors'];
 const nv = new Uint8Array(64); let nvWrites = 0;      // fake EEPROM: survives a restart
 const boot = () => new Function(...names, '"use strict";\n' + fwSrc + '\nreturn {begin:robot_begin, step:robot_step, status:robot_status, cfg, FEATURES, drive, controls, approach};')(
   () => now, (i, p) => { motor[i] = p; }, (s, d) => { sA[s] = d; }, (s, v) => { sS[s] = v; }, () => ball, () => hook, () => false, () => -1, () => heading, () => dist,
   m => logs.push(m), () => {}, (a, n) => Array.from(nv.slice(a, a + n)),
   (a, b) => b.forEach((v, i) => { if (nv[a + i] !== v) { nv[a + i] = v; nvWrites++; } }),
-  B, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3);
+  B, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3, () => lineBits);
 let fw = boot();
 function mech() {
   if (!mechOn) return;
@@ -305,6 +306,65 @@ console.log('(separator)');
   check(at.length === 2 && at[0] <= 85 && at[1] <= 85 && ph() === 4, 'slot steps: D-pad DOWN after the release started is ignored');
   runS(pad(), 100);
   mechOn = false; dist = -1;
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+}
+
+// ---- line sensor tests (square up on a line) ----
+{
+  const C = fw.cfg, ph = () => st().approachPhase;
+  check(C.HAS_LINE_SENSORS === false, 'line: HAS_LINE_SENSORS off by default (as config.h)');
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);   // new match
+  // fake world: the line (14 mm tape) is yL / yR mm ahead of the left / right sensor; mecanum kinematics
+  // as in the page: sensors 100 mm left/right of the centre, (half wheelbase + half track) 198 mm, 680 mm/s
+  let yL = 0, yR = 0, rightDead = false, useDist = false;
+  const runL = (p, ms) => {
+    for (let t = 0; t < ms; t += 20) {
+      lineBits = (yL <= 0 && yL > -14 ? 1 : 0) | (!rightDead && yR <= 0 && yR > -14 ? 2 : 0);
+      dist = useDist ? Math.floor((yL + yR) / 2 + 70) : -1;   // line 70 mm in front of the mountain
+      now += 20; fw.step(p, true, now); mech();
+      const vf = (motor[0] + motor[1] + motor[2] + motor[3]) / 4 * 680, om = (motor[0] - motor[1] + motor[2] - motor[3]) / 4 * 680 / 198;
+      yL -= (vf + om * 100) * 0.02;
+      yR -= (vf - om * 100) * 0.02;
+    }
+  };
+  const load2 = () => {                             // two oranges in the hopper (target orange)
+    mechOn = false; tap(B.R1);
+    for (let i = 0; i < 2; i++) { ball = 1; run(pad(), 60); ball = 0; run(pad(), 60); }
+    tap(B.R1); queue = [1, 1]; mechOn = true; outOr = outGr = 0;
+  };
+  const r3 = pad(0, 0, 0, B.R3);
+  console.log('line: off -> R3 without a distance target does nothing');
+  dist = -1; runL(r3, 300); check(ph() === 0 && Math.abs(motor[0]) < 0.02, 'line: off, nothing happens'); runL(pad(), 100);
+
+  C.HAS_LINE_SENSORS = true;
+  console.log('line: no distance target -> creep to the line, square up, release');
+  load2(); check(st().nOrange === 2, 'line: hopper 2 oranges');
+  yL = 60; yR = 110; runL(r3, 200);
+  check(fw.approach.onLine() && motor[0] > 0.05 && motor[1] > 0.05, 'line: creeping forward');
+  runL(pad(0, 0, 0, B.R3 | B.DOWN), 40); check(st().approachSlot === 3, 'line: slot steps ignored without distance');
+  for (let i = 0; i < 300 && yL > 0; i++) runL(r3, 20);
+  runL(r3, 200); check(motor[0] < 0.05 && motor[2] < 0.05 && motor[1] > motor[0] + 0.2, 'line: pivot about the left sensor');
+  runL(r3, 5000);
+  check(outOr === 2 && ph() === 4, 'line: released at the line');
+  check(Math.abs(yL - yR) < 12 && yL <= 0 && yR <= 0 && yL > -45 && yR > -45, 'line: square on the line');
+  runL(pad(), 100); check(ph() === 0, 'line: idle after R3');
+
+  console.log('line: only one sensor ever sees the line -> abort');
+  load2(); rightDead = true; yL = 60; yR = 60; logs = [];
+  runL(r3, 3000 + C.LINE_SQUARE_MS);
+  check(ph() === 0 && outOr === 0 && Math.abs(motor[0]) < 0.05 && logs.some(m => /only one line sensor/.test(m)), 'line: one-sided line aborts, nothing released');
+  runL(pad(), 100); rightDead = false; mechOn = false; queue = [];
+
+  console.log('line: distance approach squares up on the line, then goes on');
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+  load2(); useDist = true; yL = 180; yR = 240;
+  runL(r3, 200); check(!fw.approach.onLine() && ph() === 1, 'line: distance mode');
+  runL(r3, 6000);
+  check(outOr === 2 && ph() === 4, 'line: distance mode released');
+  check(Math.abs(yL - yR) < 12, 'line: distance mode squared up');
+  check(Math.abs((yL + yR) / 2 + 70 - C.APPROACH_TARGET_MM) <= C.APPROACH_TOL_MM + 10, 'line: then at the release distance');
+  runL(pad(), 100);
+  useDist = false; mechOn = false; queue = []; lineBits = 0; dist = -1; C.HAS_LINE_SENSORS = false;
   run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
 }
 

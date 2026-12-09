@@ -62,7 +62,12 @@ Cột "Kiểm chứng":
 | Đang ở chế độ leo / đã treo | Không chạy, log "approach: blocked in climb mode". | Test |
 | Tay cờ đang hạ (cắm cờ) | Không chạy (tay cờ sẽ chạm núi), log "approach: blocked, arm is lowered". | Test |
 | Hết 3:00 hoặc mất PS2 khi đang chạy | Dừng như mọi tính năng. Có tín hiệu lại mà vẫn giữ R3: không tự chạy tiếp, phải thả R3 rồi giữ lại. | Test (phần code) |
-| Robot không vuông góc với thành núi | Cảm biến đo xiên, robot vẫn dừng ở khoảng cách đo được; bóng có thể rơi cạnh núi. Người lái phải quay thẳng trước khi giữ R3. | Chưa |
+| Robot không vuông góc với thành núi | Không có cảm biến vạch: cảm biến đo xiên, robot vẫn dừng ở khoảng cách đo được; bóng có thể rơi cạnh núi hoặc slot thấp hơn. Người lái phải quay thẳng trước khi giữ R3. Có cảm biến vạch (`HAS_LINE_SENSORS 1`): khi qua vạch quanh khu núi, robot xoay quanh góc đã thấy vạch cho tới khi góc kia cũng thấy, rồi mới tiến tiếp. | Test, mô phỏng (lệch 22° → còn < 1°, 4 bóng xanh vào Slot 3; không có cảm biến vạch: vào Slot 1) |
+| Giữ R3, không có cảm biến khoảng cách, có cảm biến vạch | Bò thẳng 20 %, dừng ở vạch đầu tiên cả hai cảm biến thấy, xoay vuông góc, đứng 0.3 s, nhả. | Test, mô phỏng |
+| Bò tới vạch nhưng vạch trước mặt không phải vạch khu núi (vạch khu xuất phát, khu nạp, Fire Zone) | Vẫn dừng và nhả ở vạch đó: robot không biết đó là vạch nào. Chỉ giữ R3 khi trước mặt là vạch mình muốn. | Chưa |
+| Chỉ một cảm biến vạch thấy vạch (vạch ngắn, cong, bóng dưới cảm biến) | Sau `LINE_SQUARE_MS` (1.5 s): không có cảm biến khoảng cách thì huỷ, không nhả; có thì bỏ qua bước xoay, vẫn tới khoảng cách nhả. | Test |
+| Không có vạch nào trước mặt | Bò tới khi hết `APPROACH_TIMEOUT_MS` (4 s, ≈ 50 cm) rồi huỷ, log "approach: timeout, target not reached". | Test |
+| Robot bị nhấc lên khi đang bò tới vạch | Cảm biến không thấy vạch (mô phỏng: trả 0), robot bò tới hết thời gian rồi dừng. | Mô phỏng |
 | Giữ R3 rồi bấm D-pad ↓ (nhả theo bậc) | Lùi/tiến tới `APPROACH_SLOT1_MM`, nhả 1 bóng; tiến tới `APPROACH_SLOT2_MM`, nhả 1 bóng; tiến tới `APPROACH_TARGET_MM`, nhả hết số còn lại. Bóng sai màu vẫn được giữ lại. | Test, mô phỏng (núi nhận 1 / 1 / 2 bóng ở Slot 1 / 2 / 3) |
 | Nhả theo bậc khi phễu chỉ còn 1 bóng đúng màu | Nhả nó ở bậc Slot 1 rồi kết thúc (rung, log "approach: done"). | Test |
 | Bấm D-pad ↓ khi robot đã bắt đầu nhả | Không đổi gì: mọi bóng vẫn vào Slot 3. | Test |
