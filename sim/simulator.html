@@ -570,7 +570,8 @@ const CLIMB_IDLE = 0, CLIMB_SEAT = 1, CLIMB_LIFT = 2, CLIMB_SETTLE = 3, CLIMB_TR
 // Hanging survives a board restart: a record {HANG_MAGIC, 1, check} is saved at NV_CLIMB_ADDR
 // the first time lifted() becomes true and erased with the match timer (match.forget()).
 // When the match resumes after a restart, resume() turns climb mode on and counts the lift as
-// done (auto-climb never winches on into the top stop), so the drive stays locked.
+// done (auto-climb never winches on into the top stop; with HAS_LIFT_LIMIT only the lockout, so
+// auto-climb lifts on to the switch), so the drive stays locked.
 // Top-of-lift switch (HAS_LIFT_LIMIT): the winch stops when it closes (by hand and auto LIFT,
 // which then ends on it; AUTO_LIFT_MS stays the limit). Read only in climb mode; closed while
 // still on the floor = stuck: logged once, ignored until it opens.
@@ -597,8 +598,10 @@ const climb = {
   resume() {                                       // at boot, match resumed: restore "hanging" if it was saved
     const rec = hal_nvRead(cfg.NV_CLIMB_ADDR, 3);
     if (!rec || rec[0] !== HANG_MAGIC || rec[1] !== 1 || rec[2] !== this.hangCheck()) return false;
+    // height not saved: without a top switch count the lift as done (never winch into the top stop);
+    // with one (HAS_LIFT_LIMIT) count only the lockout, so auto-climb lifts on to the switch
     this.mode = true; this.savedHang = true;
-    this.winchMs = Math.max(cfg.AUTO_LIFT_MS, cfg.LIFT_LOCKOUT_MS);
+    this.winchMs = cfg.HAS_LIFT_LIMIT ? cfg.LIFT_LOCKOUT_MS : Math.max(cfg.AUTO_LIFT_MS, cfg.LIFT_LOCKOUT_MS);
     hal_log('climb: still hanging after a restart, drive locked');
     return true;
   },

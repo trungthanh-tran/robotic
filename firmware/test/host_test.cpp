@@ -907,9 +907,18 @@ int main() {
 #if HAS_HOOK_SWITCH
     hook = true;
 #endif
+#if HAS_LIFT_LIMIT
+    tap(B_START);                                          // auto-climb: lifts on, up to the top switch
+    run(pad(), 100);
+    CHECK(robot_status().climbPhase == climb::LIFT && servoS[S_WINCH] == cfg::WINCH_UP);
+    liftTop = true; run(pad(), 40);
+    CHECK(robot_status().climbPhase == climb::SETTLE && servoS[S_WINCH] == 0);
+    liftTop = false;
+#else
     tap(B_START);                                          // auto-climb: lift counted as done, no more winching
     run(pad(), 100);
     CHECK(robot_status().climbPhase == climb::SETTLE && servoS[S_WINCH] == 0);
+#endif
     run(pad(), cfg::AUTO_SETTLE_MAX_MS + cfg::AUTO_TRAVERSE_MS + 2000);
     CHECK(robot_status().climbPhase == climb::DONE && robot_status().lifted);
 

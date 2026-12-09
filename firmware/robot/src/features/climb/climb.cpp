@@ -39,10 +39,13 @@ bool resume() {
   uint8_t rec[3];
   if (!hal_nvRead(cfg::NV_CLIMB_ADDR, rec, 3)) return false;
   if (rec[0] != HANG_MAGIC || rec[1] != 1 || rec[2] != hangCheck()) return false;
-  // How high the robot hangs is not saved: count the lift as done, so auto-climb
-  // never winches on into the top stop (D-pad UP still lifts by hand).
+  // How high the robot hangs is not saved. Without a top switch: count the lift as
+  // done, so auto-climb never winches on into the top stop (D-pad UP still lifts by
+  // hand). With one (HAS_LIFT_LIMIT): count only the lockout, so auto-climb finishes
+  // the lift up to the switch (at once if it is already closed).
   climbMode = true; savedHang = true;
-  winchMs = cfg::AUTO_LIFT_MS > cfg::LIFT_LOCKOUT_MS ? cfg::AUTO_LIFT_MS : cfg::LIFT_LOCKOUT_MS;
+  winchMs = HAS_LIFT_LIMIT ? cfg::LIFT_LOCKOUT_MS
+          : (cfg::AUTO_LIFT_MS > cfg::LIFT_LOCKOUT_MS ? cfg::AUTO_LIFT_MS : cfg::LIFT_LOCKOUT_MS);
   hal_log("climb: still hanging after a restart, drive locked");
   return true;
 }

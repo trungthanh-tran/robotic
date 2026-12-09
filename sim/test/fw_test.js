@@ -478,8 +478,10 @@ console.log('(separator)');
   run(pad(0, 1, 0.5), 300); check(motor.every(m => m === 0), 'hang: drive stays locked after a restart');
   hook = false; run(pad(0,0,0,B.UP), 200); check(sS[3] === fw.cfg.WINCH_UP, 'hang: winch still lifts by hand');
   run(pad(), 100); check(sS[3] === 0, 'hang: winch stops');
+  check(fw.cfg.HAS_LIFT_LIMIT === true, 'hang: simulator has the top switch');
   hook = true; tap(B.START); run(pad(), 100);
-  check(st().climbPhase === 3 && sS[3] === 0, 'hang: auto-climb counts the lift as done');
+  check(st().climbPhase === 2 && sS[3] === fw.cfg.WINCH_UP, 'hang: top switch fitted, auto-climb lifts on to it');
+  liftTop = true; run(pad(), 40); check(st().climbPhase === 3 && sS[3] === 0, 'hang: lift ends on the top switch'); liftTop = false;
   run(pad(), C.AUTO_SETTLE_MAX_MS + C.AUTO_TRAVERSE_MS + 2000); check(st().climbPhase === 5 && st().lifted, 'hang: auto-climb finishes');
   run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 100);
   check(nv[A] === 0 && !st().lifted && !st().climbMode, 'hang: SELECT+START erases the record');
@@ -490,6 +492,13 @@ console.log('(separator)');
   run(pad(0, 1), 500); nv[A] = 0x5A; nv[A + 1] = 1; nv[A + 2] = 0;
   restart(C.RESUME_GAP_MS); run(pad(), 400); check(st().resumed && !st().lifted && !st().climbMode, 'hang: damaged record ignored');
   hook = false; run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+  // no top switch: the lift is counted as done after a restart (never winches into the top stop)
+  run(pad(0, 1), 500); fw.cfg.HAS_LIFT_LIMIT = false; tap(B.L2|B.R2); hook = true; run(pad(0,0,0,B.UP), C.LIFT_LOCKOUT_MS + 200);
+  now += C.RESUME_GAP_MS; fw = boot(); fw.cfg.HAS_LIFT_LIMIT = false; fw.begin(); run(pad(), 400);
+  check(st().lifted && st().climbMode, 'hang (no top switch): restored');
+  tap(B.START); run(pad(), 100); check(st().climbPhase === 3 && sS[3] === 0, 'hang (no top switch): auto-climb counts the lift as done');
+  hook = false; run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+  restart(0); run(pad(), 400);
 }
 
 // ---- battery on the status screen tests ----

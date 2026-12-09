@@ -33,7 +33,9 @@
 // Hanging survives a board restart: the first time lifted() becomes true a
 // small record is saved next to the match timer (NV_CLIMB_ADDR). When the match
 // resumes after a restart, resume() turns climb mode on and counts the lift as
-// done, so the drive stays locked. match::forget() erases the record.
+// done (with HAS_LIFT_LIMIT: only the lockout, so auto-climb lifts on to the top
+// switch), so the drive stays locked. The height itself is not saved.
+// match::forget() erases the record.
 #pragma once
 #include "../../core/feature.h"
 
