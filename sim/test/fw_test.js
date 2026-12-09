@@ -455,4 +455,42 @@ console.log('(separator)');
   restart(0); run(pad(), 400); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
 }
 
+// ---- count check tests (release finds the hopper empty, beam correction) ----
+{
+  console.log('count check');
+  const n = s => logs.filter(m => m.includes(s)).length, feedIn = (col, k) => { for (let i = 0; i < k; i++) { ball = col; run(pad(), 60); ball = 0; run(pad(), 60); } };
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+  mechOn = false; hook = false; tap(B.LEFT); tap(B.R1);     // collect all, intake on
+  feedIn(1, 3); tap(B.R1);
+  check(st().nOrange === 3 && st().countOff === 0, 'count check: 3 oranges counted');
+  queue = [1, 1]; mechOn = true; outOr = outGr = 0; logs = [];
+  run(pad(0,0,0,B.R2), 3000);
+  check(outOr === 2 && queue.length === 0 && st().hopper === 0 && st().countOff === 1, 'count check: 1 too many, counts corrected');
+  check(n('count was 1 off (or+1 gr+0)') === 1 && n('count was') === 1, 'count check: logged once: ' + logs.join(' | '));
+  run(pad(), 100);
+  tap(B.SELECT); mechOn = false; tap(B.R1); feedIn(1, 1); feedIn(2, 1); tap(B.R1);   // target green; counts or1 gr1
+  queue = [1, 1, 1]; mechOn = true; outOr = outGr = 0; logs = [];
+  run(pad(0,0,0,B.L2), 4000);
+  check(outOr === 3 && outGr === 0 && queue.length === 0 && st().hopper === 0, 'count check: purge empties the hopper');
+  check(n('count was 1 off (or-2 gr+1)') === 1 && st().countOff === -1, 'count check: or-2 gr+1: ' + logs.join(' | '));
+  run(pad(), 100);
+  mechOn = false; tap(B.R1); feedIn(1, 2); tap(B.R1);
+  queue = [1, 1]; mechOn = true; outOr = outGr = 0; logs = [];
+  run(pad(0,0,0,B.L2), 3000);
+  check(outOr === 2 && n('count was') === 0 && n('release: hopper empty') === 1 && st().countOff === 0, 'count check: right count, nothing logged');
+  run(pad(), 100);
+  logs = []; run(pad(0,0,0,B.R2), 1500); run(pad(), 100);
+  check(n('count was') === 0 && st().countOff === 0, 'count check: empty hopper, empty count: silent');
+  mechOn = false;
+  // beam correction (the test board has no beam: drive the beam count by hand)
+  const ik = fw.FEATURES.find(f => f.countCheck);
+  fw.cfg.HAS_HOPPER_BEAM = true; logs = [];
+  Object.assign(ik, { beamSeen: true, beamFailed: false, nOr: 0, nGr: 1, lastSeen: 2, inHopper: 2 });   // the sensor saw 1 green, the beam 2
+  run(pad(), 500);
+  check(st().nGreen === 2 && st().hopper === 2 && n('count was 1 off (or+0 gr-1)') === 1 && st().countOff === -1, 'count check: beam correction logged: ' + logs.join(' | '));
+  fw.cfg.HAS_HOPPER_BEAM = false;
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+  check(st().countOff === 0, 'count check: reset clears it');
+}
+
 console.log(fails ? fails + ' FAILED' : 'all checks passed'); process.exit(fails ? 1 : 0);

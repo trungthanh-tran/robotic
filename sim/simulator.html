@@ -374,18 +374,30 @@ const drive = {
 // Touching balls of the SAME colour show no gap: colour seen 1.5x BALL_PASS_MS while
 // pulling in = the next ball (a split); a jam undoes the splits (one stuck ball).
 // With HAS_HOPPER_BEAM a break-beam between throat and hopper gives the exact total.
+// Count check: a release that finds the hopper empty has pushed out every ball, so
+// the balls ejected (per colour) are the truth: the difference to the counts at the
+// start of the release is logged once ("count was N off (or+1 gr+0)", + = counted too
+// many) and the counts corrected. A beam correction logs its difference the same way.
 const intake = {
   reset(pf) {   // target colour and sorting from the profile
     Object.assign(this, { on: false, targetOrange: pf.targetOrange, sortAtIntake: pf.sortAtIntake, releasingAll: false, nOr: 0, nGr: 0,
       rejectUntil: 0, releaseAcc: 0, ballSince: 0, jamUntil: 0, phaseSince: 0,
       lastBall: BALL_NONE, ejectCol: BALL_NONE, lastSeen: BALL_ORANGE, relPhase: 'feed', keepStreak: 0, relDone: false,
       lastRoller: 0, inHopper: 0, beamWas: false, beamSeen: false, beamFailed: false, beamDir: 0,
-      sensorEntries: 0, idleSince: 0, beamSince: 0, visMs: 0, splitN: 0, nOut: 0 });
+      sensorEntries: 0, idleSince: 0, beamSince: 0, visMs: 0, splitN: 0, nOut: 0,
+      relStarted: false, relOr: 0, relGr: 0, ejOr: 0, ejGr: 0, lastOff: 0 });   // count check
   },
   stop() { hal_servoSpeed(S_INTAKE, 0); },
   useBeam() { return cfg.HAS_HOPPER_BEAM && !this.beamFailed; },
   total() { return this.useBeam() ? this.inHopper : this.nOr + this.nGr; },
   ejected() { return this.nOut; },                           // balls pushed out since the release started
+  countOff() { return this.lastOff; },                       // last count check: counted - real (0 = right or never checked)
+  countCheck(dOr, dGr) {                                     // keep the difference for the status, log it once if not 0
+    const d = dOr + dGr, sg = v => (v >= 0 ? '+' : '') + v;
+    this.lastOff = Math.max(-127, Math.min(127, d));
+    if (!dOr && !dGr) return;
+    hal_log('count was ' + Math.abs(d) + ' off (or' + sg(dOr) + ' gr' + sg(dGr) + ')');
+  },
   targetBall() { return this.targetOrange ? BALL_ORANGE : BALL_GREEN; },
   matches(b, want) { return want === 'target' ? b === this.targetBall() : b !== this.targetBall(); },
   remaining(want) { return want === 'target' ? (this.targetOrange ? this.nOr : this.nGr) : (this.targetOrange ? this.nGr : this.nOr); },
@@ -412,9 +424,11 @@ const intake = {
     if (!this.useBeam() || !idle) { this.idleSince = 0; return; }
     if (!this.idleSince) { this.idleSince = now; return; }
     if (now - this.idleSince < 300 || this.nOr + this.nGr === this.inHopper) return;
+    const o = this.nOr, g = this.nGr;
     while (this.nOr + this.nGr < this.inHopper) this.countUp(this.lastSeen);
     while (this.nOr + this.nGr > this.inHopper) this.countDown(this.lastSeen);
     hal_log('ball count corrected by the hopper beam');
+    this.countCheck(o - this.nOr, g - this.nGr);
   },
   update(c, t) {
     const now = t.now, dtMs = t.dtMs;
@@ -452,6 +466,7 @@ const intake = {
       // finished: hold closed until the button is released
     } else if (want) {
       gate = cfg.GATE_OPEN;
+      if (!this.relStarted) Object.assign(this, { relStarted: true, relOr: this.nOr, relGr: this.nGr, ejOr: 0, ejGr: 0 });
       if (this.relPhase === 'feed') {
         roller = cfg.INTAKE_RELEASE;                               // nudge the next ball to the sensor
         const waiting = !this.phaseSince && b !== BALL_NONE;      // a ball already waiting at the sensor is read like a new one
@@ -466,10 +481,14 @@ const intake = {
           if (this.useBeam() && this.inHopper) hal_log('release: no ball came but the beam counts some: check the gate');
           this.nOr = this.nGr = 0; this.inHopper = 0; this.releasingAll = false; this.relDone = true;   // hopper is empty
           hal_log('release: hopper empty');
+          this.countCheck(this.relOr - this.ejOr, this.relGr - this.ejGr);   // empty: what came out is what was in
         }
       } else if (this.relPhase === 'eject') {
         roller = cfg.INTAKE_RELEASE;
-        if (gone) { this.countDown(this.ejectCol); this.keepStreak = 0; this.relPhase = 'feed'; this.phaseSince = now; this.nOut++; }
+        if (gone) {
+          this.countDown(this.ejectCol); this.keepStreak = 0; this.relPhase = 'feed'; this.phaseSince = now; this.nOut++;
+          if (this.ejectCol === BALL_GREEN) this.ejGr++; else this.ejOr++;
+        }
       } else {                                                     // keep: pull it back in gently
         roller = cfg.INTAKE_KEEP;
         if (now - this.phaseSince >= cfg.KEEP_MS) { this.keepStreak++; this.relPhase = 'feed'; this.phaseSince = now; }
@@ -482,6 +501,7 @@ const intake = {
       }
     } else {
       this.relPhase = 'feed'; this.phaseSince = 0; this.keepStreak = 0; this.releaseAcc = 0; this.relDone = false; this.nOut = 0;
+      this.relStarted = false;
       counting = true;
       if (gone && this.lastRoller > 0.1) { this.countUp(last); this.sensorEntries++; }   // the ball went into the hopper
       // split: same colour for too long while pulling in = the next touching ball
@@ -839,7 +859,7 @@ function stopAll() { for (const f of FEATURES) f.stop(); }
 function updateStatus(now) {
   Object.assign(st, { climbMode: climb.mode, lifted: climb.lifted(), targetOrange: intake.targetOrange,
     sortAtIntake: intake.sortAtIntake, profile: match.profile, hopper: intake.total(),
-    nOrange: intake.nOr, nGreen: intake.nGr, armDeg: arm.now, matchState: match.state,
+    nOrange: intake.nOr, nGreen: intake.nGr, countOff: intake.countOff(), armDeg: arm.now, matchState: match.state,
     resumed: match.resumed, secondsLeft: match.secondsLeft(now) });
   st.fieldOriented = heading.fieldOriented(); st.headingHold = heading.holding(); st.imuOk = heading.ok();
   st.approachPhase = approach.phase;

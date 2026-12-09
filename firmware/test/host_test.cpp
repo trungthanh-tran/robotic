@@ -54,6 +54,17 @@ static uint8_t nv[64];             // fake EEPROM: survives robot_begin()
 static int nvWrites;
 static char screen[4][22];         // fake status screen (HAS_DISPLAY)
 static int screenWrites;
+static char logText[8192];         // every log line since logClear(), '\n'-separated
+static void logKeep(const char* m) {
+  size_t n = strlen(logText), k = strlen(m);
+  if (n + k + 2 < sizeof logText) { memcpy(logText + n, m, k); logText[n + k] = '\n'; logText[n + k + 1] = 0; }
+}
+static void logClear() { logText[0] = 0; }
+static int logCount(const char* s) {   // how many log lines contain s
+  int n = 0;
+  for (const char* p = strstr(logText, s); p; p = strstr(p + 1, s)) n++;
+  return n;
+}
 class TestBoard : public Board {
 public:
   const char* name() const override { return "test"; }
@@ -63,7 +74,7 @@ public:
   void     motor(Motor m, float p) override { ::motor[m] = cfg::MOTOR_INVERT[m] ? -p : p; }   // undo inversion: logical wheel power
   void     servoAngle(ServoCh s, float d) override { servoA[s] = d; }
   void     servoSpeed(ServoCh s, float v) override { servoS[s] = v; }
-  void     log(const char* m) override { printf("    [log] %s\n", m); }
+  void     log(const char* m) override { printf("    [log] %s\n", m); logKeep(m); }
   Ball     ballColour() override { return ball; }
   bool     hookSwitch() override { return hook; }
   bool     hopperBeam() override { return beam; }
@@ -859,6 +870,60 @@ int main() {
 #endif
   }
 
-  printf(fails ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", fails);
+  // ---- count check tests (release finds the hopper empty, beam correction) ----
+  {
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // new match
+    mechOn = false; hook = false; tap(B_LEFT); tap(B_R1);   // collect all, intake on
+#if !HAS_HOPPER_BEAM
+    for (int i = 0; i < 3; i++) { ball = BALL_ORANGE; run(pad(), 60); ball = BALL_NONE; run(pad(), 60); }
+    tap(B_R1);
+    CHECK(robot_status().nOrange == 3 && robot_status().countOff == 0);
+    puts("count check: 3 oranges counted, 2 in the hopper -> 1 off, logged once, counts corrected");
+    qn = 0; queue[qn++] = BALL_ORANGE; queue[qn++] = BALL_ORANGE;
+    mechOn = true; outOr = outGr = 0; logClear();
+    run(pad(0, 0, 0, B_R2), 3000);
+    CHECK(outOr == 2 && qn == 0 && robot_status().hopper == 0 && robot_status().countOff == 1);
+    CHECK(logCount("count was 1 off (or+1 gr+0)") == 1 && logCount("count was") == 1);
+    run(pad(), 100);
+    puts("count check: oranges missed, a purge empties the hopper -> or-2 gr+1");
+    tap(B_SELECT);                                   // target green: orange is the wrong colour
+    mechOn = false; tap(B_R1);
+    ball = BALL_ORANGE; run(pad(), 60); ball = BALL_NONE; run(pad(), 60);
+    ball = BALL_GREEN;  run(pad(), 60); ball = BALL_NONE; run(pad(), 60);
+    tap(B_R1);
+    qn = 0; for (int i = 0; i < 3; i++) queue[qn++] = BALL_ORANGE;   // really 3 oranges, no green
+    mechOn = true; outOr = outGr = 0; logClear();
+    run(pad(0, 0, 0, B_L2), 4000);
+    CHECK(outOr == 3 && outGr == 0 && qn == 0 && robot_status().hopper == 0);
+    CHECK(logCount("count was 1 off (or-2 gr+1)") == 1 && robot_status().countOff == -1);
+    run(pad(), 100);
+    puts("count check: right count, nothing logged, status back to 0");
+    mechOn = false; tap(B_R1);
+    for (int i = 0; i < 2; i++) { ball = BALL_ORANGE; run(pad(), 60); ball = BALL_NONE; run(pad(), 60); }
+    tap(B_R1);
+    qn = 0; queue[qn++] = BALL_ORANGE; queue[qn++] = BALL_ORANGE;
+    mechOn = true; outOr = outGr = 0; logClear();
+    run(pad(0, 0, 0, B_L2), 3000);
+    CHECK(outOr == 2 && logCount("count was") == 0 && logCount("release: hopper empty") == 1 && robot_status().countOff == 0);
+    run(pad(), 100);
+    puts("count check: empty hopper, empty count: silent");
+    logClear(); run(pad(0, 0, 0, B_R2), 1500); run(pad(), 100);
+    CHECK(logCount("count was") == 0 && robot_status().countOff == 0);
+    mechOn = false;
+#else
+    puts("count check: the beam counts 2, the sensor saw 1 -> 1 off (or-1), logged once");
+    logClear();
+    ball = BALL_ORANGE; run(pad(), 60);
+    beam = true; beamMs = 60; run(pad(), 80);        // two touching oranges: the sensor sees one
+    ball = BALL_NONE; beam = true; beamMs = 60; run(pad(), 500);
+    CHECK(robot_status().hopper == 2 && robot_status().nOrange == 2);
+    CHECK(logCount("count was 1 off (or-1 gr+0)") == 1 && logCount("count was") == 1 && robot_status().countOff == -1);
+    tap(B_R1);
+#endif
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+    CHECK(robot_status().countOff == 0);
+  }
+
+  printf(fails ?"\n%d check(s) FAILED\n" : "\nall checks passed\n", fails);
   return fails ? 1 : 0;
 }
