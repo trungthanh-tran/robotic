@@ -44,6 +44,8 @@ Rung tay cầm:
 
 ## 3. Ghi điểm nhanh
 
+Phân tích đầy đủ (điểm mỗi giây, chia vai 4 robot, xử lý sự cố): [strategy.md](strategy.md).
+
 Điểm trận = ⌈điểm nhiệm vụ × (1 + thưởng leo)⌉. Thưởng leo nhân với **mọi** điểm, nên leo được là lời nhất.
 
 | Ưu tiên | Việc | Điểm | Mẹo |

@@ -1,0 +1,107 @@
+# Chiến thuật ghi điểm nhanh và xử lý sự cố trong trận
+
+Phân tích dựa trên luật thi đấu, tốc độ robot (≈ 0.68 m/s) và mô hình sân trong trình mô phỏng.
+**Các con số thời gian là ước tính**: hãy đo lại bằng trình mô phỏng và robot thật (mục 6).
+
+## 1. Ba điều quyết định điểm số
+
+1. **Điểm của cả 4 đội là một.** 2 liên minh (Đỏ, Xanh), mỗi bên 2 đội, cùng chung một điểm trận. Quả bóng cam của đội bạn ghi cũng là 5 điểm của bạn. Phải **chia vai** trước trận.
+2. **Leo nhân toàn bộ điểm.** Điểm trận = ⌈điểm nhiệm vụ × (1 + tổng thưởng leo)⌉. Mỗi robot treo ở vùng Nước cộng 0.20, cả 4 robot là ×1.80. Hoà điểm thì xếp hạng theo **tổng hệ số leo**.
+3. **Chạy không tốn thời gian, hút và nhả mới tốn.** Mọi khu trên sân cách nhau 1–4 s. Thời gian nằm ở việc hút đủ 12 bóng và nhả từng quả qua cảm biến.
+
+## 2. Mỗi việc đáng bao nhiêu điểm mỗi giây
+
+| Việc | Điểm | Thời gian ước tính | Điểm/giây | Giới hạn |
+|---|---|---|---|---|
+| Treo vùng Nước | +0.20 × điểm nhiệm vụ | 15–20 s (căn, móc, kéo, trượt) | Với điểm nhiệm vụ 500: **100 điểm**, ≈ 5–6 đ/s. Càng nhiều điểm càng lời. | 2 robot mỗi thanh |
+| 12 bóng xanh vào Slot 3 + 2 | 8 × 15 + 4 × 10 = 160 | ≈ 25 s / chuyến | **≈ 6 đ/s** | Slot 3 chỉ 6–10 bóng mỗi núi |
+| Cờ 40 (đủ 3 slot) | 40 | ≈ 10 s | ≈ 4 đ/s | 1 cờ mỗi robot, 4 núi |
+| 12 bóng cam vào Fire Zone | 60 | ≈ 20 s / chuyến | ≈ 3 đ/s | 100 bóng cam cả sân |
+| 12 bóng xanh vào Slot 1 | 60 | ≈ 25 s / chuyến | ≈ 2.4 đ/s | 20–25 bóng mỗi núi |
+| Cờ 20 (thiếu slot) | 20 | ≈ 10 s | ≈ 2 đ/s | — |
+
+Một chuyến (≈ 20–25 s):
+- Hút 12 bóng: 12–18 s (nhanh khi bóng còn dày gần máy thả bóng, chậm dần về cuối).
+- Chạy tới chỗ nhả: 1–4 s.
+- Nhả chọn màu: 0.4–0.6 s mỗi quả.
+
+Kết luận:
+- **Mọi robot đều phải leo.** Leo là việc lời nhất khi điểm nhiệm vụ đã > 300.
+- **Slot 3 và Slot 2 trước, Slot 1 sau.** Lấp đủ 3 slot của một núi rồi mới cắm cờ (40 thay vì 20).
+- **Bóng cam** đáng làm ngay đầu trận: Fire Zone gần máy thả bóng, bóng cam đông, không cần chính xác.
+
+**Cần thử trên núi thật:** bóng thả từ trên có tự lăn xuống slot thấp không, và robot có chọn được slot cần thả không. Nếu không chọn được slot, giá trị bóng xanh giảm, nên dồn sức cho bóng cam.
+
+## 3. Chia vai cho 4 robot
+
+Thống nhất với 3 đội còn lại trong lúc chờ trận (2–3 phút là đủ).
+
+| Vai | Robot | Profile | 0:00–1:30 | 1:30–2:25 | 2:25–3:00 |
+|---|---|---|---|---|---|
+| Chạy Fire Zone | 1 robot mỗi liên minh (mỗi bên một Fire Zone) | `fire runner` | Hút có lọc màu cam, nhả Fire Zone gần nhất | Khi bóng cam hết: đổi sang xanh, tiếp tế núi | Leo **trước** (vào sâu vùng Nước) |
+| Rải núi | 1 robot mỗi liên minh | `mountain sower` | Gom hết (không lọc), R2 nhả xanh lên Slot 3/2 của núi gần nhất | L2 xả bóng cam ở **khu xuất phát** (Human Player nạp lại cho đội bạn). Đủ 3 slot thì cắm cờ. | Leo **sau** |
+| Human Player | 1 người mỗi liên minh | — | Phân loại bóng ở khu xuất phát | Nạp đúng màu mục tiêu cho robot đứng ở khu nạp | — |
+
+Quy tắc chung:
+- **Mỗi núi một chủ.** Hai robot không rải cùng một núi (va nhau, cờ đổ).
+- **Bóng sai màu không vứt bừa:** xả ở khu xuất phát để Human Player tái sử dụng, không xả gần Fire Zone hoặc núi (−3 nếu lăn vào).
+- **Hai robot cùng thanh:** robot leo trước phải trượt sâu vào vùng Nước để chừa chỗ (vùng Nước ≈ 870 mm, đủ cho 2 robot 300 mm). Robot sau chờ robot trước rời vùng Đất rồi mới móc.
+
+## 4. Mốc thời gian trong trận
+
+| Đồng hồ còn | Việc | Tín hiệu |
+|---|---|---|
+| 3:00–2:00 | Bóng còn dày: hút nhanh, nhả gần. Không cắm cờ sớm. | — |
+| 2:00–1:00 | Đổi mục tiêu theo vai, lấp slot, cắm cờ khi đủ 3 slot | — |
+| **0:35** | Dừng chuyến đang làm (nhả nốt nếu đang ở chỗ nhả), chạy về thanh | — |
+| 0:30 | Đang ở vùng Đất, móc thanh, L2 + R2, START tự leo | Rung dài |
+| 0:15 | Nếu tự leo hỏng 2 lần: giữ móc chạm thanh, bánh trên sàn (+0.05) | — |
+| 0:05 | Không bấm gì nữa. Robot tự dừng ở 3:00. | Rung ngắt quãng |
+
+Tự leo cần ≈ 6 s (2.5 s kéo + 3 s trượt), cộng căn chỉnh ≈ 10 s. Bắt đầu từ 0:35 để còn thời gian **thử lại một lần**.
+
+## 5. Xử lý sự cố trong trận
+
+Nguyên tắc: **còn chạy được thì không bỏ cuộc, và không bao giờ để robot chạy quá 3:00.** Trước trận, hỏi BTC đội được làm gì với robot trong trận (thường là không được chạm).
+
+| Sự cố | Nhận biết | Làm ngay | Đổi chiến thuật |
+|---|---|---|---|
+| Robot đứng yên, đèn tay cầm nhấp nháy | Mất kết nối PS2 (failsafe) | Đưa tay cầm lại gần, bỏ vật chắn. Robot tự chạy lại khi có tín hiệu. | Nếu mất > 10 s: báo đồng đội gánh phần leo |
+| Robot khởi động lại giữa trận (log `brown-out`) | Mọi thứ dừng 1 giây, tay cờ về △ | Lái tiếp ngay. **Đồng hồ robot đã sai**: người lái tự dừng tay ở 3:00 theo đồng hồ trọng tài. | Bớt dùng nhiều servo cùng lúc (không vừa hút vừa nâng tay cờ) |
+| Một bánh không quay | Robot chạy lệch, xoay vòng | Dùng L1 (chậm 30 %) để còn điều khiển được | Chuyển sang leo sớm hoặc đứng chắn ở vị trí có ích |
+| Bóng kẹt cổ hút | Log `intake jam`, roller quay ngược lặp lại | Giữ □ để nhổ hết, rồi hút lại | — |
+| Phễu toàn bóng sai màu | Chip màu, bóng không ra khi giữ R2 | Chạy về khu xuất phát, giữ L2 xả | — |
+| Cảm biến màu chết (`TCS34725 not found`) | Không lọc, không đếm | Mục tiêu bằng mắt: chỉ hút ở chỗ toàn một màu, nhả bằng R2 (nhả theo thời gian) | Làm vai chạy Fire Zone hoặc chỉ leo |
+| Nhả nhầm bóng cam lên núi | −3 mỗi bóng | Bỏ qua nếu 1–2 quả. Lấy ra chỉ đáng khi ≥ 4 quả và còn > 1:00. | Kiểm tra màu mục tiêu trước mỗi lần nhả |
+| Cờ rơi | Cờ nằm trên sàn | **Đi vòng**, cán qua cờ bị cảnh cáo | Mất 20–40 điểm, dồn sức vào leo |
+| Kẹt trên mép núi | Robot nghiêng, bánh quay không đi | Lùi thẳng, chậm (L1). Không xoay tại chỗ. | — |
+| Tự leo báo `hook not on the bar` | Tời không chạy | Căn lại: trượt ngang (mecanum) cho móc vào thanh, thử lại | Lần 2 hỏng: leo tay (↑ rồi → ) |
+| Đã treo nhưng tự leo dừng trước vạch | Robot còn ở vùng Đất | Giữ D-pad → (trượt tay) đến khi qua vạch | — |
+| Robot bị đẩy lệch khi đang móc | Móc trượt khỏi thanh | Nếu chưa treo: căn lại. Đã treo: giữ yên, cóc giữ robot. | — |
+
+## 6. Luyện tập và đo đạc
+
+Mục tiêu trước giải (đo bằng đồng hồ bấm giờ, ghi sổ):
+
+| Bài tập | Mục tiêu |
+|---|---|
+| Hút 12 bóng từ đống bóng | ≤ 15 s |
+| Nhả 12 bóng cam vào Fire Zone, không quả nào ra ngoài | ≤ 8 s |
+| Tự leo từ khi chạm thanh đến khi qua vạch vùng Nước | ≤ 12 s, thành công 9/10 lần |
+| Cắm cờ vào lỗ đỉnh núi | ≤ 8 s, thành công 8/10 lần |
+| Trận đầy đủ trên trình mô phỏng, một mình | ≥ 250 điểm |
+
+Trình mô phỏng (`sim/index.html`) chơi được như trận thật: dùng để luyện lái, thử chiến thuật và đo thời gian từng chuyến trước khi có robot.
+
+## 7. Tính năng nên làm tiếp (theo thứ tự lợi ích)
+
+| # | Tính năng | Lợi ích | Cần thêm |
+|---|---|---|---|
+| 1 | **Nhớ đồng hồ trận qua lần khởi động lại** (lưu thời gian đã chạy vào EEPROM mỗi giây; sau brown-out thì chạy tiếp) | Robot vẫn dừng đúng 3:00 sau sụt áp, tránh phạt G12 | Chỉ code (≈ 180 lần ghi mỗi trận, EEPROM chịu 100 000 lần) |
+| 2 | **Đếm bóng bằng cảm biến IR trong phễu** | Sửa lỗi số đếm lệch, cảnh báo đầy chính xác | 1 cảm biến IR |
+| 3 | **Macro nhả lên núi**: tự chạy tới khoảng cách cố định rồi nhả Slot 3 → 2 → 1 | Nhả nhanh, đúng slot, không cần người lái căn | Cảm biến khoảng cách (VL53L0X) |
+| 4 | **Lái theo sân** (IMU): đẩy cần lên là robot đi lên sân, bất kể đang quay hướng nào | Người lái mới lái nhanh hơn rõ rệt, ít nhầm hướng khi robot quay ngược | IMU (MPU6050) |
+| 5 | **Dừng ở vạch** Fire Zone / khu nạp | Không nhả bóng ra ngoài Fire Zone | 2 cảm biến IR dưới đầu robot |
+| 6 | **Tự căn thanh trước khi leo** | Leo nhanh và chắc hơn | Công tắc móc đã có. Thêm cảm biến khoảng cách nếu cần. |
+
+Mỗi cảm biến mới phải báo BTC duyệt (RE05). Theo luật, số cảm biến không giới hạn và không tốn suất động cơ/servo.

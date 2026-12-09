@@ -23,6 +23,12 @@ Facts and decisions that are not obvious from the code. Newest first inside each
 - Never compiled in the real Arduino IDE or run on hardware; checked only with g++ against stub headers.
 - Not built yet: IMU (field-oriented drive, heading hold), IR line sensors, distance-based mountain release macro, settings on the ThingBot display.
 
+## Strategy conclusions (docs/strategy.md)
+- Travel between field areas is 1–4 s; trips are limited by collecting and releasing, about 20–25 s each.
+- Climbing in Water (+0.20 × mission points) is the best action once mission points exceed about 300; every robot should climb. Start at 0:35.
+- Green into Slot 3/2 is worth about 6 pts/s; orange into a Fire Zone about 3 pts/s. Not yet verified: whether a robot can choose which slot a ball lands in.
+- Next features by value: keep the match timer across brown-out resets (EEPROM), IR ball counter in the hopper, distance-based mountain release macro, IMU field-oriented drive.
+
 ## Field and scoring facts used in the code
 - Field 2400 mm; balls Ø40: 100 orange, 200 green.
 - Orange in a Fire Zone = 5. Green on mountain Slot 1/2/3 = 5/10/15. Wrong place = −3.

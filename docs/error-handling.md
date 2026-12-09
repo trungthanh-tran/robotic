@@ -1,6 +1,6 @@
 # Xử lý lỗi
 
-Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm gì.
+Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm gì. Cách xử lý từng sự cố **ngay trong trận**: xem [strategy.md](strategy.md) §5.
 
 ## Robot báo lỗi ở đâu
 

@@ -5,6 +5,7 @@
 | Tài liệu | Dành cho | Nội dung |
 |---|---|---|
 | [driver-guide.md](driver-guide.md) | Người lái, cả đội | Tay cầm PS2, quy trình một trận, cách ghi điểm nhanh và tránh lỗi mất điểm |
+| [strategy.md](strategy.md) | Cả đội | Điểm mỗi giây của từng việc, chia vai 4 robot, mốc thời gian, xử lý sự cố trong trận, bài tập |
 | [quick-config.md](quick-config.md) | Người lái, người chỉnh code | Chọn profile trước trận, chỉnh `config.h`, hiệu chỉnh cảm biến màu |
 | [layout.md](layout.md) | Người làm cơ khí | Vị trí từng linh kiện trên robot, góp ý thiết kế |
 | [edge-cases.md](edge-cases.md) | Cả đội | Các tình huống đặc biệt trong trận và robot xử lý ra sao |
