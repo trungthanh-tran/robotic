@@ -18,13 +18,46 @@ firmware/
     src/features/approach/    giữ R3: tự tới núi bằng cảm biến khoảng cách rồi nhả bóng
     src/features/heading/     IMU: lái theo sân, giữ hướng (HAS_IMU)
     src/features/menu/        menu cài đặt trên màn hình bằng nút trên board (trước trận)
-    src/hal/hal.h             giao diện phần cứng chung (13 hàm, gồm lưu EEPROM)
-    src/hal/drivers/          driver dùng chung: PS2, cầu H, servo, cảm biến màu, IMU, VL53L0X, PCA9685
+    src/hal/hal.h             giao diện phần cứng chung: các hàm hal_* (bảng "Giao diện phần cứng" bên dưới)
+    src/hal/board.h           class Board: mỗi board cài các hàm này (phần tuỳ chọn có sẵn giá trị "không lắp")
+    src/hal/drivers/          driver dùng chung: PS2, cầu H, servo, EEPROM, cảm biến màu, IMU, VL53L0X, PCA9685, PCF8574, OLED
     src/hal/boards/           mỗi board một file: mega.cpp (bảng chân), thingbot.cpp (ESP32-C3 + PCA9685), custom.cpp (adapter)
   test/host_test.cpp          test chạy trên máy tính (phần cứng giả)
 ```
 
 Code tính năng (`core/`, `features/`) **không bao giờ** gọi chân trực tiếp, chỉ gọi hàm trong `hal.h`. Nhờ vậy cùng một code chạy trên Mega, ThingBot, test máy tính và trình mô phỏng.
+
+## Giao diện phần cứng (`hal.h` → `Board`)
+
+Mỗi hàm `hal_*` gọi sang hàm cùng tên của board đang chọn (`board()`). Board **phải** cài 8 hàm đầu; các hàm còn lại là linh kiện tuỳ chọn, board không cài thì dùng giá trị "không lắp" trong `board.h`, và tính năng dùng nó tự chạy theo thời gian hoặc tắt.
+
+| Hàm `hal.h` | Hàm `Board` | Bắt buộc | Không lắp thì trả về | Dùng cho |
+|---|---|---|---|---|
+| `hal_begin()` | `begin()` | có | — | khởi động: chân, driver, lý do khởi động lại |
+| `hal_millis()` | `millis()` | có | — | đồng hồ ms |
+| `hal_readPad(p)` | `readPad(p)` | có | — | tay PS2 (`false` = không có gói tin → failsafe sau 100 ms) |
+| `hal_motor(m, p)` | `motor(m, p)` | có | — | 4 bánh, −1..1 (`hal.cpp` giới hạn và áp `MOTOR_INVERT`) |
+| `hal_servoAngle(s, d)` | `servoAngle(s, d)` | có | — | servo 180°: tay cờ, cổng phễu |
+| `hal_servoSpeed(s, v)` | `servoSpeed(s, v)` | có | — | servo 360°: roller, tời, trượt |
+| `hal_log(text)` | `log(text)` | có | — | dòng log (Serial 115200) |
+| — | `name()` | có | — | tên board in lúc khởi động |
+| `hal_rumble(n)` | `rumble(n)` | | không rung | rung tay cầm |
+| `hal_ballColour()` | `ballColour()` | | `BALL_NONE` | cảm biến màu ở cổ hút (`HAS_COLOUR_SENSOR`) |
+| `hal_hookSwitch()` | `hookSwitch()` | | `false` | công tắc trong móc (`HAS_HOOK_SWITCH`) |
+| `hal_liftLimit()` | `liftLimit()` | | `false` | công tắc đỉnh cột leo (`HAS_LIFT_LIMIT`) |
+| `hal_traverseEnd()` | `traverseEnd()` | | `false` | công tắc cuối thanh (`HAS_TRAVERSE_END`) |
+| `hal_hopperBeam()` | `hopperBeam()` | | `false` | cảm biến tia ở miệng phễu (`HAS_HOPPER_BEAM`) |
+| `hal_batteryVolts()` | `batteryVolts()` | | `-1` (không đo) | điện áp pin (`HAS_BATTERY_SENSE`); robot làm mượt trong `core/robot.cpp` |
+| `hal_headingDeg()` | `headingDeg()` | | `NAN` | IMU, góc quay (`HAS_IMU`) |
+| `hal_distanceMm()` | `distanceMm()` | | `-1` | cảm biến khoảng cách phía trước (`HAS_DISTANCE`) |
+| `hal_lineSensors()` | `lineSensors()` | | `0` | 2 cảm biến vạch, bit0 trái, bit1 phải (`HAS_LINE_SENSORS`) |
+| `hal_display(row, text)` | `display(row, text)` | | không làm gì | màn OLED trạng thái (`HAS_DISPLAY`) |
+| `hal_menuButton()` | `menuButton()` | | `false` | nút trên board cho menu cài đặt (ThingBot SW, Mega `MENU_PIN`) |
+| `hal_nvRead()` / `hal_nvWrite()` | `nvRead()` / `nvWrite()` | | `false` / không ghi | EEPROM: đồng hồ trận và "đang treo" qua lần khởi động lại |
+
+Trình mô phỏng có cùng các hàm `hal_*` bằng JavaScript (`HAL_NAMES` trong `sim/simulator.html`).
+
+**Thêm một linh kiện tuỳ chọn mới:** (1) `board.h`: hàm ảo có giá trị "không lắp"; (2) `hal.h` + `hal.cpp`: hàm `hal_*` gọi sang; (3) cờ `HAS_*` mặc định 0 trong `config.h`; (4) cài trong từng file board (Mega: chân trong `mega.cpp`; ThingBot: hết GPIO, dùng PCF8574 ở cổng I²C); (5) trình mô phỏng: thêm tên vào **cuối** `HAL_NAMES` / `HAL_VALUES` và vào **cuối** danh sách `names` + đối số `boot()` trong `sim/test/fw_test.js` (thứ tự phải khớp); (6) cập nhật bảng trên.
 
 ## Nạp code lên Arduino Mega
 
@@ -46,6 +79,8 @@ Code tính năng (`core/`, `features/`) **không bao giờ** gọi chân trực 
 | TB6612 #2 (bánh sau) | RL: PWM 5, IN 27/28 · RR: PWM 6, IN 29/30 · STBY 31 |
 | Servo ARM / INTAKE / GATE / WINCH / TRAVERSE | 9 / 10 / 11 / 12 / 13 |
 | Công tắc móc | 32 ↔ GND (dùng điện trở kéo lên trong board) |
+| Cảm biến tia miệng phễu (tuỳ chọn, `HAS_HOPPER_BEAM 1`) | 33 (đầu thu; `HOPPER_BEAM_ACTIVE_LOW`) |
+| Cảm biến vạch trái / phải (tuỳ chọn, `HAS_LINE_SENSORS 1`) | 34 / 35 (chân DO của module) |
 | Công tắc đỉnh cột leo (tuỳ chọn, `HAS_LIFT_LIMIT 1`) | 37 ↔ GND (`LIFT_LIMIT_PIN`) |
 | Công tắc cuối thanh (tuỳ chọn, `HAS_TRAVERSE_END 1`) | 38 ↔ GND (`TRAVERSE_END_PIN`) |
 | Cảm biến màu TCS34725 | SDA 20, SCL 21, 5 V, GND |
@@ -110,7 +145,9 @@ g++ -std=c++11 -Wall -Wextra host_test.cpp $(find ../robot/src/core ../robot/src
 ./host_test.exe
 ```
 
-Kết quả phải là `all checks passed`. Test giả lập phần cứng, phễu bóng và EEPROM, kiểm tra: chạy, failsafe, lọc màu, nhả chọn màu, xả sai màu, kẹt bóng, phễu rỗng, tay cờ, leo, hết giờ, reset, profile, menu cài đặt bằng nút trên board, khôi phục đồng hồ và trạng thái "đang treo" sau khi khởi động lại.
+Kết quả phải là `all checks passed`. Test giả lập phần cứng, phễu bóng và EEPROM, kiểm tra: chạy, failsafe, lọc màu, nhả chọn màu, xả sai màu, kẹt bóng, phễu rỗng, tay cờ, leo, tự leo, công tắc đỉnh và công tắc cuối thanh, hết giờ, reset, profile, menu cài đặt bằng nút trên board, làm mượt số vôn pin, khôi phục đồng hồ và trạng thái "đang treo" sau khi khởi động lại.
+
+Linh kiện tuỳ chọn được test bằng cách bật cờ khi biên dịch, ví dụ `-DHAS_LIFT_LIMIT=1 -DHAS_TRAVERSE_END=1` (cùng lệnh trên, thêm cờ sau `-Wextra`). Mỗi cờ `HAS_*` nên chạy một lần tắt, một lần bật.
 
 ## Trình mô phỏng
 
