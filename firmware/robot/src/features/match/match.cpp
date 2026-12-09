@@ -35,7 +35,10 @@ void begin(uint32_t now) {
   uint8_t rec[3];
   if (!hal_nvRead(cfg::NV_MATCH_ADDR, rec, 3)) return;
   if (rec[0] != MAGIC || rec[2] != (uint8_t)(MAGIC ^ rec[1] ^ 0xFF)) return;
-  uint32_t elapsed = rec[1] * 1000UL + cfg::RESUME_GAP_MS;
+  // The record holds whole seconds, written as each second starts: up to 1 s since the
+  // last write is unknown. Count all of it (the robot never stops late), plus the time
+  // the board was off (RESUME_GAP_MS, measured).
+  uint32_t elapsed = rec[1] * 1000UL + 1000UL + cfg::RESUME_GAP_MS;
   char buf[56];
   if (elapsed >= cfg::MATCH_S * 1000UL) {          // the match ended while the board was off
     st = OVER; forget();

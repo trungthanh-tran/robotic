@@ -43,7 +43,7 @@ const E2E = (() => {
         M.hopMismatch++; M.hopMismatchInfo = 'screen "' + s.oled[1] + '" vs status ' + S.hopper + '/' + S.nOrange + '/' + S.nGreen;
       }
     }
-    // the robot's own clock vs the page clock (it starts at the first input; +1.5 s after a restart)
+    // the robot's own clock vs the page clock (it starts at the first input; 0..1 s ahead after a restart)
     if (s.phase === 'run' && S.matchState === 'run') {
       const d = (180 - s.phaseT) - S.secondsLeft;
       if (Math.abs(d) > Math.abs(M.timerDiffMax)) M.timerDiffMax = d;

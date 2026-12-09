@@ -128,7 +128,7 @@ module.exports = {
       E.collect({ colour: 'any', count: 7, until: 95, area: upper });
       s = E.st();
       const real = s.robot.hopper.slice();
-      E.click('btnBrownout'); E.wait(0.6);
+      E.click('btnBrownout'); E.wait(1.6);   // board off 1 s (SIM_BOOT_MS), then soft start
       s = E.st();
       E.check('brown-out: timer resumed', s.status.resumed && s.status.matchState === 'run' && E.logged('match resumed after a restart').length === 1);
       E.check('brown-out: profile 2 (green, collect all) restored', s.status.profile === 2 && !s.status.targetOrange && !s.status.sortAtIntake && E.logged('settings restored: P2 target GR sort off').length === 1,
@@ -215,7 +215,7 @@ module.exports = {
       E.waitUntil(170);
       const bar = E.st().robot.barS;
       const fromBo = E.logs().length;
-      E.click('btnBrownout'); E.wait(0.6);
+      E.click('btnBrownout'); E.wait(1.6);   // board off 1 s (SIM_BOOT_MS), then soft start
       s = E.st();
       E.check('brown-out while hanging: still hanging, climb mode on, drive locked', s.status.lifted && s.status.climbMode && E.logged('climb: still hanging after a restart').length === 1);
       E.wait(0.5);

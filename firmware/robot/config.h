@@ -247,7 +247,11 @@ constexpr uint16_t WARN_END_S   = 175;  // pulses from 0:05 left
 constexpr uint16_t RESET_HOLD_MS = 2000; // SELECT+START held: reset the match (once the timer runs; before it START is quick config)
 // Timer survives a restart: elapsed seconds are saved to EEPROM once per second
 // while the match runs (about 180 one-byte writes per match; EEPROM lasts 100 000).
-constexpr uint16_t RESUME_GAP_MS = 1500 + (HAS_IMU ? IMU_CAL_MS : 0); // time lost while the board restarts (bootloader + start-up + IMU calibration)
+// After a restart the robot counts saved seconds + 1 s (the part of a second since the last
+// write is unknown: count it all) + RESUME_GAP_MS, so it stops 0..1 s early, never late, as long
+// as RESUME_GAP_MS is not shorter than the real restart. Measure it: from the moment power is
+// cut mid-match to the 3 "resumed" rumble pulses (video), best of 3, take the LONGEST.
+constexpr uint16_t RESUME_GAP_MS = 1000 + (HAS_IMU ? IMU_CAL_MS : 0); // board off at a restart (power dip + bootloader + start-up + IMU calibration)
 constexpr uint16_t NV_MATCH_ADDR = 0;    // 3 bytes: magic, seconds, check
 // "Robot hangs" survives a restart too: written once when the lift lockout is
 // reached, erased with the timer. After a resume the drive stays locked.

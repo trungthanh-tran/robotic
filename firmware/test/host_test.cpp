@@ -1859,6 +1859,27 @@ int main() {
     }
   }
 
+  // ---- resume gap tests (restart at any point of a second: never late) ----
+  {
+    puts("resume gap: after a restart the robot is 0..1 s ahead of the field clock, never behind");
+    const int fracs[] = {cfg::LOOP_MS, 500, 1000 - cfg::LOOP_MS};
+    for (int k = 0; k < 3; k++) {
+      run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // fresh match
+      run(pad(0, 1), cfg::LOOP_MS);                          // first input: the field clock starts here
+      uint32_t fieldStart = now_ms;
+      run(pad(), 60000 - cfg::LOOP_MS + fracs[k]);           // 60 s + frac into the match
+      now_ms += cfg::RESUME_GAP_MS;                          // board off exactly as long as measured
+      robot_begin(); run(pad(), 400);
+      float fieldLeft = cfg::MATCH_S - (now_ms - fieldStart) / 1000.0f;
+      float ahead = fieldLeft - robot_status().secondsLeft;  // + = the robot stops early
+      CHECK(robot_status().resumed && ahead >= 0 && ahead <= 1.0f + cfg::LOOP_MS / 1000.0f);
+      run(pad(), (cfg::MATCH_S - 64) * 1000);                // close to the end, then tick by tick
+      while (!robot_status().matchOver && now_ms - fieldStart < cfg::MATCH_S * 1000UL + 2000) run(pad(), cfg::LOOP_MS);
+      CHECK(robot_status().matchOver && now_ms - fieldStart <= cfg::MATCH_S * 1000UL && motor[M_FL] == 0);
+    }
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  }
+
   printf(fails ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", fails);
   return fails ? 1 : 0;
 }

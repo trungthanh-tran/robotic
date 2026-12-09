@@ -1018,4 +1018,25 @@ console.log('(separator)');
   }
 }
 
+// ---- resume gap tests (restart at any point of a second: never late) ----
+{
+  console.log('resume gap: never late after a restart');
+  const C = fw.cfg;
+  check(C.RESUME_GAP_MS === 1000, 'resume gap: RESUME_GAP_MS as config.h (no IMU)');
+  const bootMs = +main.match(/const SIM_BOOT_MS = (\d+)/)[1];
+  check(bootMs <= C.RESUME_GAP_MS, 'resume gap: the simulated restart is not longer than RESUME_GAP_MS');
+  for (const frac of [20, 500, 980]) {
+    restart(0); run(pad(), 400); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+    run(pad(0, 1), 20); const fieldStart = now;
+    run(pad(), 60000 - 20 + frac);
+    restart(C.RESUME_GAP_MS); run(pad(), 400);
+    const ahead = (180 - (now - fieldStart) / 1000) - st().secondsLeft;
+    check(st().resumed && ahead >= 0 && ahead <= 1.02, 'resume gap: ' + frac + ' ms into a second, robot ' + ahead.toFixed(2) + ' s ahead (0..1)');
+    run(pad(), (180 - 64) * 1000);
+    while (st().matchState !== 'over' && now - fieldStart < 182000) run(pad(), 20);
+    check(st().matchState === 'over' && now - fieldStart <= 180000 && motor[0] === 0, 'resume gap: stops before the field 3:00 (' + frac + ' ms)');
+  }
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+}
+
 console.log(fails ? fails + ' FAILED' : 'all checks passed'); process.exit(fails ? 1 : 0);

@@ -96,7 +96,7 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
         <button class="b" id="btnReset">Đặt lại sân</button>
         <button class="b" id="btnPause">Tạm dừng</button>
         <button class="b" id="btnUnplug" aria-pressed="false">Rút tay PS2</button>
-        <button class="b" id="btnBrownout" title="Board khởi động lại giữa trận, như khi pin bị sụt áp">Sụt áp</button>
+        <button class="b" id="btnBrownout" title="Board khởi động lại giữa trận, như khi pin bị sụt áp (board tắt 1 s rồi chạy lại)">Sụt áp</button>
         <button class="b" id="btnColour" aria-pressed="false" title="Cảm biến màu ngừng trả lời giữa trận (lỏng dây I²C). Robot chuyển sang nhả hết theo thời gian">Hỏng cảm biến màu</button>
         <button class="b" id="btnMenu" title="Nút SW trên board: menu cài đặt trước trận. Nhấn nhanh = mục tiếp theo, giữ 0.7 s = đổi giá trị">Nút SW (menu)</button>
       </div>
@@ -217,7 +217,7 @@ const cfg = {
   BATT_WARN_V: 7.0,                      // measured battery below this: rumble every 10 s, "!" on the screen (the simulator board measures it)
   BATT_FILTER_MS: 3000, BATT_HYST_V: 0.1,  // battery reading low-passed (sags under load); "low" clears above BATT_WARN_V + BATT_HYST_V
   // the match timer survives a board restart (saved to EEPROM once per second)
-  RESUME_MATCH_AFTER_RESET: true, RESUME_GAP_MS: 1500, NV_MATCH_ADDR: 0,
+  RESUME_MATCH_AFTER_RESET: true, RESUME_GAP_MS: 1000, NV_MATCH_ADDR: 0,
   NV_CLIMB_ADDR: 3,                      // "robot hangs" record (written once when lifted, erased with the timer)
   NV_SETTINGS_ADDR: 6,                   // profile / target / sorting record (written at the start and on change, restored after a restart)
   // fitted hardware
@@ -994,7 +994,9 @@ const match = {
     if (!cfg.RESUME_MATCH_AFTER_RESET) return;
     const rec = hal_nvRead(cfg.NV_MATCH_ADDR, 3);
     if (!rec || rec[0] !== MATCH_MAGIC || rec[2] !== ((MATCH_MAGIC ^ rec[1] ^ 0xFF) & 0xFF)) return;
-    const elapsed = rec[1] * 1000 + cfg.RESUME_GAP_MS;
+    // whole seconds are saved: up to 1 s since the last write is unknown, count all of it (never stop late),
+    // plus the time the board was off (RESUME_GAP_MS)
+    const elapsed = rec[1] * 1000 + 1000 + cfg.RESUME_GAP_MS;
     if (elapsed >= cfg.MATCH_S * 1000) { this.state = 'over'; this.forget(); hal_log('restart after the match end: outputs stopped'); return; }
     Object.assign(this, { state: 'run', start: now - elapsed, resumed: true, resumeMs: now, savedSec: rec[1] });
     hal_log('match resumed after a restart, ' + Math.floor(cfg.MATCH_S - elapsed / 1000) + ' s left');
@@ -1621,8 +1623,17 @@ function scoreNow() {
 }
 
 // ===================== match flow =====================
-function resetField() { S = newState(); fwPrevHeld = 0; nvMem.fill(0); flash(codeEl.value, true); log('field reset'); render(); }
-function brownout() { log('--- brown-out: the board restarts ---'); flash(codeEl.value, true); }
+function resetField() { bootAt = 0; S = newState(); fwPrevHeld = 0; nvMem.fill(0); flash(codeEl.value, true); log('field reset'); render(); }
+// Brown-out: the board is off for SIM_BOOT_MS (power dip, bootloader, start-up), all outputs off,
+// then the program starts again (robot_begin() resumes the match from the saved record).
+const SIM_BOOT_MS = 1000;
+let bootAt = 0;                      // sim clock (ms) when the restarting board runs again (0: not restarting)
+function brownout() {
+  if (bootAt) return;
+  log('--- brown-out: the board restarts ---');
+  fw = null; S.r.motors = [0,0,0,0]; S.r.roller = S.r.winch = S.r.trav = 0;
+  bootAt = S.clockMs + SIM_BOOT_MS;
+}
 function startMatch() { if (S.phase !== 'ready') return; S.phase = 'setup'; S.phaseT = 0; seedBalls(); log('setup: Human Player opens the dispenser (10 s, robots stay still)'); }
 function togglePause() { S.paused = !S.paused; $('btnPause').textContent = S.paused ? 'Tiếp tục' : 'Tạm dừng'; }
 let fwPrevHeld = 0, fwAcc = 0, last = performance.now();
@@ -1650,6 +1661,7 @@ function simStep(dt) {
   S.clockMs += dt * 1000; fwAcc += dt * 1000;
   while (fwAcc >= 20) {
     fwAcc -= 20;
+    if (bootAt && S.clockMs >= bootAt) { bootAt = 0; if (!flash(codeEl.value, true)) log('--- restart failed: the program does not load ---'); }
     let pad = readPad();
     // before the match only quick-config combos (START + face button) reach the robot
     if (S.phase !== 'run') pad = { lx:0, ly:0, rx:0, held: S.phase === 'ready' && (pad.held & BTN.START) ? pad.held & (BTN.START|BTN.TRI|BTN.CIR|BTN.CRO|BTN.SQU) : 0 };
