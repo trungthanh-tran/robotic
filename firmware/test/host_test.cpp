@@ -924,6 +924,40 @@ int main() {
     CHECK(robot_status().countOff == 0);
   }
 
+  // ---- ball pass measurement tests (LOG_BALL_PASS) ----
+  {
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // new match
+    mechOn = false; tap(B_LEFT); tap(B_R1);          // collect all, intake on
+    logClear();
+    auto lone = [](Ball b, int ms) { ball = b; run(pad(), ms); ball = BALL_NONE; run(pad(), 60); };
+#if LOG_BALL_PASS
+    CHECK(cfg::BALL_PASS_LOG_N == 9);
+    puts("ball pass: each lone ball's time at the sensor is logged");
+    for (int i = 0; i < 9; i++) lone(BALL_ORANGE, 80);   // fills the ring (the flag was on for every test above)
+    CHECK(logCount("ball pass 80 ms (last 9: median 80 min 80 max 80)") >= 1 && logCount("ball pass") == 9);
+    CHECK(HAS_HOPPER_BEAM || robot_status().hopper == 9);   // counting unchanged (beam build: no beam pulses here)
+    puts("ball pass: samples survive a match reset; median / min / max of the last 9");
+    tap(B_R1);
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+    tap(B_LEFT); tap(B_R1); logClear();
+    lone(BALL_GREEN, 100); lone(BALL_ORANGE, 140); lone(BALL_GREEN, 120); lone(BALL_ORANGE, 120); lone(BALL_GREEN, 160);
+    CHECK(logCount("ball pass 100 ms (last 9: median 80 min 80 max 100)") == 1);
+    CHECK(logCount("ball pass 160 ms (last 9: median 100 min 80 max 160)") == 1 && logCount("ball pass") == 5);
+    puts("ball pass: touching balls, a spat ball, roller off: not logged");
+    logClear();
+    ball = BALL_GREEN; run(pad(), 60); ball = BALL_ORANGE; run(pad(), 60); ball = BALL_NONE; run(pad(), 60);
+    ball = BALL_GREEN; run(pad(), 40); run(pad(0, 0, 0, B_SQU), 100); ball = BALL_NONE; run(pad(), 60);
+    tap(B_R1); lone(BALL_ORANGE, 100); tap(B_R1);
+    CHECK(logCount("ball pass") == 0 && (HAS_HOPPER_BEAM || robot_status().hopper == 7));
+#else
+    puts("ball pass: nothing logged without LOG_BALL_PASS");
+    lone(BALL_ORANGE, 120);
+    CHECK(logCount("ball pass") == 0 && (HAS_HOPPER_BEAM || robot_status().hopper == 1));
+#endif
+    tap(B_R1);
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  }
+
   printf(fails ?"\n%d check(s) FAILED\n" : "\nall checks passed\n", fails);
   return fails ? 1 : 0;
 }

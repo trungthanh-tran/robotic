@@ -189,6 +189,7 @@ const cfg = {
   REJECT_MS: 300, HOPPER_CAP: 12, RELEASE_MS_PER_BALL: 250,
   GATE_CLOSED: 0, GATE_OPEN: 70, KEEP_MS: 250, FEED_TIMEOUT_MS: 900, JAM_MS: 1500,
   BALL_PASS_MS: 130,                     // one ball in front of the sensor while pulling in (touching same-colour balls); 0 = off
+  LOG_BALL_PASS: false, BALL_PASS_LOG_N: 9,   // measuring BALL_PASS_MS: log each lone ball's time at the sensor + median/min/max of the last N
   // heading: field-oriented drive + heading hold (HAS_IMU; IMU_CAL_MS / IMU_INVERT are board-driver only)
   FIELD_ORIENTED_AT_START: false, HEADING_HOLD: true, HOLD_KP: 0.02, HOLD_KD: 0.001, HOLD_MAX_W: 0.35,
   HOLD_DEADBAND_DEG: 1.0, HOLD_SETTLE_MS: 300,
@@ -392,6 +393,26 @@ const intake = {
   total() { return this.useBeam() ? this.inHopper : this.nOr + this.nGr; },
   ejected() { return this.nOut; },                           // balls pushed out since the release started
   countOff() { return this.lastOff; },                       // last count check: counted - real (0 = right or never checked)
+  // Measuring BALL_PASS_MS (LOG_BALL_PASS): how long each lone ball is seen at the sensor while the
+  // roller pulls in (gap before and after, no colour change, idle intake the whole time), logged with
+  // the median / min / max of the last BALL_PASS_LOG_N. Kept across match resets (they measure the hardware).
+  passMs: 0, passOk: false, passBuf: [], passAt: 0,
+  passLog(b, last, colourChange, pulling, dtMs) {
+    if (b === BALL_NONE) {
+      if (last !== BALL_NONE && this.passOk && pulling) {        // went into the hopper, gap behind it
+        this.passMs = Math.round(this.passMs);                    // whole ms like the firmware (the simulator clock is fractional)
+        this.passBuf[this.passAt] = this.passMs; this.passAt = (this.passAt + 1) % cfg.BALL_PASS_LOG_N;
+        const s = this.passBuf.slice(0, cfg.BALL_PASS_LOG_N).sort((x, y) => x - y), n = s.length;
+        hal_log('ball pass ' + this.passMs + ' ms (last ' + n + ': median ' + s[n >> 1] + ' min ' + s[0] + ' max ' + s[n - 1] + ')');
+      }
+      this.passOk = false; this.passMs = 0;
+    } else if (last === BALL_NONE) {                             // a ball appears after a gap
+      this.passOk = pulling; this.passMs = dtMs;
+    } else {
+      if (colourChange || !pulling) this.passOk = false;         // touching another ball, or not pulled in
+      if (this.passMs < 60000) this.passMs += dtMs;
+    }
+  },
   countCheck(dOr, dGr) {                                     // keep the difference for the status, log it once if not 0
     const d = dOr + dGr, sg = v => (v >= 0 ? '+' : '') + v;
     this.lastOff = Math.max(-127, Math.min(127, d));
@@ -523,6 +544,7 @@ const intake = {
       else if (this.on) roller = cfg.INTAKE_IN;
     }
     if (!counting) this.visMs = 0;
+    if (cfg.LOG_BALL_PASS) this.passLog(b, last, colourChange, counting && this.lastRoller > 0.1, dtMs);
     this.reconcile(now, !want && b === BALL_NONE && !this.beamWas);
     this.lastBall = b;
     this.lastRoller = roller;

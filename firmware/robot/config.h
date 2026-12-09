@@ -96,6 +96,14 @@ constexpr bool     SORT_AT_INTAKE  = true;  // start-up value; D-pad LEFT toggle
 // them): time one ball stays in front of the sensor while the roller pulls in
 // at INTAKE_IN. Colour seen 1.5x this long = the next ball. 0 = off.
 constexpr uint16_t BALL_PASS_MS    = 130;
+// Measuring BALL_PASS_MS in the pit (docs/quick-config.md): 1 = log how long each
+// lone ball (gap before and after) is seen at the sensor while the roller pulls in,
+// with the median / min / max of the last BALL_PASS_LOG_N. Set BALL_PASS_MS to the
+// median. No effect on the robot's behaviour; 0 for matches (saves RAM and log time).
+#ifndef LOG_BALL_PASS
+#define LOG_BALL_PASS 0
+#endif
+constexpr uint8_t  BALL_PASS_LOG_N = 9;
 
 // ---- Colour classification (calibrate with DEBUG_SERIAL) --------------------
 constexpr uint16_t BALL_MIN_CLEAR = 120;   // below this: no ball in the throat

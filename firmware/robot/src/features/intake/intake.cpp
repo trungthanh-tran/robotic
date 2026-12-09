@@ -80,6 +80,41 @@ static void countCheck(int dOr, int dGr) {
   hal_log(buf);
 }
 
+#if LOG_BALL_PASS
+// Measuring BALL_PASS_MS: how long each lone ball is seen at the sensor while
+// the roller pulls in (gap before and after, no colour change, idle intake the
+// whole time), logged with the median / min / max of the last BALL_PASS_LOG_N.
+// The samples are kept across match resets (they measure the hardware).
+static uint16_t passMs;                         // the current sighting so far
+static bool     passOk;                         // ... is a lone ball pulled in the whole time
+static uint16_t passBuf[cfg::BALL_PASS_LOG_N];  // last samples (ring)
+static uint8_t  passN, passAt;
+static void passLog(Ball b, Ball last, bool colourChange, bool pulling, uint32_t dtMs) {
+  if (b == BALL_NONE) {
+    if (last != BALL_NONE && passOk && pulling) {           // went into the hopper, gap behind it
+      passBuf[passAt] = passMs; passAt = (passAt + 1) % cfg::BALL_PASS_LOG_N;
+      if (passN < cfg::BALL_PASS_LOG_N) passN++;
+      uint16_t s[cfg::BALL_PASS_LOG_N];
+      for (uint8_t i = 0; i < passN; i++) {                 // insertion sort
+        uint16_t v = passBuf[i]; uint8_t j = i;
+        while (j && s[j - 1] > v) { s[j] = s[j - 1]; j--; }
+        s[j] = v;
+      }
+      char buf[64];
+      snprintf(buf, sizeof buf, "ball pass %u ms (last %u: median %u min %u max %u)",
+               (unsigned)passMs, (unsigned)passN, (unsigned)s[passN / 2], (unsigned)s[0], (unsigned)s[passN - 1]);
+      hal_log(buf);
+    }
+    passOk = false; passMs = 0;
+  } else if (last == BALL_NONE) {                           // a ball appears after a gap
+    passOk = pulling; passMs = (uint16_t)dtMs;
+  } else {
+    if (colourChange || !pulling) passOk = false;           // touching another ball, or not pulled in
+    if (passMs < 60000u) passMs += (uint16_t)dtMs;
+  }
+}
+#endif
+
 void reset(const cfg::Profile& pf) {
   isOn = false; tgtOrange = pf.targetOrange; sortIn = pf.sortAtIntake; releasingAll = false;
   nOr = nGr = 0; rejectUntil = releaseAcc = ballSince = jamUntil = phaseSince = 0;
@@ -239,6 +274,9 @@ void update(const Cmd& c, const Tick& t) {
     else if (isOn) roller = cfg::INTAKE_IN;
   }
   if (!counting) visMs = 0;
+#if LOG_BALL_PASS
+  passLog(b, lastBall, colourChange, counting && lastRoller > 0.1f, dtMs);
+#endif
   reconcile(now, want == W_NONE && b == BALL_NONE && !beamWas);
   lastBall = b;
   lastRoller = roller;

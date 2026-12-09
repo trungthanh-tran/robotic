@@ -37,6 +37,7 @@ File: `firmware/robot/config.h`. Sửa, lưu, nạp lại. Trình mô phỏng c�
 | `HAS_BATTERY_SENSE` | 0 | Đặt 1 khi đã lắp cầu phân áp (và BTC cho phép). Rung cảnh báo khi pin < `BATT_WARN_V`. |
 | `RESUME_MATCH_AFTER_RESET` | 1 | Không muốn robot nhớ đồng hồ trận qua lần khởi động lại (board không có EEPROM). Xem [edge-cases.md](edge-cases.md). |
 | `DEBUG_SERIAL` | 1 | In trạng thái mỗi 0.5 s ra Serial Monitor (115200). Để 1 khi tập, có thể để 1 cả khi thi. |
+| `LOG_BALL_PASS` | 0 | (Nằm ở phần Intake.) Đặt 1 chỉ khi đo `BALL_PASS_MS` trong Pit (mục 4). Để 0 khi thi. |
 
 ### Các giá trị hay chỉnh
 
@@ -51,8 +52,8 @@ File: `firmware/robot/config.h`. Sửa, lưu, nạp lại. Trình mô phỏng c�
 | Bóng văng khỏi Fire Zone khi nhả | `INTAKE_RELEASE` | Gần 0 hơn (−0.3) |
 | Phễu chứa được nhiều/ít hơn 12 | `HOPPER_CAP` | Đặt đúng số bóng phễu chứa |
 | Báo kẹt bóng sai (bóng chỉ đi chậm) | `JAM_MS` | Tăng (2000) |
-| Hút 2 bóng cùng màu dính nhau nhưng chỉ đếm 1 | `BALL_PASS_MS` | Đặt bằng thời gian một bóng nằm trước cảm biến khi roller hút (`INTAKE_IN`). Đo: quay video 60 hình/s lúc hút từng bóng một, đếm số hình × 16.7 ms. |
-| Một bóng đi chậm bị đếm thành 2 | `BALL_PASS_MS` | Tăng (bóng thật đi chậm hơn giá trị đặt). Đặt 0 để tắt việc tách bóng. |
+| Hút 2 bóng cùng màu dính nhau nhưng chỉ đếm 1 | `BALL_PASS_MS` | Đặt bằng thời gian một bóng nằm trước cảm biến khi roller hút (`INTAKE_IN`). Đo bằng `LOG_BALL_PASS 1`: xem mục 4. Log `count was N off` với dấu `−` lặp lại cũng là dấu hiệu này. |
+| Một bóng đi chậm bị đếm thành 2 | `BALL_PASS_MS` | Tăng (bóng thật đi chậm hơn giá trị đặt), đo lại theo mục 4. Đặt 0 để tắt việc tách bóng. Log `count was N off` với dấu `+` lặp lại cũng là dấu hiệu này. |
 | "release: hopper empty" khi phễu còn bóng | `FEED_TIMEOUT_MS` | Tăng (1200), hoặc tăng độ dốc đáy phễu |
 | Sau khi khởi động lại, robot dừng sớm hoặc muộn hơn 3:00 thật | `RESUME_GAP_MS` | Đặt bằng thời gian đo được từ lúc mất điện đến khi robot chạy lại (mặc định 1500 ms) |
 | Tự leo dừng trước khi qua vạch | `AUTO_TRAVERSE_MS` | Tăng |
@@ -174,3 +175,22 @@ Sửa một dòng trong `PROFILES`, ví dụ:
 5. Xoá dòng in thô, nạp lại, thử 20 bóng: không được nhầm quả nào.
 
 Nếu cảm biến hay trả về `UNKNOWN`: che chắn ánh sáng ngoài (ống che màu đen quanh cảm biến) và giữ khoảng cách cảm biến–bóng cố định 5–10 mm.
+
+## 4. Đo `BALL_PASS_MS` (đếm bóng cùng màu dính nhau)
+
+Khi không có cảm biến tia (`HAS_HOPPER_BEAM 0`), hai bóng cùng màu dính nhau đi qua cảm biến màu không để lại khe hở. Robot tách chúng theo thời gian: thấy cùng một màu lâu hơn 1.5 × `BALL_PASS_MS` thì đếm thêm một bóng. Vì vậy `BALL_PASS_MS` phải bằng thời gian **một** bóng nằm trước cảm biến khi roller hút ở `INTAKE_IN`. Đo lại khi đổi roller, servo, khe cổ hút hoặc điện áp pin.
+
+1. Trong `config.h` đặt `#define LOG_BALL_PASS 1` (cạnh `BALL_PASS_MS`), giữ `DEBUG_SERIAL 1`, nạp code, mở Serial Monitor 115200.
+2. Bật hút (R1), bật gom hết (D-pad ←) để không bóng nào bị nhổ ra.
+3. Đưa **từng bóng một** vào roller, bóng sau cách bóng trước ít nhất một nhịp (cảm biến phải thấy khoảng trống trước và sau mỗi bóng). Làm ít nhất 9 bóng, cả cam lẫn xanh, như khi hút trên sân (cùng tốc độ tiến của robot).
+4. Mỗi bóng in một dòng:
+   `ball pass 124 ms (last 9: median 122 min 110 max 140)`
+   = bóng vừa rồi nằm trước cảm biến 124 ms; trung vị / nhỏ nhất / lớn nhất của 9 bóng gần nhất (`BALL_PASS_LOG_N`). Không in khi hai bóng dính nhau khác màu, khi bóng bị nhổ ra, khi roller không hút, hoặc khi đang nhả bóng.
+5. Đặt `BALL_PASS_MS` = **median** (làm tròn lên tới 10 ms). Kiểm tra `max` < 1.5 × `BALL_PASS_MS`; nếu không, bóng chậm nhất sẽ bị đếm thành 2: tìm nguyên nhân bóng chậm (roller trượt, khe hẹp) hoặc tăng `BALL_PASS_MS` tới `max` / 1.4.
+6. Đặt lại `LOG_BALL_PASS 0` khi thi (log tốn thời gian Serial và RAM). Việc đo không làm thay đổi cách robot đếm hay hút bóng.
+
+Ghi chú:
+- Nếu lỡ đưa hai bóng cùng màu dính nhau, dòng đó ghi khoảng gấp đôi; trung vị bỏ qua được một vài dòng như vậy.
+- 9 số gần nhất được giữ qua lần reset trận (SELECT + START), mất khi tắt nguồn.
+- Trình mô phỏng: trong tab "Mã robot" đặt `LOG_BALL_PASS: true`, nạp lại, hút bóng: cổ hút mô phỏng giữ bóng 120 ms, log in khoảng 121 ms.
+- Sau đó kiểm tra bằng log `count was N off` mỗi lần nhả hết phễu (xem [error-handling.md](error-handling.md)): không còn lệch là đạt.

@@ -493,4 +493,35 @@ console.log('(separator)');
   check(st().countOff === 0, 'count check: reset clears it');
 }
 
+// ---- ball pass measurement tests (LOG_BALL_PASS) ----
+{
+  console.log('ball pass measurement');
+  const n = s => logs.filter(m => m.includes(s)).length, lone = (col, ms) => { ball = col; run(pad(), ms); ball = 0; run(pad(), 60); };
+  const C = fw.cfg;
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+  mechOn = false; tap(B.LEFT); tap(B.R1); logs = [];       // collect all, intake on
+  check(C.LOG_BALL_PASS === false && C.BALL_PASS_LOG_N === 9, 'ball pass: off by default (as config.h)');
+  lone(1, 120); check(n('ball pass') === 0 && st().hopper === 1, 'ball pass: nothing logged when off');
+  C.LOG_BALL_PASS = true; tap(B.R1);
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400); tap(B.LEFT); tap(B.R1); logs = [];
+  lone(1, 120); check(n('ball pass 120 ms (last 1: median 120 min 120 max 120)') === 1, 'ball pass: first sample: ' + logs.join(' | '));
+  for (let i = 0; i < 8; i++) lone(1, 80);
+  check(n('ball pass 80 ms (last 9: median 80 min 80 max 120)') === 1 && n('ball pass') === 9 && st().hopper === 9, 'ball pass: ring full: ' + logs.slice(-1));
+  lone(1, 80);                                             // the 120 drops out of the ring
+  check(n('ball pass 80 ms (last 9: median 80 min 80 max 80)') === 1, 'ball pass: oldest sample dropped');
+  tap(B.R1);
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);   // samples survive a match reset
+  tap(B.LEFT); tap(B.R1); logs = [];
+  lone(2, 100); lone(1, 140); lone(2, 120); lone(1, 120); lone(2, 160);
+  check(n('ball pass 100 ms (last 9: median 80 min 80 max 100)') === 1 && n('ball pass 160 ms (last 9: median 100 min 80 max 160)') === 1 && n('ball pass') === 5,
+    'ball pass: median / min / max of the last 9: ' + logs.join(' | '));
+  logs = [];
+  ball = 2; run(pad(), 60); ball = 1; run(pad(), 60); ball = 0; run(pad(), 60);
+  ball = 2; run(pad(), 40); run(pad(0,0,0,B.SQU), 100); ball = 0; run(pad(), 60);
+  tap(B.R1); lone(1, 100); tap(B.R1);
+  check(n('ball pass') === 0 && st().hopper === 7, 'ball pass: touching balls, spat ball, roller off: not logged');
+  C.LOG_BALL_PASS = false; tap(B.R1);
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+}
+
 console.log(fails ? fails + ' FAILED' : 'all checks passed'); process.exit(fails ? 1 : 0);
