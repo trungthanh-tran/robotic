@@ -5,8 +5,8 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 ## Robot báo lỗi ở đâu
 
 - **Serial Monitor** (115200 baud, `DEBUG_SERIAL 1`): log sự kiện và một dòng trạng thái mỗi 0.5 s:
-  `pad=1 fs=0 t=142 hop=5(or3 gr2) tgt=OR sort=1 arm=90 climb=0 lift=0 P0`
-  (tay cầm OK, failsafe, giây còn lại, số bóng, màu mục tiêu, lọc màu, góc tay cờ, chế độ leo, đã treo, profile)
+  `pad=1 fs=0 t=142 hop=5(or3 gr2) tgt=OR sort=1 arm=90 climb=1/3 lift=1 P0 imu=1 fo=0 hold=0 ap=0`
+  (tay cầm OK, failsafe, giây còn lại, số bóng, màu mục tiêu, lọc màu, góc tay cờ, chế độ leo / bước tự leo (0 không chạy, 1 chờ móc, 2 kéo, 3 chờ hết lắc, 4 trượt, 5 xong), đã treo, profile, IMU chạy, lái theo sân, đang giữ hướng, bước tự tới núi (0 không chạy, 1 đang tới, 2 căn khoảng cách, 3 đang nhả, 4 xong))
 - **Rung tay cầm**: báo đầy phễu, 0:30, 5 giây cuối, pin yếu (nếu có đo pin), nhận profile.
 - **Trình mô phỏng**: cùng log trong ô "Serial monitor" ở tab "Mã robot".
 
