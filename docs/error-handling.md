@@ -70,7 +70,9 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 | `auto-climb: stopped` | Mất tay cầm (failsafe) hoặc hết giờ khi đang tự leo | Có lại tín hiệu: bấm START để tiếp. |
 | `match over: outputs stopped` | Hết 3:00 | — |
 | `match resumed after a restart, N s left` | Board khởi động lại giữa trận, đồng hồ đã khôi phục (kèm 3 nhịp rung) | Lái tiếp. Sau trận tìm nguyên nhân (thường là pin yếu). Nếu thấy log này trong Pit: giữ SELECT + START 2 s. |
-| `settings restored: P2 target GR sort off` | Board khởi động lại giữa trận: profile, màu mục tiêu và lọc màu khi hút của trận này được khôi phục từ EEPROM (`NV_SETTINGS_ADDR`) | Lái tiếp. Hút đang **tắt** sau khởi động lại: bấm R1. Số đếm bóng về 0 (xem mục lỗi bên dưới). |
+| `settings restored: P2 target GR sort off` | Board khởi động lại giữa trận: profile, màu mục tiêu và lọc màu khi hút của trận này được khôi phục từ EEPROM (`NV_SETTINGS_ADDR`) | Lái tiếp. |
+| `hopper restored: 7 balls (or4 gr3), intake on` | Board khởi động lại giữa trận: số bóng trong phễu (tổng, cam, xanh) và hút bật/tắt được khôi phục từ EEPROM (`NV_HOPPER_ADDR`) | Lái tiếp, nhả như bình thường. |
+| `hopper count lost at the restart: releases run until the hopper is empty` | Board khởi động lại giữa trận nhưng bản ghi phễu hỏng (sụt áp đúng lúc đang ghi) hoặc trước đó robot đã không đếm được (cảm biến màu mất, không có cảm biến chắn tia). Màn hình `hop ?`, hút tắt | Lái tiếp. R2 / R3 / START nhả đúng màu tới khi phễu rỗng (lâu hơn một chút), L2 xả bóng sai màu; `hop ?` mất sau một lần nhả thấy phễu rỗng. Bật lại hút (R1) nếu cần. |
 | `climb: still hanging after a restart, drive locked` | Board khởi động lại khi robot đang treo trên thanh: chế độ leo bật lại, bánh vẫn khoá | Lái tiếp trong chế độ leo (← → trượt, START tự leo tiếp). Không có công tắc đỉnh: robot không tự kéo tời thêm, nếu chưa đủ cao thì giữ ↑. Có công tắc đỉnh: START kéo tiếp tới đỉnh. |
 | `restart after the match end: outputs stopped` | Khởi động lại khi trận đã hết | — |
 | `profile N: tên` | Đã chọn profile | — |
@@ -119,7 +121,7 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 
 | Lỗi | Hậu quả | Phòng tránh |
 |---|---|---|
-| Board khởi động lại giữa trận | Mất ≈ 1.5 s điều khiển, tay cờ về △, hút tắt, số đếm bóng về 0. Đồng hồ được khôi phục (robot vẫn dừng ở 3:00), profile / màu mục tiêu / lọc màu cũng được khôi phục. Bóng còn trong phễu: robot đếm 0 nên R2 / START không nhả (L2 vẫn xả bóng sai màu). | Pin đầy mỗi trận. Không cho nhiều servo MG996R kẹt cùng lúc. Bật lại hút (R1) và dựng tay cờ nếu cần. |
+| Board khởi động lại giữa trận | Mất ≈ 1.5 s điều khiển, tay cờ về △. Đồng hồ được khôi phục (robot vẫn dừng ở 3:00), profile / màu mục tiêu / lọc màu, số bóng trong phễu và hút bật/tắt cũng được khôi phục. Bản ghi phễu hỏng: `hop ?`, hút tắt, lần nhả chạy tới khi phễu rỗng. | Pin đầy mỗi trận. Không cho nhiều servo MG996R kẹt cùng lúc. Dựng tay cờ nếu cần. |
 | Một bánh không quay (đứt dây, hỏng hộp số) | Robot chạy lệch | Kiểm tra 4 hướng trước mỗi trận. Mang động cơ dự phòng (R08 cho phép thay cùng loại). |
 | Cảm biến màu đọc sai do ánh sáng | Nhả nhầm màu, −3 mỗi bóng | Hiệu chỉnh tại sân (quick-config.md §3), ống che sáng. |
 | Công tắc móc hỏng (luôn mở) | Không leo được | Đặt `HAS_HOOK_SWITCH 0` và nạp lại (leo bằng mắt). |

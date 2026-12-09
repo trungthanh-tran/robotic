@@ -71,7 +71,7 @@ Nguyên tắc: **còn chạy được thì không bỏ cuộc, và không bao gi
 | Sự cố | Nhận biết | Làm ngay | Đổi chiến thuật |
 |---|---|---|---|
 | Robot đứng yên, đèn tay cầm nhấp nháy | Mất kết nối PS2 (failsafe) | Đưa tay cầm lại gần, bỏ vật chắn. Robot tự chạy lại khi có tín hiệu. | Nếu mất > 10 s: báo đồng đội gánh phần leo |
-| Robot khởi động lại giữa trận (sụt áp) | Mọi thứ dừng ≈ 1.5 s, tay cờ về △, tay cầm rung 3 nhịp | Lái tiếp ngay: đồng hồ trận đã được khôi phục, robot vẫn tự dừng ở 3:00. Bật lại hút (R1). Đang treo thì robot nhớ là đang treo (bánh vẫn khoá, chế độ leo bật). | Bớt dùng nhiều servo cùng lúc (không vừa hút vừa nâng tay cờ) |
+| Robot khởi động lại giữa trận (sụt áp) | Mọi thứ dừng ≈ 1.5 s, tay cờ về △, tay cầm rung 3 nhịp | Lái tiếp ngay: đồng hồ trận, profile, số bóng trong phễu và hút bật/tắt đã được khôi phục, robot vẫn tự dừng ở 3:00. Màn hình `hop ?`: robot không biết số bóng, nhả vẫn được (chạy tới khi phễu rỗng). Đang treo thì robot nhớ là đang treo (bánh vẫn khoá, chế độ leo bật). | Bớt dùng nhiều servo cùng lúc (không vừa hút vừa nâng tay cờ) |
 | Một bánh không quay | Robot chạy lệch, xoay vòng | Dùng L1 (chậm 30 %) để còn điều khiển được | Chuyển sang leo sớm hoặc đứng chắn ở vị trí có ích |
 | Bóng kẹt cổ hút | Log `intake jam`, roller quay ngược lặp lại | Giữ □ để nhổ hết, rồi hút lại | — |
 | Phễu toàn bóng sai màu | Chip màu, bóng không ra khi giữ R2 | Chạy về khu xuất phát, giữ L2 xả | — |

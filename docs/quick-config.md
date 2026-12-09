@@ -72,7 +72,8 @@ Khi cảm biến màu mất (log `colour sensor lost`), robot tự chuyển sang
 | Một bóng đi chậm bị đếm thành 2 | `BALL_PASS_MS` | Tăng (bóng thật đi chậm hơn giá trị đặt), đo lại theo mục 4. Đặt 0 để tắt việc tách bóng. Log `count was N off` với dấu `+` lặp lại cũng là dấu hiệu này. |
 | "release: hopper empty" khi phễu còn bóng | `FEED_TIMEOUT_MS` | Tăng (1200), hoặc tăng độ dốc đáy phễu |
 | Sau khi khởi động lại, robot dừng sớm hoặc muộn hơn 3:00 thật | `RESUME_GAP_MS` | Đặt bằng thời gian đo được từ lúc mất điện đến khi robot chạy lại (mặc định 1500 ms) |
-| Bản ghi EEPROM đè lên dữ liệu khác của đội | `NV_MATCH_ADDR` (3 byte, mặc định 0), `NV_CLIMB_ADDR` (3 byte "đang treo", mặc định 3), `NV_SETTINGS_ADDR` (3 byte profile / màu mục tiêu / lọc màu, mặc định 6) | Dời sang vùng trống; các bản ghi không được chồng lên nhau. ThingBot chỉ có 64 byte. |
+| Bản ghi EEPROM đè lên dữ liệu khác của đội | `NV_MATCH_ADDR` (3 byte, mặc định 0), `NV_CLIMB_ADDR` (3 byte "đang treo", mặc định 3), `NV_SETTINGS_ADDR` (3 byte profile / màu mục tiêu / lọc màu, mặc định 6), `NV_HOPPER_ADDR` (6 byte số bóng trong phễu + hút bật, mặc định 9) | Dời sang vùng trống; các bản ghi không được chồng lên nhau. ThingBot chỉ có 64 byte. |
+| Vòng lặp bị chậm khi bóng vào phễu (mỗi lần số bóng đổi robot ghi EEPROM ≈ 3–7 ms trên Mega) | `HOPPER_SAVE_MS` | Mặc định 0 = ghi ngay mỗi lần đổi (sụt áp ngay sau khi đếm một bóng vẫn không mất bóng đó). Đặt 250: ghi tối đa 4 lần/giây, nhưng bóng đếm trong 250 ms trước khi sụt áp có thể bị mất khỏi số đếm |
 | Tự leo dừng trước khi qua vạch | `AUTO_TRAVERSE_MS` | Tăng |
 | Tự leo chưa nhấc bánh khỏi sàn | `AUTO_LIFT_MS`, `LIFT_LOCKOUT_MS` | Tăng |
 | Tự leo báo `hook not on the bar` dù móc đã vào | `AUTO_SEAT_TIMEOUT_MS`, `AUTO_SEAT_MS` | Tăng thời gian chờ; giảm `AUTO_SEAT_MS` nếu công tắc rung nhiều |
