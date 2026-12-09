@@ -1025,6 +1025,7 @@ function updateStatus(now) {
   Object.assign(st, { climbMode: climb.mode, lifted: climb.lifted(), targetOrange: intake.targetOrange,
     sortAtIntake: intake.sortAtIntake, profile: match.profile, hopper: intake.total(),
     nOrange: intake.nOr, nGreen: intake.nGr, countOff: intake.countOff(), armDeg: arm.now, matchState: match.state,
+    countUnknown: !intake.countKnown(), colourUnknown: !intake.colourKnown(),   // "hop ?" / "or? gr?"
     resumed: match.resumed, secondsLeft: match.secondsLeft(now) });
   st.fieldOriented = heading.fieldOriented(); st.headingHold = heading.holding(); st.imuOk = heading.ok();
   st.approachPhase = approach.phase;
@@ -1062,6 +1063,7 @@ function robot_begin() {
 }
 // Status screen text, one row (at most 21 characters):
 //   0 "2:31 RUN  P0 OR sort"  1 "hop 5 or3 gr2 7.4V +1" (battery if measured, "!" = low; last count check if off and it fits)  2 "climb ON SETTLE hang"  3 "imu ok FO H ap HOLD"
+//   (row 1 "hop ?" when the robot cannot count: no colour sensor or lost, no beam; "hop 4 or? gr?" with the beam total only)
 //   (row 3 while the settings menu is open: "> P1 fire runner" / "> target GR" / "> sort ON")
 function statusLine(s, row) {
   const CLIMB = ['-', 'SEAT', 'LIFT', 'SETTLE', 'TRAV', 'DONE'], APPR = ['-', 'GO', 'HOLD', 'REL', 'DONE'];
@@ -1072,7 +1074,7 @@ function statusLine(s, row) {
     t = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + ' ' + state.padEnd(4) + ' P' + s.profile + ' ' +
         (s.targetOrange ? 'OR' : 'GR') + ' ' + (s.sortAtIntake ? 'sort' : 'all');
   } else if (row === 1) {
-    t = 'hop ' + s.hopper + ' or' + s.nOrange + ' gr' + s.nGreen;
+    t = s.countUnknown ? 'hop ?' : s.colourUnknown ? 'hop ' + s.hopper + ' or? gr?' : 'hop ' + s.hopper + ' or' + s.nOrange + ' gr' + s.nGreen;
     if (s.battVolts > 0) { const dv = Math.floor(s.battVolts * 10 + 0.5); t += ' ' + Math.floor(dv / 10) + '.' + (dv % 10) + 'V' + (s.battLow ? '!' : ''); }
     if (s.countOff) { const o = ' ' + (s.countOff > 0 ? '+' : '') + s.countOff; if (t.length + o.length <= 21) t += o; }   // count error last, only if it fits whole
   }
@@ -1650,7 +1652,8 @@ function hud() {
   $('bd').innerHTML = rows.map(([a, b]) => '<tr><td>' + a + '</td><td>' + b + '</td></tr>').join('');
   const st = fw ? fw.status() : {};
   const real = S.r.hopper.concat(S.r.throat ? [S.r.throat] : []), ro = real.filter(c => c === 'or').length;
-  $('hop').textContent = ro + ' cam + ' + (real.length - ro) + ' xanh · đếm ' + (st.nOrange ?? '?') + ' + ' + (st.nGreen ?? '?') +
+  $('hop').textContent = ro + ' cam + ' + (real.length - ro) + ' xanh · đếm ' +
+    (st.countUnknown ? '? (robot không đếm được)' : st.colourUnknown ? st.hopper + ' (không biết màu)' : (st.nOrange ?? '?') + ' + ' + (st.nGreen ?? '?')) +
     (st.countOff ? ' · lần kiểm tra trước lệch ' + (st.countOff > 0 ? '+' : '') + st.countOff : '');
   $('tgt').innerHTML = (st.targetOrange === false ? '<i class="dot" style="background:var(--gr)"></i>Xanh' : '<i class="dot" style="background:var(--or)"></i>Cam') +
     (st.sortAtIntake === false ? ' · gom hết' : ' · lọc màu') + ' · P' + (st.profile ?? 0);

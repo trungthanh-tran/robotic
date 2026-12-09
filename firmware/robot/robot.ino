@@ -29,6 +29,8 @@
 // climb = climb mode / auto-climb phase (0 idle, 1 seat, 2 lift, 3 settle, 4 traverse, 5 done),
 // imu = IMU working, fo = field-oriented drive, hold = heading hold correcting,
 // ap = approach phase (0 idle, 1 approach, 2 hold, 3 release, 4 done),
+// hop = ? when the robot cannot count (no colour sensor or it was lost, no beam), N(or? gr?) when
+// only the beam total is known,
 // off = last count check, counted - real (0 = right or not checked yet; see "count was N off"),
 // bat = battery volts ("-" = not measured, "!" = below BATT_WARN_V),
 // menu = settings menu item shown (0 closed, 1 profile, 2 target colour, 3 sort at intake).
@@ -57,10 +59,14 @@ void loop() {
   if (now - lastPrint >= 500) {
     lastPrint = now;
     const Status& s = robot_status();
-    char buf[160], bat[16] = "-";
+    char buf[160], bat[16] = "-", hop[16] = "?";       // hop=? : the robot cannot count (no colour sensor / lost, no beam)
+    if (!s.countUnknown) {
+      if (s.colourUnknown) snprintf(hop, sizeof hop, "%d(or? gr?)", s.hopper);
+      else snprintf(hop, sizeof hop, "%d(or%d gr%d)", s.hopper, s.nOrange, s.nGreen);
+    }
     if (s.battVolts > 0) { int dv = (int)(s.battVolts * 10 + 0.5f); snprintf(bat, sizeof bat, "%d.%d%s", dv / 10, dv % 10, s.battLow ? "!" : ""); }
-    snprintf(buf, sizeof buf, "pad=%d fs=%d t=%d hop=%d(or%d gr%d) off=%d tgt=%s sort=%d arm=%d climb=%d/%d lift=%d P%d imu=%d fo=%d hold=%d ap=%d bat=%s menu=%d",
-             s.padOk, s.failsafe, (int)s.secondsLeft, s.hopper, s.nOrange, s.nGreen, s.countOff,
+    snprintf(buf, sizeof buf, "pad=%d fs=%d t=%d hop=%s off=%d tgt=%s sort=%d arm=%d climb=%d/%d lift=%d P%d imu=%d fo=%d hold=%d ap=%d bat=%s menu=%d",
+             s.padOk, s.failsafe, (int)s.secondsLeft, hop, s.countOff,
              s.targetOrange ? "OR" : "GR", s.sortAtIntake, (int)s.armDeg, s.climbMode, s.climbPhase, s.lifted, s.profile,
              s.imuOk, s.fieldOriented, s.headingHold, s.approachPhase, bat, s.menuItem);
     hal_log(buf);

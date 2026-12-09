@@ -772,4 +772,26 @@ console.log('(separator)');
   run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
 }
 
+// ---- hop ? tests (status when the robot cannot count) ----
+{
+  console.log('hop ?');
+  const s = { hopper: 0, battVolts: -1, countOff: 0, countUnknown: true }, L = () => fw.statusLine(s, 1), C = fw.cfg;
+  check(L() === 'hop ?', 'hop ?: cannot count');
+  Object.assign(s, { battVolts: 7.36, countOff: 2 }); check(L() === 'hop ? 7.4V +2', 'hop ?: with battery and count error: ' + L());
+  Object.assign(s, { countUnknown: false, colourUnknown: true, hopper: 12, nOrange: 12, countOff: 0 }); check(L() === 'hop 12 or? gr? 7.4V', 'hop ?: beam total only: ' + L());
+  s.battVolts = -1; check(L() === 'hop 12 or? gr?', 'hop ?: beam total only, no battery');
+  colourOk = true; run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);   // new match
+  check(!st().countUnknown && !st().colourUnknown, 'hop ?: sensor fitted, counts known');
+  colourOk = false; run(pad(), 100 + 4 * C.DISPLAY_MS);
+  check(st().countUnknown && st().colourUnknown && screen[1] === 'hop ?', 'hop ?: colour sensor lost: ' + screen[1]);
+  colourOk = true; run(pad(), C.COLOUR_RECOVER_MS + 100 + 4 * C.DISPLAY_MS);
+  check(!st().countUnknown && screen[1] === 'hop 0 or0 gr0', 'hop ?: back to numbers: ' + screen[1]);
+  C.HAS_COLOUR_SENSOR = false; run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400 + 4 * C.DISPLAY_MS);
+  check(st().countUnknown && screen[1] === 'hop ?', 'hop ?: no colour sensor, no beam');
+  C.HAS_HOPPER_BEAM = true; run(pad(), 4 * C.DISPLAY_MS);
+  check(!st().countUnknown && st().colourUnknown && screen[1] === 'hop 0 or? gr?', 'hop ?: no colour sensor, beam: ' + screen[1]);
+  C.HAS_HOPPER_BEAM = false; C.HAS_COLOUR_SENSOR = true;
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+}
+
 console.log(fails ? fails + ' FAILED' : 'all checks passed'); process.exit(fails ? 1 : 0);

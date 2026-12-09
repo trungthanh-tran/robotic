@@ -1393,6 +1393,37 @@ int main() {
   }
 #endif
 
+  // ---- hop ? tests (status when the robot cannot count) ----
+  {
+    puts("hop ?: row 1 shows ? when the robot cannot count, or? gr? with the beam total only");
+    Status s = {};
+    s.hopper = 0; s.battVolts = -1; s.countUnknown = true;
+    char l[22];
+    statusLine(s, 1, l, sizeof l); CHECK(strcmp(l, "hop ?") == 0);
+    s.battVolts = 7.36f; s.countOff = 2; statusLine(s, 1, l, sizeof l); CHECK(strcmp(l, "hop ? 7.4V +2") == 0);
+    s.countUnknown = false; s.colourUnknown = true; s.hopper = 12; s.nOrange = 12; s.countOff = 0;
+    statusLine(s, 1, l, sizeof l); CHECK(strcmp(l, "hop 12 or? gr? 7.4V") == 0);
+    s.battVolts = -1; statusLine(s, 1, l, sizeof l); CHECK(strcmp(l, "hop 12 or? gr?") == 0);
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // new match
+    CHECK(robot_status().countUnknown == (!HAS_COLOUR_SENSOR && !HAS_HOPPER_BEAM));
+    CHECK(robot_status().colourUnknown == !HAS_COLOUR_SENSOR);
+#if HAS_COLOUR_SENSOR
+    puts("hop ?: the colour sensor lost shows ? (or? gr? with the beam), back to numbers when it returns");
+    colourHealthy = false; run(pad(), 100);
+    CHECK(robot_status().countUnknown == !HAS_HOPPER_BEAM && robot_status().colourUnknown);
+#if HAS_DISPLAY
+    run(pad(), 4 * cfg::DISPLAY_MS);
+    CHECK(strcmp(screen[1], HAS_HOPPER_BEAM ? "hop 0 or? gr?" : "hop ?") == 0);
+#endif
+    colourHealthy = true; run(pad(), cfg::COLOUR_RECOVER_MS + 100);    // hopper empty since the reset: back
+    CHECK(!robot_status().countUnknown && !robot_status().colourUnknown);
+#if HAS_DISPLAY
+    run(pad(), 4 * cfg::DISPLAY_MS);
+    CHECK(strcmp(screen[1], "hop 0 or0 gr0") == 0);
+#endif
+#endif
+  }
+
   printf(fails ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", fails);
   return fails ? 1 : 0;
 }
