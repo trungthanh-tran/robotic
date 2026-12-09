@@ -7,6 +7,15 @@ Version = `VERSION` file = `FW_VERSION` in `firmware/robot/config.h`. The robot 
 - MINOR: new feature or setting.
 - PATCH: fix or tuning.
 
+## 0.3.0 (2026-12-09)
+
+- Board interface: `class Board` (`hal/board.h`) with optional parts; pin-table boards subclass `PinTableBoard`; reusable part drivers in `hal/drivers/` (PS2, H-bridge motor, servo, TCS34725, EEPROM, MPU6050, VL53L0X). Replaces `hal_common.cpp`.
+- Feature interface: every feature has `reset / update / stop` (+ optional `assist` for driver aids), listed once in `core/features.cpp` (`FEATURES` in the simulator).
+- Hopper ball count: a colour change counts a new ball; optional IR break-beam at the hopper entrance (`HAS_HOPPER_BEAM`) gives the exact total, with a fallback if the beam fails.
+- Heading (`HAS_IMU`, MPU6050): field-oriented drive (L3 toggles), heading zero (D-pad RIGHT), heading hold while translating. `RESUME_GAP_MS` includes the IMU calibration time.
+- Approach macro (`HAS_DISTANCE`, VL53L0X): hold R3 to drive to the mountain, stop at `APPROACH_TARGET_MM`, release the target colour; release R3 or push the stick to abort.
+- New HAL: `hal_headingDeg()`, `hal_distanceMm()`; buttons L3 / R3. Simulator: distance raycast, L3/R3 on keys Z / X and touch buttons.
+
 ## 0.2.0 (2026-12-09)
 
 - The match timer survives a board restart (brown-out): elapsed seconds are saved to EEPROM once per second and resumed at boot, so the robot still stops at 3:00. Three rumble pulses signal a resume.

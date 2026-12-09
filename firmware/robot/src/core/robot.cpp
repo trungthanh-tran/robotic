@@ -9,6 +9,7 @@
 #include "../features/arm/arm.h"
 #include "../features/climb/climb.h"
 #include "../features/match/match.h"
+#include "../features/heading/heading.h"
 #include "../features/approach/approach.h"
 
 static Status   st;
@@ -34,6 +35,7 @@ static void updateStatus(uint32_t now) {
   st.armDeg = arm::angle();
   st.approachPhase = approach::phase();
   for (uint8_t i = 0; i < 4; i++) st.wheel[i] = drive::wheel(i);
+  st.fieldOriented = heading::fieldOriented(); st.headingHold = heading::holding();
 }
 
 void robot_reset() {

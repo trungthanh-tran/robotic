@@ -13,7 +13,7 @@
 #pragma once
 #include <stdint.h>
 
-#define FW_VERSION "0.2.0"   // keep in step with /VERSION and CHANGELOG.md
+#define FW_VERSION "0.3.0"   // keep in step with /VERSION and CHANGELOG.md
 
 #define BOARD_MEGA     1   // Arduino Mega 2560 + 2x TB6612FNG + PS2 receiver
 #define BOARD_THINGBOT 2   // ThingBot (required at the National Final)
@@ -101,7 +101,19 @@ constexpr bool HOPPER_BEAM_ACTIVE_LOW = true;   // receiver output LOW = beam br
 constexpr int16_t  DIST_MAX_MM = 2000;       // readings above this are "nothing in range"
 
 // ---- Heading: field-oriented drive + heading hold (HAS_IMU) --------------------
-// (settings added by the heading feature)
+// L3 toggles field-oriented drive; D-pad RIGHT sets "forward" (also set at the
+// first driver input after a reset). Heading hold works while translating
+// with no rotation input; never with the stick centred, in climb mode or hanging.
+constexpr bool     FIELD_ORIENTED_AT_START = false;  // field-oriented drive on at match start
+constexpr bool     HEADING_HOLD      = true;    // keep the heading while driving without rotation
+constexpr float    HOLD_KP           = 0.02f;   // w per degree of heading error
+constexpr float    HOLD_KD           = 0.001f;  // w per degree/second of turn rate (damping)
+constexpr float    HOLD_MAX_W        = 0.35f;   // correction limit (w is -1..1)
+constexpr float    HOLD_DEADBAND_DEG = 1.0f;    // smaller errors are ignored (no buzzing)
+constexpr uint16_t HOLD_SETTLE_MS    = 300;     // after a turn: wait, then capture the heading to hold
+// MPU6050 board driver: gyro bias is measured at power-up (robot must be still)
+constexpr uint16_t IMU_CAL_MS        = 500;
+constexpr bool     IMU_INVERT        = false;   // true if the IMU is mounted upside down
 
 // ---- Approach: mountain release macro (HAS_DISTANCE) ---------------------------
 // Hold R3: drive straight at what the front sensor sees, stop at the release
@@ -132,7 +144,7 @@ constexpr uint16_t WARN_END_S   = 175;  // pulses from 0:05 left
 constexpr uint16_t RESET_HOLD_MS = 2000; // SELECT+START held: reset the match (any time)
 // Timer survives a restart: elapsed seconds are saved to EEPROM once per second
 // while the match runs (about 180 one-byte writes per match; EEPROM lasts 100 000).
-constexpr uint16_t RESUME_GAP_MS = 1500; // time lost while the board restarts (bootloader + start-up)
+constexpr uint16_t RESUME_GAP_MS = 1500 + (HAS_IMU ? IMU_CAL_MS : 0); // time lost while the board restarts (bootloader + start-up + IMU calibration)
 constexpr uint16_t NV_MATCH_ADDR = 0;    // 3 bytes: magic, seconds, check
 
 // ---- Quick-config profiles ----------------------------------------------------

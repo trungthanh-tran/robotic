@@ -31,6 +31,7 @@ File: `firmware/robot/config.h`. Sửa, lưu, nạp lại. Trình mô phỏng c�
 | `HAS_COLOUR_SENSOR` | 1 | Chưa lắp cảm biến màu. Khi đó nhả bóng theo thời gian (`RELEASE_MS_PER_BALL`) và không lọc màu được. |
 | `HAS_HOOK_SWITCH` | 1 | Chưa lắp công tắc trong móc. Khi đó tời chạy mà không cần biết móc đã chạm thanh chưa: cẩn thận. |
 | `HAS_DISTANCE` | 0 | Đặt **1** khi đã lắp cảm biến khoảng cách VL53L0X ở mặt trước (xem [layout.md](layout.md)) và cài thư viện **VL53L0X** (Pololu). Bật macro tự tới núi (giữ R3). Trình mô phỏng để sẵn `true`. |
+| `HAS_IMU` | 0 | Đặt 1 khi đã lắp IMU MPU6050 (GY-521) trên bus I²C: bật **lái theo sân** (L3) và **giữ hướng**. Robot phải đứng yên khoảng 0.5 s sau khi bật nguồn để đo sai số con quay. Xem mục "Lái theo sân và giữ hướng" bên dưới. |
 | `HAS_BATTERY_SENSE` | 0 | Đặt 1 khi đã lắp cầu phân áp (và BTC cho phép). Rung cảnh báo khi pin < `BATT_WARN_V`. |
 | `RESUME_MATCH_AFTER_RESET` | 1 | Không muốn robot nhớ đồng hồ trận qua lần khởi động lại (board không có EEPROM). Xem [edge-cases.md](edge-cases.md). |
 | `DEBUG_SERIAL` | 1 | In trạng thái mỗi 0.5 s ra Serial Monitor (115200). Để 1 khi tập, có thể để 1 cả khi thi. |
@@ -77,6 +78,22 @@ Khoảng cách tính từ cảm biến (mặt trước robot) tới thành núi.
 | `APPROACH_RELEASE_MS` | 8000 | Giới hạn thời gian nhả |
 
 Macro không dùng tốc độ của profile và L1: luôn chạy theo các giá trị trên.
+
+### Lái theo sân và giữ hướng (`HAS_IMU 1`)
+
+| Cài đặt | Mặc định | Ý nghĩa | Chỉnh khi |
+|---|---|---|---|
+| `FIELD_ORIENTED_AT_START` | `false` | Lái theo sân bật sẵn khi bắt đầu trận | Người lái đã quen lái theo sân: đặt `true` (L3 vẫn tắt/bật được) |
+| `HEADING_HOLD` | `true` | Giữ hướng khi chạy mà không xoay | Muốn tắt hẳn giữ hướng: `false` |
+| `HOLD_KP` | 0.02 | Lực xoay bù cho mỗi độ lệch | Robot bù chậm, vẫn lệch: tăng (0.03). Robot lắc qua lại: giảm (0.015) |
+| `HOLD_KD` | 0.001 | Hãm theo tốc độ xoay (chống vọt) | Robot vọt quá rồi lắc: tăng (0.002) |
+| `HOLD_MAX_W` | 0.35 | Lực xoay bù tối đa (thang −1..1) | Bị va chạm mà robot không bù nổi: tăng (0.5). Bù quá mạnh, giật: giảm |
+| `HOLD_DEADBAND_DEG` | 1.0 | Lệch nhỏ hơn mức này thì bỏ qua | Bánh rung, kêu khi chạy thẳng: tăng (2) |
+| `HOLD_SETTLE_MS` | 300 | Sau khi thả cần xoay, chờ bấy nhiêu ms rồi mới chốt hướng cần giữ | Robot "giật ngược" sau khi xoay: tăng (400–500) |
+| `IMU_CAL_MS` | 500 | Thời gian đo sai số con quay lúc bật nguồn (robot phải đứng yên). Cộng vào `RESUME_GAP_MS` | Hướng trôi nhanh khi đứng yên: tăng (1000) |
+| `IMU_INVERT` | `false` | IMU lắp úp ngược | Xoay phải mà góc giảm (robot xoay càng lúc càng lệch thêm khi giữ hướng): đặt `true` |
+
+Kiểm tra nhanh sau khi lắp: Serial Monitor phải **không** có dòng `MPU6050 not found`. Bật lái theo sân (L3), xoay robot 90° rồi đẩy cần lên: robot phải chạy ra xa người lái.
 
 ### Tạo profile riêng
 

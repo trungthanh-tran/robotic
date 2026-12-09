@@ -96,6 +96,58 @@ console.log('stick buttons');
 }
 
 // ---- heading feature tests (field-oriented drive + heading hold) go here ----
+console.log('heading: field-oriented drive + heading hold (HAS_IMU on)');
+{
+  const h = fw.FEATURES[0], pf = fw.cfg.PROFILES[0];
+  check(typeof h.assist === 'function' && typeof h.fieldOriented === 'function', 'heading registered first, with an assist');
+  heading = 30; check(fw.cfg.HAS_IMU === false, 'HAS_IMU off by default (as config.h)');
+  h.reset(pf); let c = { vx: 1, vy: 0, w: 0, fieldToggle: true, anyInput: true }; h.assist(c, { now: 0, dtMs: 20, dt: 0.02, profile: pf });
+  check(c.vx === 1 && !h.fieldOriented(), 'no IMU: command unchanged, field-oriented stays off');
+  fw.cfg.HAS_IMU = true;
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);          // fresh match (the last one ended)
+  let tk = { now: now, dtMs: 20, dt: 0.02, profile: pf };
+  const step = (vx, vy, w, toggle = false, zero = false) => {
+    c = { vx, vy, w, fieldToggle: toggle, headingZero: zero, anyInput: !!(vx || vy || w || toggle || zero) };
+    tk.now += 20; h.assist(c, tk);
+  };
+  const near = (a, b) => Math.abs(a - b) < 0.02;
+  heading = 30; h.reset(pf);
+  check(h.ok() && !h.fieldOriented(), 'IMU ok, field-oriented off at start');
+  step(1, 0, 0); check(c.vx === 1 && c.vy === 0, 'robot-oriented by default');
+  step(0, 0, 0, true); check(h.fieldOriented() && near(h.relDeg(), 0), 'L3: on, zero at the first input');
+  heading = 120; step(1, 0, 0.5); check(near(c.vx, 0) && near(c.vy, -1) && c.w === 0.5, '90 deg: stick forward -> strafe left');
+  step(0, 1, 0.5); check(near(c.vx, 1) && near(c.vy, 0), '90 deg: stick right -> forward');
+  heading = -150; step(1, 0, 0.5); check(near(c.vx, -1) && near(c.vy, 0), '180 deg: reversed');
+  heading = 120; step(0, 0, 0, false, true); step(1, 0, 0.5); check(near(c.vx, 1) && near(c.vy, 0), 'D-pad RIGHT re-zeroes');
+  heading = -150; step(0, 0, 0, true); check(!h.fieldOriented(), 'L3: off'); step(1, 0, 0.5); check(c.vx === 1 && c.vy === 0, 'robot-oriented again');
+  heading = 100; step(0, 0, 0.5); step(1, 0, 0); check(c.w === 0 && !h.holding(), 'settling after a turn');
+  for (let i = 0; i < 20; i++) step(1, 0, 0); check(h.holding() && c.w === 0, 'heading captured');
+  heading = 90; step(1, 0, 0); step(1, 0, 0); check(c.w > 0.1 && c.w <= fw.cfg.HOLD_MAX_W, 'hold turns clockwise back');
+  heading = 110; step(1, 0, 0); step(1, 0, 0); check(c.w < -0.1 && c.w >= -fw.cfg.HOLD_MAX_W, 'hold turns anticlockwise back');
+  heading = 160; step(0, 1, 0); step(0, 1, 0); check(c.w === -fw.cfg.HOLD_MAX_W, 'hold clamped');
+  heading = 100.5; step(1, 0, 0); step(1, 0, 0); check(c.w === 0, 'deadband');
+  heading = 140; step(1, 0, 0.3); check(c.w === 0.3 && !h.holding(), 'driver rotation releases the hold');
+  step(1, 0, 0); check(c.w === 0, 'no snap back after a turn');
+  for (let i = 0; i < 20; i++) step(1, 0, 0);
+  heading = 120; step(0, 0, 0); step(0, 0, 0); check(c.vx === 0 && c.vy === 0 && c.w === 0 && !h.holding(), 'no creep with the stick centred');
+
+  console.log('heading: through the robot loop');
+  run(pad(0,0,0,B.L1), 40); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);   // start, then reset: a new match (before a match SELECT+START is quick config)
+  heading = 0; tap(B.L3); check(st().fieldOriented, 'L3 through the loop');
+  heading = 90; run(pad(0, 1), 1000); check(motor[0] < -0.5 && motor[1] > 0.5 && motor[2] > 0.5 && motor[3] < -0.5, 'wheels strafe left at 90 deg');
+  heading = 60; run(pad(), 1500); check(motor.every(m => Math.abs(m) < 0.001), 'no creep at rest');
+  tap(B.RIGHT); run(pad(0, 1), 1000); check(motor[0] > 0.9 && motor[1] > 0.9 && st().headingHold, 'D-pad RIGHT re-zero, hold on');
+  heading = 45; run(pad(0, 1), 300); check(motor[0] + motor[2] - motor[1] - motor[3] > 0.3, 'wheels turn it back clockwise');
+  run(pad(0,0,0,B.L2|B.R2), 40); run(pad(), 40); run(pad(0, 1), 500); heading = 40; run(pad(0, 1), 200);
+  check(st().climbMode && !st().headingHold, 'no hold in climb mode'); tap(B.SELECT);
+  logs = []; heading = NaN; run(pad(0, 1), 1000);
+  check(!st().fieldOriented && motor.every(m => m > 0.9), 'IMU lost: plain forward');
+  check(logs.filter(m => /IMU lost/.test(m)).length === 1, 'IMU lost logged once');
+  heading = 90; run(pad(0, 1), 500); check(!st().fieldOriented && motor.every(m => m > 0.9), 'IMU back but not trusted');
+  tap(B.RIGHT); check(st().fieldOriented, 're-zero: trusted again');
+  heading = NaN; fw.cfg.HAS_IMU = false;
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+}
 
 console.log('(separator)');
 

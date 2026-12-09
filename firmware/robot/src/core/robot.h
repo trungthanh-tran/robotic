@@ -33,6 +33,7 @@ struct Status {
   float armDeg, secondsLeft;
   uint8_t approachPhase;                      // approach::Phase (0 = idle)
   float wheel[4];
+  bool  fieldOriented, headingHold;           // heading feature (IMU)
 };
 
 Cmd  decodePad(const Pad& pad, uint16_t prevHeld, bool climbMode);   // controls.cpp

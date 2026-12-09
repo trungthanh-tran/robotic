@@ -62,6 +62,22 @@ Cột "Kiểm chứng":
 | Robot không vuông góc với thành núi | Cảm biến đo xiên, robot vẫn dừng ở khoảng cách đo được; bóng có thể rơi cạnh núi. Người lái phải quay thẳng trước khi giữ R3. | Chưa |
 | Cảm biến thấy tường sân / robot khác thay vì núi | Macro không phân biệt được: vẫn chạy tới và nhả. Chỉ giữ R3 khi mặt trước nhìn thẳng vào núi. | Chưa |
 
+## Lái theo sân và giữ hướng (IMU)
+
+| Tình huống | Robot làm gì | Kiểm chứng |
+|---|---|---|
+| Không có IMU (`HAS_IMU 0`) hoặc IMU hỏng từ lúc bật nguồn | Bấm L3 chỉ ghi log, robot lái theo robot như bình thường, không giữ hướng. | Test |
+| Bắt đầu trận | Hướng "phía trước" = hướng robot ở lần chạm tay cầm đầu tiên. Đặt robot quay mặt ra xa người lái trong khu xuất phát. | Test |
+| Robot bị đẩy lệch hướng khi đang chạy (không xoay) | Giữ hướng xoay robot về hướng cũ, lực bù tối đa `HOLD_MAX_W`. 20° về lại trong khoảng 1 s (mô phỏng). | Test, Mô phỏng |
+| Người lái vừa xoay xong rồi chạy tiếp | Chờ `HOLD_SETTLE_MS` (0.3 s) rồi mới chốt hướng mới: không giật ngược về hướng trước khi xoay. | Test |
+| Người lái xoay (cần phải) | Thôi giữ hướng ngay, không chống lại người lái. | Test |
+| Thả hết cần khi robot đang lệch hướng | Không xoay, không bò: bánh đứng yên. | Test |
+| Chế độ leo, đang treo, hoặc đang giữ R3 | Không giữ hướng. | Test (chế độ leo) |
+| Mất IMU giữa trận | Về lái theo robot, tắt giữ hướng, log một lần. IMU chạy lại: vẫn lái theo robot cho đến khi người lái bấm D-pad →. | Test |
+| Board khởi động lại giữa trận (có IMU) | Đo lại sai số con quay 0.5 s (`IMU_CAL_MS`, đã cộng vào `RESUME_GAP_MS`). Lái theo sân tắt; "phía trước" chốt lại ở lần chạm cần đầu tiên: bấm D-pad → khi robot quay ra xa người lái rồi mới bật L3. | Chưa |
+| Robot bị xê dịch lúc bật nguồn | Sai số con quay đo sai, hướng trôi nhanh. Tắt/bật lại khi robot đứng yên. | Chưa |
+| Thử trong trình mô phỏng | `HAS_IMU: false` mặc định như `config.h`; đặt `true` trong `cfg` (tab "Mã robot") rồi nạp để thử. IMU mô phỏng không trôi. Chip "Tay cầm" hiện "lái theo sân" khi đang bật. | Mô phỏng |
+
 ## Trận đấu và tay cầm
 
 | Tình huống | Robot làm gì | Kiểm chứng |

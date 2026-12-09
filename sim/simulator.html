@@ -164,6 +164,7 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
 //   drive    = src/features/drive       intake   = src/features/intake
 //   arm      = src/features/arm         climb    = src/features/climb
 //   match    = src/features/match       robot_*  = src/core/robot.cpp
+//   heading  = src/features/heading     (IMU: hal_headingDeg(), yaw degrees, + = clockwise, NaN if none)
 //   approach = src/features/approach
 // HAL: hal_millis(), hal_motor(M_FL..M_RR, -1..1), hal_servoAngle(S_ARM|S_GATE, deg),
 // hal_servoSpeed(S_INTAKE|S_WINCH|S_TRAVERSE, -1..1), hal_hopperBeam(), hal_ballColour() -> BALL_NONE|
@@ -184,6 +185,9 @@ const cfg = {
   INTAKE_IN: 1.0, INTAKE_RELEASE: -0.40, INTAKE_REJECT: -1.0, INTAKE_KEEP: 0.5,
   REJECT_MS: 300, HOPPER_CAP: 12, RELEASE_MS_PER_BALL: 250,
   GATE_CLOSED: 0, GATE_OPEN: 70, KEEP_MS: 250, FEED_TIMEOUT_MS: 900, JAM_MS: 1500,
+  // heading: field-oriented drive + heading hold (HAS_IMU; IMU_CAL_MS / IMU_INVERT are board-driver only)
+  FIELD_ORIENTED_AT_START: false, HEADING_HOLD: true, HOLD_KP: 0.02, HOLD_KD: 0.001, HOLD_MAX_W: 0.35,
+  HOLD_DEADBAND_DEG: 1.0, HOLD_SETTLE_MS: 300,
   // climb
   WINCH_UP: 1.0, TRAVERSE_SPEED: 0.8, LIFT_LOCKOUT_MS: 400,
   AUTO_LIFT_MS: 2500, AUTO_TRAVERSE_MS: 3000,
@@ -243,6 +247,82 @@ const controls = {
     }
     c.anyInput = !!(h || c.vx || c.vy || c.w);
     return c;
+  },
+};
+
+// ===== src/features/heading: IMU field-oriented drive + heading hold (HAS_IMU) =====
+// An assist: rewrites vx / vy / w before any feature runs. Without an IMU (or
+// after it is lost) the command passes through unchanged: robot-oriented drive.
+// Field-oriented (L3): stick forward always drives away from the driver; "forward"
+// is set at the first driver input after a reset and by D-pad RIGHT.
+// Heading hold: while translating with no rotation input, P+D on w keeps the
+// heading captured HOLD_SETTLE_MS after the last turn. Never with the stick
+// centred (no creep), in climb mode, while hanging or while R3 (approach) drives.
+const heading = {
+  wrap180(d) { while (d > 180) d -= 360; while (d < -180) d += 360; return d; },
+  readDeg() { return cfg.HAS_IMU ? hal_headingDeg() : NaN; },
+  reset(pf) {
+    const d = this.readDeg();
+    this.imuOk = d === d;
+    Object.assign(this, { fieldOn: cfg.FIELD_ORIENTED_AT_START, lost: false, hold: false, haveLast: false,
+      zeroPending: true, rel: 0, settleMs: cfg.HOLD_SETTLE_MS });   // re-zero at the first driver input (match start)
+    this.zero = this.target = this.lastDeg = this.imuOk ? d : 0;
+  },
+  stop() { this.hold = false; },
+  update(c, t) {},                                   // nothing to drive: all work is in assist()
+  ok() { return this.imuOk && !this.lost; },
+  fieldOriented() { return this.fieldOn && this.ok(); },
+  holding() { return this.hold; },
+  relDeg() { return this.rel; },
+  assist(c, t) {
+    const d = this.readDeg();
+    if (d !== d) {                                   // no IMU, or it stopped answering
+      if (this.imuOk && !this.lost) { this.lost = true; hal_log('IMU lost: robot-oriented drive, heading hold off'); }
+      this.imuOk = this.hold = this.haveLast = false;
+      if (c.fieldToggle) hal_log(cfg.HAS_IMU ? 'field-oriented drive: IMU not working' : 'field-oriented drive: no IMU (HAS_IMU 0)');
+      return;                                        // command passes through unchanged
+    }
+    this.imuOk = true;
+    if (this.lost) {                                 // readings are back, but the angle may be wrong
+      if (!c.headingZero) {
+        if (c.fieldToggle) hal_log('field-oriented drive: IMU was lost, press D-pad RIGHT to re-zero');
+        this.haveLast = false;
+        return;
+      }
+      this.lost = false;
+      hal_log('IMU back');
+    }
+    if (c.headingZero || (this.zeroPending && c.anyInput)) {
+      this.zero = d; this.zeroPending = false;
+      if (c.headingZero) hal_log('heading zero: robot faces forward');
+    }
+    if (c.fieldToggle) {
+      this.fieldOn = !this.fieldOn;
+      hal_log(this.fieldOn ? 'field-oriented drive ON' : 'field-oriented drive OFF');
+    }
+    const rate = (this.haveLast && t.dt > 0) ? this.wrap180(d - this.lastDeg) / t.dt : 0;   // deg/s, + = clockwise
+    this.lastDeg = d; this.haveLast = true;
+    this.rel = this.wrap180(d - this.zero);
+
+    const moving = c.vx !== 0 || c.vy !== 0;
+    if (this.fieldOn) {                              // stick is field-relative: rotate it by -(heading - zero)
+      const a = this.rel * 0.017453293, cs = Math.cos(a), sn = Math.sin(a), fx = c.vx, fy = c.vy;
+      c.vx = fx * cs + fy * sn;
+      c.vy = fy * cs - fx * sn;
+    }
+
+    // heading hold
+    if (c.w !== 0) { this.settleMs = 0; this.hold = false; return; }   // the driver turns: never fight
+    if (this.settleMs < cfg.HOLD_SETTLE_MS) this.settleMs += t.dtMs;
+    const allowed = cfg.HEADING_HOLD && moving && !c.approach && !climb.mode && !climb.lifted();
+    if (!allowed) { this.hold = false; return; }    // stick centred: no creep
+    if (!this.hold) {
+      if (this.settleMs < cfg.HOLD_SETTLE_MS) return;   // still turning from momentum
+      this.hold = true; this.target = d;
+    }
+    const e = this.wrap180(this.target - d);         // + = must turn clockwise
+    const p = Math.abs(e) < cfg.HOLD_DEADBAND_DEG ? 0 : cfg.HOLD_KP * e;
+    c.w = clampf(p - cfg.HOLD_KD * rate, -cfg.HOLD_MAX_W, cfg.HOLD_MAX_W);
   },
 };
 
@@ -583,6 +663,7 @@ const match = {
 // change the command before any update runs (driver aids). t = {now, dtMs, dt, profile}.
 const FEATURES = [
   // assists (driver aids) go first
+  heading,          // IMU field-oriented drive + heading hold
   approach,                                        // distance-sensor mountain release macro (R3 held)
   climb, arm, intake, drive,
 ];
@@ -595,6 +676,7 @@ function updateStatus(now) {
     sortAtIntake: intake.sortAtIntake, profile: match.profile, hopper: intake.total(),
     nOrange: intake.nOr, nGreen: intake.nGr, armDeg: arm.now, matchState: match.state,
     resumed: match.resumed, secondsLeft: match.secondsLeft(now) });
+  st.fieldOriented = heading.fieldOriented(); st.headingHold = heading.holding();
   st.approachPhase = approach.phase;
 }
 function robot_reset() {
@@ -1107,7 +1189,7 @@ function hud() {
     (st.sortAtIntake === false ? ' · gom hết' : ' · lọc màu') + ' · P' + (st.profile ?? 0);
   $('arm').textContent = Math.round(S.r.armDeg) + '° · cờ ' + ({robot:'trên robot', planted:'đã cắm', dropped:'rơi'}[S.r.flag] || S.r.flag);
   $('clb').textContent = (st.resumed ? 'đồng hồ khôi phục · ' : '') + (st.climbMode ? 'BẬT' : 'tắt') + (S.r.onBar ? ' · trên thanh ' + Math.round(S.r.lift) + ' mm' : (hookContact() ? ' · móc chạm thanh' : ''));
-  $('pad').textContent = unplugged ? 'ĐÃ RÚT (failsafe)' : (st.failsafe ? 'failsafe' : padName) + (fwCrashed ? ' · chương trình lỗi' : '') +
+  $('pad').textContent = unplugged ? 'ĐÃ RÚT (failsafe)' : (st.failsafe ? 'failsafe' : padName) + (st.fieldOriented ? ' · lái theo sân' : '') + (fwCrashed ? ' · chương trình lỗi' : '') +
     (st.approachPhase ? ' · tự tới núi: ' + (['', 'đang tới', 'căn khoảng cách', 'đang nhả', 'xong'][st.approachPhase] || st.approachPhase) : '');
   $('hp').textContent = S.hpStock.or + ' cam · ' + S.hpStock.gr + ' xanh';
 }
@@ -1162,7 +1244,7 @@ $('btnAsk').onclick = async () => {
   setMsg('askMsg', 'Claude đang viết thay đổi…');
   const prompt = 'You edit the program of a school-competition robot (mecanum drive, intake roller with colour sensor, hopper gate, flag arm, climb winch and traverse). ' +
     'The program is JavaScript that mirrors Arduino C++ one-to-one. ' + API +
-    '\nKeep the feature structure (cfg, controls, drive, intake, arm, climb, match objects; every feature has reset(pf), update(c, t), stop(), optional assist(c, t), and is listed in FEATURES; cfg names and code comments stay in English), robot_begin, robot_step, robot_status, the failsafe and the 3:00 stop. No DOM, no async, no imports. Keep the code style C-like so it ports to Arduino.' +
+    '\nKeep the feature structure (cfg, controls, heading, drive, intake, arm, climb, match objects; every feature has reset(pf), update(c, t), stop(), optional assist(c, t), and is listed in FEATURES; cfg names and code comments stay in English), robot_begin, robot_step, robot_status, the failsafe and the 3:00 stop. No DOM, no async, no imports. Keep the code style C-like so it ports to Arduino.' +
     '\n\nCurrent program:\n<<<\n' + codeEl.value + '\n>>>\n\nRequest from the team: ' + want +
     '\n\nReply with JSON only: {"summary": "one or two sentences in Vietnamese on what changed", "js": "the complete new program"}';
   try {
