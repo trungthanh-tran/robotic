@@ -21,6 +21,9 @@ struct Cmd {
   bool winchUp;             // D-pad up held (climb mode)
   int8_t traverse;          // D-pad right/left held: +1 / -1 (climb mode)
   bool autoClimb;           // START pressed (climb mode)
+  bool fieldToggle;         // L3 pressed: field-oriented drive on/off (heading feature)
+  bool headingZero;         // D-pad RIGHT pressed (normal mode): "robot now faces forward"
+  bool approach;            // R3 held: auto-approach the mountain and release (approach feature)
   bool anyInput;            // any stick or button: starts the match timer
 };
 

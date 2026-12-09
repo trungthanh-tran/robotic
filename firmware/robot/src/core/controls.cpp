@@ -24,6 +24,8 @@ Cmd decodePad(const Pad& p, uint16_t prevHeld, bool climb) {
   c.armUp = pr & B_TRI;
   c.armPlant = pr & B_CRO;
   c.armStow = pr & B_CIR;
+  c.fieldToggle = pr & B_L3;
+  c.approach = h & B_R3;                     // dead-man: the macro runs only while held
   if (climb) {
     c.winchUp = h & B_UP;
     c.traverse = (h & B_RIGHT) ? 1 : ((h & B_LEFT) ? -1 : 0);
@@ -36,6 +38,7 @@ Cmd decodePad(const Pad& p, uint16_t prevHeld, bool climb) {
     c.releaseAll = pr & B_START;
     c.targetToggle = pr & B_SELECT;
     c.armTrim = (pr & B_UP) ? 1 : ((pr & B_DOWN) ? -1 : 0);
+    c.headingZero = pr & B_RIGHT;
   }
   c.anyInput = h || c.vx || c.vy || c.w;
   return c;

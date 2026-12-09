@@ -1,10 +1,12 @@
 // config.h - QUICK CONFIG. Board choice, fitted hardware and every tuning
 // value, grouped by feature. This is the only file most teams need to edit.
 //
-// To move to ThingBot: change BOARD below, then fill in the pin table in
-// src/hal/boards/thingbot.cpp. If you have working code for the board
-// instead of a pin list, choose BOARD_CUSTOM and wrap it in
-// src/hal/boards/custom.cpp. No other file needs to change.
+// Boards: every board implements the Board interface (src/hal/board.h).
+//   Plain pins (any Arduino, ThingBot):  a pin table, see src/hal/boards/mega.cpp
+//   Some parts via a vendor library:     subclass PinTableBoard, override those parts
+//   Board with its own code / library:   subclass Board, see src/hal/boards/custom.cpp
+// To add a board: copy a board file, give it a new number below, select it here.
+// No file outside src/hal/ changes.
 //
 // The browser simulator copies these values into the `cfg` object at the top
 // of its program. Keep the two in sync when you tune.
@@ -16,15 +18,31 @@
 #define BOARD_MEGA     1   // Arduino Mega 2560 + 2x TB6612FNG + PS2 receiver
 #define BOARD_THINGBOT 2   // ThingBot (required at the National Final)
 #define BOARD_CUSTOM   3   // any board, through its own code (boards/custom.cpp)
+// your own boards: 10 and up, e.g.  #define BOARD_THINGBOT_V2 10
 
 #ifndef BOARD
 #define BOARD BOARD_MEGA
 #endif
 
 // ---- Optional hardware (set to 0 if not fitted) ---------------------------
+#ifndef HAS_COLOUR_SENSOR
 #define HAS_COLOUR_SENSOR 1   // TCS34725 at the intake throat (I2C)
+#endif
+#ifndef HAS_HOOK_SWITCH
 #define HAS_HOOK_SWITCH   1   // microswitch inside the climb hook
+#endif
+#ifndef HAS_HOPPER_BEAM
+#define HAS_HOPPER_BEAM   0   // IR break-beam at the hopper entrance: exact ball count
+#endif
+#ifndef HAS_IMU
+#define HAS_IMU           0   // yaw sensor (e.g. MPU6050 / BNO055): field-oriented drive, heading hold
+#endif
+#ifndef HAS_DISTANCE
+#define HAS_DISTANCE      0   // front distance sensor (e.g. VL53L0X): mountain approach macro
+#endif
+#ifndef HAS_BATTERY_SENSE
 #define HAS_BATTERY_SENSE 0   // Mega only: divider 20k/10k into A0 (ask BTC first)
+#endif
 #define DEBUG_SERIAL      1   // print status at 115200 baud
 #define RESUME_MATCH_AFTER_RESET 1  // a board restart mid-match (brown-out) resumes the match timer
 
@@ -73,6 +91,20 @@ constexpr bool     SORT_AT_INTAKE  = true;  // start-up value; D-pad LEFT toggle
 constexpr uint16_t BALL_MIN_CLEAR = 120;   // below this: no ball in the throat
 constexpr float    ORANGE_R_OVER_G = 1.25f;
 constexpr float    GREEN_G_OVER_R  = 1.05f;
+
+// ---- Hopper beam (HAS_HOPPER_BEAM) ---------------------------------------------
+// Mount the beam about 12 mm off the ball centre line: two touching balls then
+// leave an 8 mm gap and are counted as two.
+constexpr bool HOPPER_BEAM_ACTIVE_LOW = true;   // receiver output LOW = beam broken (Adafruit-style)
+
+// ---- Front distance sensor (HAS_DISTANCE) ------------------------------------
+constexpr int16_t  DIST_MAX_MM = 2000;       // readings above this are "nothing in range"
+
+// ---- Heading: field-oriented drive + heading hold (HAS_IMU) --------------------
+// (settings added by the heading feature)
+
+// ---- Approach: mountain release macro (HAS_DISTANCE) ---------------------------
+// (settings added by the approach feature)
 
 // ---- Climb (MG996R 360 winch + MG996R 360 traverse) ------------------------
 constexpr float    WINCH_UP        = 1.0f;   // never driven down: ratchet holds

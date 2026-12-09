@@ -1,54 +1,118 @@
 #include "intake.h"
 
+// Ball counting. The colour sensor sits in the throat; the hopper is behind it.
+//  - A ball is counted when it LEAVES the throat towards the hopper (roller
+//    pulling in), not when it is first seen: spat or rejected balls never count.
+//  - A colour change at the sensor is a new ball (two touching balls).
+//  - With HAS_HOPPER_BEAM, an IR break-beam between throat and hopper counts
+//    every crossing (direction from the roller), which gives the exact total;
+//    the colour counts are corrected to match it while the intake is idle.
 namespace intake {
 static bool     isOn, tgtOrange = true, releasingAll, sortIn = cfg::SORT_AT_INTAKE;
-static uint8_t  nOr, nGr;                       // believed hopper contents
+static uint8_t  nOr, nGr;                       // believed colours in the hopper
 static uint32_t rejectUntil, releaseAcc, ballSince, jamUntil, phaseSince;
-static Ball     lastBall = BALL_NONE, ejectCol = BALL_NONE;
+static Ball     lastBall = BALL_NONE, ejectCol = BALL_NONE, lastSeen = BALL_ORANGE;
 enum RelPhase : uint8_t { R_FEED, R_EJECT, R_KEEP };
 static RelPhase relPhase;
 static uint8_t  keepStreak;
 static bool     relDone;                        // latched until the button is let go
+static float    lastRoller;                     // roller command of the previous tick
+// hopper beam
+static uint8_t  inHopper;                       // beam count
+static bool     beamWas, beamSeen, beamFailed;
+static int8_t   beamDir;                        // roller direction when the ball started crossing
+static uint8_t  sensorEntries;                  // entries counted by the sensor, for the beam self-check
+static uint32_t idleSince, beamSince;
 enum Want : uint8_t { W_NONE, W_TARGET, W_WRONG };
 
+static bool useBeam() { return HAS_HOPPER_BEAM && !beamFailed; }
 static Ball targetBall() { return tgtOrange ? BALL_ORANGE : BALL_GREEN; }
 static bool matches(Ball b, Want w) { return w == W_TARGET ? b == targetBall() : b != targetBall(); }
 static uint8_t remaining(Want w) {
   if (w == W_TARGET) return tgtOrange ? nOr : nGr;
   return tgtOrange ? nGr : nOr;
 }
+static void countUp(Ball b) { if (b == BALL_GREEN) nGr++; else nOr++; }   // UNKNOWN counts as orange
 static void countDown(Ball b) {
   if (b == BALL_ORANGE && nOr) nOr--;
   else if (b == BALL_GREEN && nGr) nGr--;
   else if (b == BALL_UNKNOWN) { if (nOr) nOr--; else if (nGr) nGr--; }
+  else if (nOr) nOr--; else if (nGr) nGr--;       // colour already at 0: count was low
 }
 
-uint8_t total() { return nOr + nGr; }
+uint8_t total() { return useBeam() ? inHopper : nOr + nGr; }
 bool targetOrange() { return tgtOrange; }
 bool sortAtIntake() { return sortIn; }
 bool on() { return isOn; }
 uint8_t nOrange() { return nOr; }
 uint8_t nGreen() { return nGr; }
+bool beamOk() { return useBeam(); }
 
-void reset(bool targetOrange_, bool sortAtIntake_) {
-  isOn = false; tgtOrange = targetOrange_; sortIn = sortAtIntake_; releasingAll = false;
+void reset(const cfg::Profile& pf) {
+  isOn = false; tgtOrange = pf.targetOrange; sortIn = pf.sortAtIntake; releasingAll = false;
   nOr = nGr = 0; rejectUntil = releaseAcc = ballSince = jamUntil = phaseSince = 0;
-  lastBall = ejectCol = BALL_NONE; relPhase = R_FEED; keepStreak = 0; relDone = false;
+  lastBall = ejectCol = BALL_NONE; lastSeen = BALL_ORANGE; relPhase = R_FEED; keepStreak = 0; relDone = false;
+  lastRoller = 0; inHopper = 0; beamWas = beamSeen = beamFailed = false; beamDir = 0; sensorEntries = 0; idleSince = beamSince = 0;
 }
 
 void stop() { hal_servoSpeed(S_INTAKE, 0); }
 
-void update(const Cmd& c, uint32_t now, uint32_t dtMs) {
+// Beam edge: a ball finished crossing between throat and hopper.
+static void beamUpdate(uint32_t now) {
+#if HAS_HOPPER_BEAM
+  bool blocked = hal_hopperBeam();
+  if (blocked && !beamWas) {                     // a ball starts crossing: the roller says which way
+    beamSince = now;
+    beamDir = lastRoller > 0.1f ? 1 : (lastRoller < -0.1f ? -1 : 0);
+  }
+  if (!blocked && beamWas) {                     // ball finished crossing
+    beamSeen = true;
+    if (beamDir > 0) { if (inHopper < 255) inHopper++; }
+    else if (beamDir < 0) { if (inHopper) inHopper--; }
+  }
+  if (blocked && now - beamSince > cfg::JAM_MS && beamSince) {
+    beamSince = 0; hal_log("hopper beam blocked: ball stuck at the hopper entrance");
+  }
+  beamWas = blocked;
+  // self-check: the sensor saw balls go in but the beam never fired
+  if (!beamSeen && !beamFailed && sensorEntries >= 3) {
+    beamFailed = true; hal_log("hopper beam never triggered: counting with the colour sensor only");
+  }
+#else
+  (void)now;
+#endif
+}
+
+// While idle, make the colour counts add up to the beam total.
+static void reconcile(uint32_t now, bool idle) {
+  if (!useBeam() || !idle) { idleSince = 0; return; }
+  if (!idleSince) { idleSince = now; return; }
+  if (now - idleSince < 300) return;
+  uint8_t sum = nOr + nGr;
+  if (sum == inHopper) return;
+  while (nOr + nGr < inHopper) countUp(lastSeen);
+  while (nOr + nGr > inHopper) countDown(lastSeen);
+  hal_log("ball count corrected by the hopper beam");
+}
+
+void update(const Cmd& c, const Tick& t) {
+  uint32_t now = t.now, dtMs = t.dtMs;
   if (c.targetToggle) tgtOrange = !tgtOrange;
   if (c.intakeToggle) isOn = !isOn;
   if (c.sortToggle) { sortIn = !sortIn; hal_log(sortIn ? "sort at intake ON" : "sort at intake OFF: collect all"); }
   if (c.releaseAll && total() > 0) releasingAll = true;
 
   Ball b = hal_ballColour();
-  bool newBall = b != BALL_NONE && lastBall == BALL_NONE;
-  bool gone = b == BALL_NONE && lastBall != BALL_NONE;
+  // a new ball: something appears, or the colour changes (two touching balls)
+  bool colourChange = b != BALL_NONE && lastBall != BALL_NONE && b != lastBall &&
+                      b != BALL_UNKNOWN && lastBall != BALL_UNKNOWN;
+  bool newBall = (b != BALL_NONE && lastBall == BALL_NONE) || colourChange;
+  bool gone = (b == BALL_NONE && lastBall != BALL_NONE) || colourChange;   // lastBall left the throat
+  if (b != BALL_NONE && b != BALL_UNKNOWN) lastSeen = b;
+  beamUpdate(now);
+
   // error: a ball sitting in the throat too long = jam -> reverse pulse
-  if (b == BALL_NONE) ballSince = 0; else if (!ballSince) ballSince = now;
+  if (b == BALL_NONE) ballSince = 0; else if (!ballSince || colourChange) ballSince = now;
   if (HAS_COLOUR_SENSOR && ballSince && now - ballSince > cfg::JAM_MS && relPhase != R_KEEP) {
     jamUntil = now + 400; ballSince = now; hal_log("intake jam: reversing");
   }
@@ -78,7 +142,8 @@ void update(const Cmd& c, uint32_t now, uint32_t dtMs) {
         if (matches(b, want)) { relPhase = R_EJECT; ejectCol = b; }
         else relPhase = R_KEEP;
       } else if (now - phaseSince > cfg::FEED_TIMEOUT_MS) {
-        nOr = nGr = 0; releasingAll = false; relDone = true;  // nothing came: hopper is empty
+        if (useBeam() && inHopper) hal_log("release: no ball came but the beam counts some: check the gate");
+        nOr = nGr = 0; inHopper = 0; releasingAll = false; relDone = true;   // hopper is empty
         hal_log("release: hopper empty");
       }
     } else if (relPhase == R_EJECT) {
@@ -90,24 +155,29 @@ void update(const Cmd& c, uint32_t now, uint32_t dtMs) {
     }
     // done: every ball was kept once in a row, or (target release only) none of
     // the target colour is left. Purge ignores counts: strays must still go.
-    if (relPhase == R_FEED && ((want == W_TARGET && remaining(want) == 0) || keepStreak > total())) {
+    bool countsAgree = !useBeam() || nOr + nGr == inHopper;
+    if (relPhase == R_FEED && ((want == W_TARGET && countsAgree && remaining(want) == 0) || keepStreak > total())) {
       releasingAll = false; keepStreak = 0; relDone = true;
       gate = cfg::GATE_CLOSED; roller = 0;
     }
   } else {
     relPhase = R_FEED; phaseSince = 0; keepStreak = 0; releaseAcc = 0; relDone = false;
+    if (gone && lastRoller > 0.1f) {                        // the ball went into the hopper
+      countUp(lastBall);
+      if (sensorEntries < 255) sensorEntries++;
+    }
     if (newBall && isOn) {                                  // a new ball coming in
       bool wanted = b == targetBall() || !sortIn;
-      if (wanted && total() < cfg::HOPPER_CAP) {
-        if (b == BALL_GREEN) nGr++; else nOr++;
-      } else rejectUntil = now + cfg::REJECT_MS;           // wrong colour or full
+      if (!wanted || total() >= cfg::HOPPER_CAP) rejectUntil = now + cfg::REJECT_MS;   // wrong colour or full
     }
     if (total() >= cfg::HOPPER_CAP) isOn = false;
     if ((int32_t)(rejectUntil - now) > 0) roller = cfg::INTAKE_REJECT;
     else if (c.spit) roller = cfg::INTAKE_REJECT;
     else if (isOn) roller = cfg::INTAKE_IN;
   }
+  reconcile(now, want == W_NONE && b == BALL_NONE && !beamWas);
   lastBall = b;
+  lastRoller = roller;
   hal_servoSpeed(S_INTAKE, roller);
   hal_servoAngle(S_GATE, gate);
 }

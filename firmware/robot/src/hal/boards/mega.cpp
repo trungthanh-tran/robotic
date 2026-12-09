@@ -1,9 +1,11 @@
 // boards/mega.cpp - Arduino Mega 2560 + 2x TB6612FNG + PS2 receiver.
-#include "../board.h"
+// A pin-table board plus one extra: it reports why the board restarted.
+#include "../../../config.h"
 #if BOARD == BOARD_MEGA
 #include <Arduino.h>
+#include "pin_table_board.h"
 
-const BoardPins BOARD_PINS = {
+static const BoardPins PINS = {
   "Arduino Mega 2560",
   /* PS2 DAT CMD ATT CLK (power the receiver from 3.3 V!) */ 50, 51, 53, 52,
   { // PWM pins avoid timer5 (used by Servo)
@@ -15,18 +17,26 @@ const BoardPins BOARD_PINS = {
   /* TB6612 STBY */ {26, 31},
   /* servos ARM INTAKE GATE WINCH TRAVERSE */ {9, 10, 11, 12, 13},
   /* hook switch */ 32,
+  /* hopper beam (HAS_HOPPER_BEAM) */ 33,
   /* battery: A0 through a 20k/10k divider */ A0, 5.0f / 1023.0f * 3.0f,
   /* PWM full scale */ 255,
 };
 
-void board_begin() {
-  // Error handling: report why the board restarted (some bootloaders clear
-  // MCUSR first; then nothing prints). A brown-out means the battery sagged
-  // (weak pack, or several MG996Rs stalled at once).
-  uint8_t why = MCUSR; MCUSR = 0;
-  if (why & (1 << BORF)) Serial.println(F("RESET CAUSE: brown-out (battery sag!)"));
-  else if (why & (1 << WDRF)) Serial.println(F("RESET CAUSE: watchdog"));
-  else if (why & (1 << EXTRF)) Serial.println(F("RESET CAUSE: reset button"));
-}
+class MegaBoard : public PinTableBoard {
+public:
+  MegaBoard() : PinTableBoard(PINS) {}
+protected:
+  void beginExtra() override {
+    // Error handling: report why the board restarted (the Mega bootloader may
+    // clear MCUSR first; then nothing prints). A brown-out means the battery
+    // sagged (weak pack, or several MG996Rs stalled at once).
+    uint8_t why = MCUSR; MCUSR = 0;
+    if (why & (1 << BORF)) Serial.println(F("RESET CAUSE: brown-out (battery sag!)"));
+    else if (why & (1 << WDRF)) Serial.println(F("RESET CAUSE: watchdog"));
+    else if (why & (1 << EXTRF)) Serial.println(F("RESET CAUSE: reset button"));
+  }
+};
 
+static MegaBoard theBoard;
+Board& board() { return theBoard; }
 #endif // BOARD_MEGA

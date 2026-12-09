@@ -3,6 +3,10 @@
 Facts and decisions that are not obvious from the code. Newest first inside each section. Update when something is decided or learned.
 
 ## Decisions
+- 2026-12-09: Feature interface: every feature is `reset(profile) / update(cmd, tick) / stop()`, optional `assist(cmd, tick)` (driver aids run first and may change the command). Registry `core/features.cpp`, order climb, arm, intake, drive; match stays in core. New sensors are optional `Board` methods with "not fitted" defaults: `hal_headingDeg()` NAN, `hal_distanceMm()` -1.
+- 2026-12-09: Board interface: `class Board` (`hal/board.h`); `hal_*` forward to `board()`. Pin-table boards subclass `PinTableBoard`; part drivers in `hal/drivers/`. Replaces `hal_common.cpp`.
+- 2026-12-09: Hopper break-beam (`HAS_HOPPER_BEAM`, off by default) gives the exact ball total; colour counts are reconciled to it. Falls back to colour counting if the beam misses 3 balls.
+- 2026-12-09: Stick buttons: L3 pressed = field-oriented drive on/off, R3 held = mountain approach macro (dead-man), D-pad RIGHT (normal mode) = heading zero.
 - 2026-12-09 (0.2.0): Match timer survives a board restart: elapsed seconds in EEPROM (3-byte record at `NV_MATCH_ADDR`), resumed in `robot_begin()`. We cannot tell a brown-out from a deliberate power-cycle (the Mega bootloader clears MCUSR), so a power-cycle also resumes; SELECT+START held 2 s now resets at any time and erases the record. Pit routine depends on this.
 - 2026-12-09: Docs in Vietnamese; code, settings and logs in English; simulator UI in Vietnamese.
 - 2026-12-09: No competition name or logo anywhere. Simulator and docs stay local (no hosted copies).
@@ -17,12 +21,14 @@ Facts and decisions that are not obvious from the code. Newest first inside each
 - ThingBot pinout, input ports (digital / analog / I²C), sensor supply voltage, whether it reports battery voltage.
 - Are ThingBot outputs rated for 8.4 V (full 2S pack) on servos and TT motors? How to power servos on the Mega build?
 - Bar diameter (the simulator assumes 25 mm).
+- Are extra sensors allowed (IMU, time-of-flight distance sensor, IR break-beam)? The rules limit motors, servos, battery and controller only; confirm before fitting them. All are optional (`HAS_*` flags off by default).
+- Are driver-triggered macros (auto approach + release while a button is held) allowed?
 
 ## Known issues
 - Hopper ball count can drift from the real contents in collect-all mode (seen in the simulator: counted 1+1, held 2+5). Release and purge still end correctly because they rely on the sensor.
 - `boards/thingbot.cpp` has TODO pins and an `#error` on purpose.
 - Never compiled in the real Arduino IDE or run on hardware; checked only with g++ against stub headers.
-- Not built yet: IMU (field-oriented drive, heading hold), IR line sensors, distance-based mountain release macro, settings on the ThingBot display.
+- Not built yet: IR line sensors, settings on the ThingBot display. In progress: IMU field-oriented drive + heading hold, distance-based mountain release macro.
 
 ## Strategy conclusions (docs/strategy.md)
 - Travel between field areas is 1–4 s; trips are limited by collecting and releasing, about 20–25 s each.

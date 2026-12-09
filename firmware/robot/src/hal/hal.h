@@ -1,12 +1,7 @@
-// hal.h - the only interface between robot logic and hardware.
+// hal.h - the hardware functions robot logic (core/, features/) may call.
 //
-// Robot logic (core/, features/) calls these functions and never touches pins.
-// Implementations:
-//   hal_common.cpp + boards/mega.cpp      Arduino Mega 2560 (pin table)
-//   hal_common.cpp + boards/thingbot.cpp  ThingBot (pin table, fill in TODOs)
-//   boards/custom.cpp                     any board via its own code (adapter)
-//   firmware/test/host_test.cpp           PC tests (fake hardware)
-//   sim/index.html                        browser simulator (same names in JS)
+// They forward to the selected Board (board.h), so feature code never knows
+// which board it runs on. The simulator offers the same names in JavaScript.
 #pragma once
 #include <stdint.h>
 
@@ -16,6 +11,7 @@ enum Btn : uint16_t {
   B_UP     = 1u << 2,  B_RIGHT = 1u << 3, B_DOWN = 1u << 4, B_LEFT = 1u << 5,
   B_L2     = 1u << 6,  B_R2    = 1u << 7, B_L1   = 1u << 8, B_R1   = 1u << 9,
   B_TRI    = 1u << 10, B_CIR   = 1u << 11, B_CRO = 1u << 12, B_SQU  = 1u << 13,
+  B_L3     = 1u << 14, B_R3    = 1u << 15,          // stick buttons (press the stick down)
 };
 
 struct Pad {
@@ -36,7 +32,10 @@ void     hal_servoAngle(ServoCh s, float deg);   // 180-degree servo
 void     hal_servoSpeed(ServoCh s, float speed); // 360-degree servo, -1..1
 Ball     hal_ballColour();                // what the intake sensor sees now
 bool     hal_hookSwitch();                // true = hook seated on the bar
+bool     hal_hopperBeam();                // true = a ball is breaking the hopper-entrance beam
 float    hal_batteryVolts();              // < 0 if not measured
+float    hal_headingDeg();                // IMU yaw: degrees, + = clockwise, -180..180; NAN if no IMU
+int16_t  hal_distanceMm();                // front distance sensor in mm; -1 if none, DIST_MAX_MM if nothing in range
 void     hal_log(const char* msg);
 // Non-volatile storage (EEPROM / flash): survives resets and power-off.
 bool     hal_nvRead(uint16_t addr, uint8_t* buf, uint8_t len);        // false: not available

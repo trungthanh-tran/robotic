@@ -5,11 +5,12 @@
 namespace arm {
 static float target = cfg::ARM_UP, now_ = cfg::ARM_UP, trim;
 
-void reset() { target = now_ = cfg::ARM_UP; trim = 0; }
-void hold() { hal_servoAngle(S_ARM, now_); }
+void reset(const cfg::Profile&) { target = now_ = cfg::ARM_UP; trim = 0; }
+void stop() { hal_servoAngle(S_ARM, now_); }
 float angle() { return now_; }
 
-void update(const Cmd& c, float dt) {
+void update(const Cmd& c, const Tick& t) {
+  float dt = t.dt;
   if (c.armUp)    target = cfg::ARM_UP;
   if (c.armStow)  target = cfg::ARM_STOW;
   if (c.armPlant) { target = cfg::ARM_PLANT; trim = 0; }

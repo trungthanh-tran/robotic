@@ -1,67 +1,72 @@
-// boards/custom.cpp - adapter for a board that already has its own code.
+// boards/custom.cpp - template for a board driven by its own code: a vendor
+// library, a sample sketch, or another team's program for that board.
 //
-// Use this when you get working code for the board (a vendor library, a
-// sample sketch, another team's ThingBot program) instead of a pin list.
-// Set  #define BOARD BOARD_CUSTOM  in config.h, then make each hal_*
-// function below call that code. Robot logic (core/, features/) never changes.
-//
-// Recipe:
-//  1. Paste or #include the other code's driver part (motor, servo, PS2, sensor
-//     functions). Leave its loop() and setup() out: robot.ino owns those.
-//  2. Fill each function below with one or two calls into it. Keep the units:
-//     motors -1..1, servo angle 0..180, servo speed -1..1, ly = +1 forward.
-//  3. Run the bench check: every feature only moves through these 11 functions,
-//     so if each one works alone, the whole robot works.
-#include "../board.h"
+// 1. Set  #define BOARD BOARD_CUSTOM  in config.h (or copy this file, rename the
+//    class and give it its own number, e.g. #define BOARD_THINGBOT_V2 10).
+// 2. Paste or #include the other code's driver part. Leave its setup() and
+//    loop() out: robot.ino owns those.
+// 3. Fill each function with one or two calls into it. Keep the units in board.h.
+//    Reuse the drivers in ../drivers/ for parts on plain pins (PS2, servos, EEPROM).
+// 4. Bench-check every function alone: the whole robot only moves through them.
+#include "../../../config.h"
 #if BOARD == BOARD_CUSTOM
 #include <Arduino.h>
-#include "../hal.h"
+#include "../board.h"
+#include "../drivers/ps2_pad.h"
+#include "../drivers/eeprom_store.h"
+// #include "thingbot.h"            // the other code's library / driver file
 
-// #include "thingbot.h"            // 1. the other code's library / driver file
+class CustomBoard : public Board {
+public:
+  const char* name() const override { return "custom"; }
 
-void hal_begin() {
-  Serial.begin(115200);
-  Serial.println(F("robot firmware " FW_VERSION ", board: custom"));
-  // thingbot_init();              // its setup part: motors, servos, PS2, sensors
-}
+  void begin() override {
+    Serial.begin(115200);
+    Serial.println(F("robot firmware " FW_VERSION ", board: custom"));
+    store.begin();
+    // thingbot_init();                          // its start-up part
+    // pad.begin(clk, cmd, att, dat);            // PS2 on plain pins: reuse the driver
+  }
 
-uint32_t hal_millis() { return millis(); }
+  uint32_t millis() override { return ::millis(); }
 
-bool hal_readPad(Pad& p) {
-  // Map the other code's gamepad read onto Pad. Example with PS2X_lib:
-  //   if (!ps2.read_gamepad(false, 0)) return false;
-  //   p.lx = (ps2.Analog(PSS_LX) - 128) / 127.0f;  p.ly = (128 - ps2.Analog(PSS_LY)) / 127.0f;
-  //   p.rx = (ps2.Analog(PSS_RX) - 128) / 127.0f;  p.held = 0;
-  //   if (ps2.Button(PSB_R1)) p.held |= B_R1;  ... one line per button in hal.h
-  (void)p;
-  return false;                    // false = no packet: the robot stays stopped (failsafe)
-}
+  bool readPad(Pad& p) override {
+    // return pad.read(p);                       // PS2 on plain pins
+    // or map the other code's gamepad read onto Pad: sticks -1..1, ly +1 forward,
+    // one line per button: if (gp.r1) p.held |= B_R1;
+    (void)p;
+    return false;                               // no packet: the robot stays stopped (failsafe)
+  }
 
-void hal_rumble(uint8_t) {}
+  void motor(Motor m, float power) override {
+    // thingbot_motor(m + 1, (int)(power * 255));   // ports M1..M4 = FL FR RL RR
+    (void)m; (void)power;
+  }
 
-void hal_motor(Motor m, float power) {
-  if (cfg::MOTOR_INVERT[m]) power = -power;
-  // Example: thingbot_motor(m + 1, (int)(power * 255));   // ports M1..M4 = FL FR RL RR
-  (void)m; (void)power;
-}
+  void servoAngle(ServoCh s, float deg) override {
+    // thingbot_servo(s + 1, (int)deg);             // ports S1..S5 = ARM INTAKE GATE WINCH TRAVERSE
+    (void)s; (void)deg;
+  }
 
-void hal_servoAngle(ServoCh s, float deg) {
-  // Example: thingbot_servo(s + 1, (int)deg);              // ports S1..S5 = ARM INTAKE GATE WINCH TRAVERSE
-  (void)s; (void)deg;
-}
+  void servoSpeed(ServoCh s, float speed) override {
+    // 360-degree servo: 90 = stop. thingbot_servo(s + 1, 90 + (int)(speed * 90));
+    (void)s; (void)speed;
+  }
 
-void hal_servoSpeed(ServoCh s, float speed) {
-  // 360-degree servo: 90 = stop. Example: thingbot_servo(s + 1, 90 + (int)(speed * 90));
-  (void)s; (void)speed;
-}
+  void log(const char* msg) override { Serial.println(msg); }
 
-Ball hal_ballColour() { return BALL_NONE; }   // map its colour read: see hal_common.cpp
-bool hal_hookSwitch() { return false; }
-float hal_batteryVolts() { return -1; }
-void hal_log(const char* msg) { Serial.println(msg); }
-// Storage for the match timer. Return false if the board has none: the timer
-// then restarts from 3:00 after a reset. On AVR boards EEPROM.h works as in hal_common.cpp.
-bool hal_nvRead(uint16_t, uint8_t*, uint8_t) { return false; }
-void hal_nvWrite(uint16_t, const uint8_t*, uint8_t) {}
+  // Optional parts: delete the ones the board does not have (the defaults mean "not fitted").
+  void rumble(uint8_t s) override { pad.rumble(s); }
+  bool nvRead(uint16_t a, uint8_t* b, uint8_t n) override { return store.read(a, b, n); }
+  void nvWrite(uint16_t a, const uint8_t* b, uint8_t n) override { store.write(a, b, n); }
+  // Ball ballColour() override { ... }  bool hookSwitch() override { ... }
+  // bool hopperBeam() override { ... }  float batteryVolts() override { ... }
 
+private:
+  Ps2Pad pad;
+  EepromStore store;
+};
+
+static CustomBoard theBoard;
+Board& board() { return theBoard; }
 #endif // BOARD_CUSTOM

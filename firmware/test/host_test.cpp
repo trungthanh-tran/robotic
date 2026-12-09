@@ -5,7 +5,9 @@
 #include <cmath>
 #include <cstring>
 #include "../robot/src/core/robot.h"
+#include "../robot/src/hal/board.h"
 #include "../robot/config.h"
+#include "../robot/src/core/feature.h"
 
 // ---- fake HAL ----------------------------------------------------------
 static uint32_t now_ms;
@@ -14,45 +16,76 @@ static Ball ball = BALL_NONE;      // what the throat sensor sees
 static bool hook, mechOn;          // mechOn: simulate the hopper below
 // tiny hopper model: gate open + roller reversed feeds the front ball to the
 // sensor; after 60 ms a reversed roller pushes it out, a forward roller pulls
-// it back to the end of the queue.
-static Ball queue[16]; static int qn, outOr, outGr, throatMs;
+// it back to the end of the queue. Every hopper crossing breaks the beam for
+// 40 ms (before the ball reaches the sensor when feeding, after it leaves
+// when going in).
+static Ball queue[16]; static int qn, outOr, outGr, throatMs, feedMs = -1, beamMs;
+static bool beam;                  // hopper-entrance beam blocked
+static float heading = NAN;        // IMU yaw, degrees (NAN = no IMU)
+static int16_t dist = -1;          // front distance, mm (-1 = no sensor)
 static void mech() {
+  if (beamMs > 0) { beamMs -= cfg::LOOP_MS; beam = beamMs > 0; }
   if (!mechOn) return;
   if (ball == BALL_NONE) {
-    if (servoA[S_GATE] > 35 && servoS[S_INTAKE] < -0.1f && qn) { ball = queue[0]; for (int i = 1; i < qn; i++) queue[i-1] = queue[i]; qn--; throatMs = 0; }
+    if (feedMs >= 0) {
+      feedMs += cfg::LOOP_MS;
+      if (feedMs >= 40) { beam = false; feedMs = -1; ball = queue[0]; for (int i = 1; i < qn; i++) queue[i-1] = queue[i]; qn--; throatMs = 0; }
+    } else if (servoA[S_GATE] > 35 && servoS[S_INTAKE] < -0.1f && qn) { feedMs = 0; beam = true; }
     return;
   }
   throatMs += cfg::LOOP_MS;
   if (throatMs < 60) return;
   if (servoS[S_INTAKE] < -0.1f) { (ball == BALL_ORANGE ? outOr : outGr)++; ball = BALL_NONE; }
-  else if (servoS[S_INTAKE] > 0.1f) { queue[qn++] = ball; ball = BALL_NONE; }
+  else if (servoS[S_INTAKE] > 0.1f) { queue[qn++] = ball; ball = BALL_NONE; beam = true; beamMs = 60; }
 }
-void     hal_begin() {}
-uint32_t hal_millis() { return now_ms; }
-bool     hal_readPad(Pad&) { return true; }
-void     hal_rumble(uint8_t) {}
-void     hal_motor(Motor m, float p) { motor[m] = p; }
-void     hal_servoAngle(ServoCh s, float d) { servoA[s] = d; }
-void     hal_servoSpeed(ServoCh s, float v) { servoS[s] = v; }
-Ball     hal_ballColour() { return ball; }
-bool     hal_hookSwitch() { return hook; }
-float    hal_batteryVolts() { return -1; }
-void     hal_log(const char* m) { printf("    [log] %s\n", m); }
+static void run(const Pad& p, int ms, bool ok = true);
+#if HAS_HOPPER_BEAM
+// a ball rolls in from the floor: seen by the sensor for `ms`, then into the hopper (beam pulse)
+static void ballIn(Ball b, int ms = 60) {
+  ball = b; run(Pad{0, 0, 0, 0}, ms); ball = BALL_NONE; beam = true; beamMs = 60; run(Pad{0, 0, 0, 0}, 80);
+}
+#endif
+// The test board: implements the Board interface (src/hal/board.h) with
+// variables, so the tests also exercise hal.cpp (clamping, MOTOR_INVERT).
 static uint8_t nv[64];             // fake EEPROM: survives robot_begin()
 static int nvWrites;
-bool     hal_nvRead(uint16_t a, uint8_t* b, uint8_t n) { memcpy(b, nv + a, n); return true; }
-void     hal_nvWrite(uint16_t a, const uint8_t* b, uint8_t n) { for (int i = 0; i < n; i++) if (nv[a + i] != b[i]) { nv[a + i] = b[i]; nvWrites++; } }
+class TestBoard : public Board {
+public:
+  const char* name() const override { return "test"; }
+  void     begin() override {}
+  uint32_t millis() override { return now_ms; }
+  bool     readPad(Pad&) override { return true; }
+  void     motor(Motor m, float p) override { ::motor[m] = cfg::MOTOR_INVERT[m] ? -p : p; }   // undo inversion: logical wheel power
+  void     servoAngle(ServoCh s, float d) override { servoA[s] = d; }
+  void     servoSpeed(ServoCh s, float v) override { servoS[s] = v; }
+  void     log(const char* m) override { printf("    [log] %s\n", m); }
+  Ball     ballColour() override { return ball; }
+  bool     hookSwitch() override { return hook; }
+  bool     hopperBeam() override { return beam; }
+  float    headingDeg() override { return heading; }
+  int16_t  distanceMm() override { return dist; }
+  bool     nvRead(uint16_t a, uint8_t* b, uint8_t n) override { memcpy(b, nv + a, n); return true; }
+  void     nvWrite(uint16_t a, const uint8_t* b, uint8_t n) override { for (int i = 0; i < n; i++) if (nv[a + i] != b[i]) { nv[a + i] = b[i]; nvWrites++; } }
+};
+static TestBoard testBoard;
+Board& board() { return testBoard; }
 
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("  FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
 
 static Pad pad(float lx = 0, float ly = 0, float rx = 0, uint16_t held = 0) { return Pad{lx, ly, rx, held}; }
-static void run(const Pad& p, int ms, bool ok = true) {
+static void run(const Pad& p, int ms, bool ok) {
   for (int t = 0; t < ms; t += cfg::LOOP_MS) { now_ms += cfg::LOOP_MS; robot_step(p, ok, now_ms); mech(); }
 }
 static void tap(uint16_t b) { run(pad(0, 0, 0, b), 40); run(pad(), 40); }
 
 int main() {
+  puts("feature registry: every feature has reset/update/stop, drive runs last");
+  CHECK(FEATURE_COUNT >= 4);
+  for (uint8_t i = 0; i < FEATURE_COUNT; i++)
+    CHECK(FEATURES[i].name && FEATURES[i].reset && FEATURES[i].update && FEATURES[i].stop);
+  CHECK(strcmp(FEATURES[FEATURE_COUNT - 1].name, "drive") == 0);
+
   robot_begin();
   run(pad(), 400);                                   // past soft start
 
@@ -80,6 +113,7 @@ int main() {
   run(pad(), 100);
   CHECK(!robot_status().failsafe);
 
+#if !HAS_HOPPER_BEAM
   puts("intake: colour sorting at the intake");
   tap(B_R1);                                         // intake on, target orange
   CHECK(servoS[S_INTAKE] == cfg::INTAKE_IN);
@@ -125,6 +159,46 @@ int main() {
   ball = BALL_ORANGE; run(pad(), 1700);              // ball never leaves the sensor
   CHECK(servoS[S_INTAKE] == cfg::INTAKE_REJECT);
   ball = BALL_NONE; run(pad(), 600); tap(B_R1);
+
+  puts("counting: a spat ball is not counted");
+  tap(B_LEFT); tap(B_R1);                            // collect all, intake on
+  { uint8_t before = robot_status().hopper;
+    ball = BALL_GREEN; run(pad(), 40); run(pad(0, 0, 0, B_SQU), 100); ball = BALL_NONE; run(pad(), 60);
+    CHECK(robot_status().hopper == before); }
+  puts("counting: two touching balls of different colours count as two");
+  { uint8_t o = robot_status().nOrange, g = robot_status().nGreen;
+    ball = BALL_GREEN; run(pad(), 60); ball = BALL_ORANGE; run(pad(), 60); ball = BALL_NONE; run(pad(), 60);
+    CHECK(robot_status().nOrange == o + 1 && robot_status().nGreen == g + 1); }
+  tap(B_R1); tap(B_LEFT);
+  run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // clean slate
+#else
+  puts("beam: balls going in are counted by the beam");
+  tap(B_LEFT); tap(B_R1);                            // collect all, intake on
+  ballIn(BALL_ORANGE); ballIn(BALL_GREEN);
+  CHECK(robot_status().hopper == 2 && robot_status().nOrange == 1 && robot_status().nGreen == 1);
+  puts("beam: two touching oranges (sensor sees one) count as two");
+  ball = BALL_ORANGE; run(pad(), 60);
+  beam = true; beamMs = 60; run(pad(), 80);          // first one crosses while the second sits at the sensor
+  ball = BALL_NONE; beam = true; beamMs = 60; run(pad(), 500);
+  CHECK(robot_status().hopper == 4 && robot_status().nOrange == 3 && robot_status().nGreen == 1);
+  puts("beam: selective release keeps the beam count right");
+  tap(B_R1);
+  qn = 0; queue[qn++] = BALL_ORANGE; queue[qn++] = BALL_GREEN; queue[qn++] = BALL_ORANGE; queue[qn++] = BALL_ORANGE;
+  mechOn = true; outOr = outGr = 0;
+  run(pad(0, 0, 0, B_R2), 4000);                     // release orange only
+  CHECK(outOr == 3 && outGr == 0 && qn == 1);
+  run(pad(), 500);
+  CHECK(robot_status().hopper == 1 && robot_status().nGreen == 1 && robot_status().nOrange == 0);
+  mechOn = false; tap(B_LEFT);
+  puts("beam: a dead beam falls back to the colour sensor");
+  run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  tap(B_LEFT); tap(B_R1);
+  for (int i = 0; i < 3; i++) { ball = BALL_ORANGE; run(pad(), 60); ball = BALL_NONE; run(pad(), 60); }
+  run(pad(), 100);
+  CHECK(robot_status().hopper == 3 && robot_status().nOrange == 3);
+  tap(B_R1); tap(B_LEFT);
+  run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+#endif
 
   puts("arm: presets, rate limit, trim");
   tap(B_CRO);
@@ -195,6 +269,27 @@ int main() {
   now_ms += cfg::RESUME_GAP_MS;
   robot_begin(); run(pad(0, 1), 400);
   CHECK(robot_status().matchOver && motor[M_FL] == 0);
+
+  puts("sensor hooks and stick buttons");
+  CHECK(isnan(hal_headingDeg()) && hal_distanceMm() == -1);     // not fitted
+  heading = 370; CHECK(fabsf(hal_headingDeg() - 10) < 0.01f);
+  heading = -190; CHECK(fabsf(hal_headingDeg() - 170) < 0.01f);
+  dist = 9000; CHECK(hal_distanceMm() == cfg::DIST_MAX_MM);
+  heading = NAN; dist = -1;
+  {
+    Cmd c = decodePad(pad(0, 0, 0, B_L3 | B_R3 | B_RIGHT), 0, false);
+    CHECK(c.fieldToggle && c.approach && c.headingZero);
+    c = decodePad(pad(0, 0, 0, B_L3 | B_R3), B_L3 | B_R3, false);
+    CHECK(!c.fieldToggle && c.approach);                       // L3 is a press, R3 is held
+    c = decodePad(pad(0, 0, 0, B_RIGHT), 0, true);
+    CHECK(!c.headingZero && c.traverse == 1);                  // climb mode: RIGHT = traverse
+  }
+
+  // ---- heading feature tests (field-oriented drive + heading hold) go here ----
+
+  run(pad(), 100);   // (separator: keeps the two feature test blocks apart for merging)
+
+  // ---- approach feature tests (mountain release macro) go here ----
 
   printf(fails ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", fails);
   return fails ? 1 : 0;

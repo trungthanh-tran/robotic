@@ -5,7 +5,7 @@ namespace climb {
 static bool     climbMode, autoClimb;
 static uint32_t winchMs, autoMs;
 
-void reset() { climbMode = autoClimb = false; winchMs = autoMs = 0; }
+void reset(const cfg::Profile&) { climbMode = autoClimb = false; winchMs = autoMs = 0; }
 bool mode() { return climbMode; }
 bool lifted() { return winchMs >= cfg::LIFT_LOCKOUT_MS; }
 
@@ -14,7 +14,8 @@ void stop() {
   hal_servoSpeed(S_TRAVERSE, 0);
 }
 
-void update(const Cmd& c, uint32_t dtMs) {
+void update(const Cmd& c, const Tick& t) {
+  uint32_t dtMs = t.dtMs;
   if (c.climbToggle) { climbMode = !climbMode; autoClimb = false; }
   bool hook = HAS_HOOK_SWITCH ? hal_hookSwitch() : true;
   float winch = 0, trav = 0;

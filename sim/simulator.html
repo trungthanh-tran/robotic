@@ -79,6 +79,7 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
         <button data-b="TRI">Tay lên</button><button data-b="CRO">Cắm cờ</button><button data-b="L1">Chậm</button>
         <button data-b="L2">Xả sai</button><button data-b="L2R2">Leo</button><button data-b="UP">Tời</button><button data-b="RIGHT">Trượt</button>
         <button data-b="ROTL">⟲</button><button data-b="START">START</button><button data-b="ROTR">⟳</button>
+        <button data-b="L3">Lái theo sân</button><button data-b="R3">Tự tới núi</button>
       </div>
     </div>
   </div>
@@ -163,7 +164,7 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
 //   arm      = src/features/arm         climb    = src/features/climb
 //   match    = src/features/match       robot_*  = src/core/robot.cpp
 // HAL: hal_millis(), hal_motor(M_FL..M_RR, -1..1), hal_servoAngle(S_ARM|S_GATE, deg),
-// hal_servoSpeed(S_INTAKE|S_WINCH|S_TRAVERSE, -1..1), hal_ballColour() -> BALL_NONE|
+// hal_servoSpeed(S_INTAKE|S_WINCH|S_TRAVERSE, -1..1), hal_hopperBeam(), hal_ballColour() -> BALL_NONE|
 // BALL_ORANGE|BALL_GREEN|BALL_UNKNOWN, hal_hookSwitch(), hal_batteryVolts(),
 // hal_rumble(0..255), hal_log(text), hal_nvRead(addr, n) -> bytes, hal_nvWrite(addr, bytes) (EEPROM). Buttons: B.SELECT B.START B.UP B.RIGHT B.DOWN
 // B.LEFT B.L2 B.R2 B.L1 B.R1 B.TRI B.CIR B.CRO B.SQU
@@ -189,7 +190,9 @@ const cfg = {
   // the match timer survives a board restart (saved to EEPROM once per second)
   RESUME_MATCH_AFTER_RESET: true, RESUME_GAP_MS: 1500, NV_MATCH_ADDR: 0,
   // fitted hardware
-  HAS_HOOK_SWITCH: true, HAS_COLOUR_SENSOR: true,
+  HAS_HOOK_SWITCH: true, HAS_COLOUR_SENSOR: true, HAS_HOPPER_BEAM: false,   // beam: exact ball count (set true to try it)
+  HAS_IMU: false, HAS_DISTANCE: false,   // yaw sensor / front distance sensor (the simulator has both: set true to try)
+  DIST_MAX_MM: 2000,                     // distance readings above this are "nothing in range"
   // quick-config profiles: before the match hold START + TRIANGLE/CIRCLE/CROSS/SQUARE
   PROFILES: [
     { name: 'balanced',       speed: 1.00, rampTau: 0.20, targetOrange: true,  sortAtIntake: true  },
@@ -214,6 +217,8 @@ const controls = {
     c.intakeToggle = !!(pr & B.R1);
     c.spit = !!(h & B.SQU);
     c.armUp = !!(pr & B.TRI); c.armPlant = !!(pr & B.CRO); c.armStow = !!(pr & B.CIR);
+    c.fieldToggle = !!(pr & B.L3);                  // field-oriented drive on/off
+    c.approach = !!(h & B.R3);                      // dead-man: the macro runs only while held
     if (climbMode) {
       c.winchUp = !!(h & B.UP);
       c.traverse = (h & B.RIGHT) ? 1 : ((h & B.LEFT) ? -1 : 0);
@@ -226,6 +231,7 @@ const controls = {
       c.releaseAll = !!(pr & B.START);
       c.targetToggle = !!(pr & B.SELECT);
       c.armTrim = (pr & B.UP) ? 1 : ((pr & B.DOWN) ? -1 : 0);
+      c.headingZero = !!(pr & B.RIGHT);             // "robot now faces forward"
     }
     c.anyInput = !!(h || c.vx || c.vy || c.w);
     return c;
@@ -235,9 +241,10 @@ const controls = {
 // ===== src/features/drive: mecanum drive =====
 const drive = {
   w4: [0, 0, 0, 0],
-  reset() { this.w4 = [0, 0, 0, 0]; },
+  reset(pf) { this.w4 = [0, 0, 0, 0]; },
   stop() { for (let i = 0; i < 4; i++) { this.w4[i] = 0; hal_motor(i, 0); } },
-  update(c, dt, pf, armDeg, locked) {
+  update(c, tk) {
+    const pf = tk.profile, dt = tk.dt, armDeg = arm.now, locked = climb.lifted();
     let s = (c.precision ? cfg.PRECISION : 1) * pf.speed;
     if (armDeg < cfg.ARM_LOWERED && s > cfg.ARM_DOWN_CAP) s = cfg.ARM_DOWN_CAP;
     const vx = c.vx * s, vy = c.vy * s, w = c.w * s;
@@ -253,37 +260,69 @@ const drive = {
   },
 };
 
-// ===== src/features/intake: roller, gate, colour sorting =====
+// ===== src/features/intake: roller, gate, colour sorting, ball counting =====
 // The colour sensor sits in the throat: balls pass it coming IN and going OUT,
 // so release is selective: feed one ball, read it, push it out if wanted,
 // pull it back into the hopper (to the back of the queue) if not.
+// Counting: a ball counts when it leaves the throat into the hopper (spat balls
+// never count); a colour change at the sensor is a new ball (two touching balls).
+// With HAS_HOPPER_BEAM a break-beam between throat and hopper gives the exact total.
 const intake = {
-  reset(targetOrange, sortAtIntake) {
-    Object.assign(this, { on: false, targetOrange, sortAtIntake, releasingAll: false, nOr: 0, nGr: 0,
+  reset(pf) {   // target colour and sorting from the profile
+    Object.assign(this, { on: false, targetOrange: pf.targetOrange, sortAtIntake: pf.sortAtIntake, releasingAll: false, nOr: 0, nGr: 0,
       rejectUntil: 0, releaseAcc: 0, ballSince: 0, jamUntil: 0, phaseSince: 0,
-      lastBall: BALL_NONE, ejectCol: BALL_NONE, relPhase: 'feed', keepStreak: 0, relDone: false });
+      lastBall: BALL_NONE, ejectCol: BALL_NONE, lastSeen: BALL_ORANGE, relPhase: 'feed', keepStreak: 0, relDone: false,
+      lastRoller: 0, inHopper: 0, beamWas: false, beamSeen: false, beamFailed: false, beamDir: 0,
+      sensorEntries: 0, idleSince: 0, beamSince: 0 });
   },
   stop() { hal_servoSpeed(S_INTAKE, 0); },
-  total() { return this.nOr + this.nGr; },
+  useBeam() { return cfg.HAS_HOPPER_BEAM && !this.beamFailed; },
+  total() { return this.useBeam() ? this.inHopper : this.nOr + this.nGr; },
   targetBall() { return this.targetOrange ? BALL_ORANGE : BALL_GREEN; },
   matches(b, want) { return want === 'target' ? b === this.targetBall() : b !== this.targetBall(); },
   remaining(want) { return want === 'target' ? (this.targetOrange ? this.nOr : this.nGr) : (this.targetOrange ? this.nGr : this.nOr); },
+  countUp(b) { if (b === BALL_GREEN) this.nGr++; else this.nOr++; },          // UNKNOWN counts as orange
   countDown(b) {
     if (b === BALL_ORANGE && this.nOr) this.nOr--;
     else if (b === BALL_GREEN && this.nGr) this.nGr--;
     else if (b === BALL_UNKNOWN) { if (this.nOr) this.nOr--; else if (this.nGr) this.nGr--; }
+    else if (this.nOr) this.nOr--; else if (this.nGr) this.nGr--;           // colour already at 0: count was low
   },
-  update(c, now, dtMs) {
+  beamUpdate(now) {                                          // a ball crossing between throat and hopper
+    if (!cfg.HAS_HOPPER_BEAM) return;
+    const blocked = hal_hopperBeam();
+    if (blocked && !this.beamWas) { this.beamSince = now; this.beamDir = this.lastRoller > 0.1 ? 1 : (this.lastRoller < -0.1 ? -1 : 0); }
+    if (!blocked && this.beamWas) {
+      this.beamSeen = true;
+      if (this.beamDir > 0) this.inHopper++; else if (this.beamDir < 0 && this.inHopper) this.inHopper--;
+    }
+    if (blocked && this.beamSince && now - this.beamSince > cfg.JAM_MS) { this.beamSince = 0; hal_log('hopper beam blocked: ball stuck at the hopper entrance'); }
+    this.beamWas = blocked;
+    if (!this.beamSeen && !this.beamFailed && this.sensorEntries >= 3) { this.beamFailed = true; hal_log('hopper beam never triggered: counting with the colour sensor only'); }
+  },
+  reconcile(now, idle) {                                     // colour counts follow the beam total
+    if (!this.useBeam() || !idle) { this.idleSince = 0; return; }
+    if (!this.idleSince) { this.idleSince = now; return; }
+    if (now - this.idleSince < 300 || this.nOr + this.nGr === this.inHopper) return;
+    while (this.nOr + this.nGr < this.inHopper) this.countUp(this.lastSeen);
+    while (this.nOr + this.nGr > this.inHopper) this.countDown(this.lastSeen);
+    hal_log('ball count corrected by the hopper beam');
+  },
+  update(c, t) {
+    const now = t.now, dtMs = t.dtMs;
     if (c.targetToggle) this.targetOrange = !this.targetOrange;
     if (c.intakeToggle) this.on = !this.on;
     if (c.sortToggle) { this.sortAtIntake = !this.sortAtIntake; hal_log(this.sortAtIntake ? 'sort at intake ON' : 'sort at intake OFF: collect all'); }
     if (c.releaseAll && this.total() > 0) this.releasingAll = true;
 
-    const b = hal_ballColour();
-    const newBall = b !== BALL_NONE && this.lastBall === BALL_NONE;
-    const gone = b === BALL_NONE && this.lastBall !== BALL_NONE;
+    const b = hal_ballColour(), last = this.lastBall;
+    const colourChange = b !== BALL_NONE && last !== BALL_NONE && b !== last && b !== BALL_UNKNOWN && last !== BALL_UNKNOWN;
+    const newBall = (b !== BALL_NONE && last === BALL_NONE) || colourChange;
+    const gone = (b === BALL_NONE && last !== BALL_NONE) || colourChange;      // last left the throat
+    if (b !== BALL_NONE && b !== BALL_UNKNOWN) this.lastSeen = b;
+    this.beamUpdate(now);
     // error: a ball sitting in the throat too long = jam -> reverse pulse
-    if (b === BALL_NONE) this.ballSince = 0; else if (!this.ballSince) this.ballSince = now;
+    if (b === BALL_NONE) this.ballSince = 0; else if (!this.ballSince || colourChange) this.ballSince = now;
     if (cfg.HAS_COLOUR_SENSOR && this.ballSince && now - this.ballSince > cfg.JAM_MS && this.relPhase !== 'keep') {
       this.jamUntil = now + 400; this.ballSince = now; hal_log('intake jam: reversing');
     }
@@ -311,7 +350,8 @@ const intake = {
           if (b === BALL_GREEN && !this.nGr) this.nGr++;
           if (this.matches(b, want)) { this.relPhase = 'eject'; this.ejectCol = b; } else this.relPhase = 'keep';
         } else if (now - this.phaseSince > cfg.FEED_TIMEOUT_MS) {
-          this.nOr = this.nGr = 0; this.releasingAll = false; this.relDone = true;   // hopper is empty
+          if (this.useBeam() && this.inHopper) hal_log('release: no ball came but the beam counts some: check the gate');
+          this.nOr = this.nGr = 0; this.inHopper = 0; this.releasingAll = false; this.relDone = true;   // hopper is empty
           hal_log('release: hopper empty');
         }
       } else if (this.relPhase === 'eject') {
@@ -322,23 +362,26 @@ const intake = {
         if (now - this.phaseSince >= cfg.KEEP_MS) { this.keepStreak++; this.relPhase = 'feed'; this.phaseSince = now; }
       }
       // done: every ball kept once in a row, or (target only) none of it left
-      if (this.relPhase === 'feed' && ((want === 'target' && this.remaining(want) === 0) || this.keepStreak > this.total())) {
+      const countsAgree = !this.useBeam() || this.nOr + this.nGr === this.inHopper;
+      if (this.relPhase === 'feed' && ((want === 'target' && countsAgree && this.remaining(want) === 0) || this.keepStreak > this.total())) {
         this.releasingAll = false; this.keepStreak = 0; this.relDone = true;
         gate = cfg.GATE_CLOSED; roller = 0;
       }
     } else {
       this.relPhase = 'feed'; this.phaseSince = 0; this.keepStreak = 0; this.releaseAcc = 0; this.relDone = false;
+      if (gone && this.lastRoller > 0.1) { this.countUp(last); this.sensorEntries++; }   // the ball went into the hopper
       if (newBall && this.on) {                                    // a new ball coming in
         const wanted = b === this.targetBall() || !this.sortAtIntake;
-        if (wanted && this.total() < cfg.HOPPER_CAP) { if (b === BALL_GREEN) this.nGr++; else this.nOr++; }
-        else this.rejectUntil = now + cfg.REJECT_MS;               // wrong colour or full
+        if (!wanted || this.total() >= cfg.HOPPER_CAP) this.rejectUntil = now + cfg.REJECT_MS;   // wrong colour or full
       }
       if (this.total() >= cfg.HOPPER_CAP) this.on = false;
       if (this.rejectUntil > now) roller = cfg.INTAKE_REJECT;
       else if (c.spit) roller = cfg.INTAKE_REJECT;
       else if (this.on) roller = cfg.INTAKE_IN;
     }
+    this.reconcile(now, !want && b === BALL_NONE && !this.beamWas);
     this.lastBall = b;
+    this.lastRoller = roller;
     hal_servoSpeed(S_INTAKE, roller);
     hal_servoAngle(S_GATE, gate);
   },
@@ -346,9 +389,10 @@ const intake = {
 
 // ===== src/features/arm: flag arm =====
 const arm = {
-  reset() { this.target = this.now = cfg.ARM_UP; this.trim = 0; },
-  hold() { hal_servoAngle(S_ARM, this.now); },
-  update(c, dt) {
+  reset(pf) { this.target = this.now = cfg.ARM_UP; this.trim = 0; },
+  stop() { hal_servoAngle(S_ARM, this.now); },   // keep the current angle
+  update(c, t) {
+    const dt = t.dt;
     if (c.armUp) this.target = cfg.ARM_UP;
     if (c.armStow) this.target = cfg.ARM_STOW;
     if (c.armPlant) { this.target = cfg.ARM_PLANT; this.trim = 0; }
@@ -364,10 +408,11 @@ const arm = {
 
 // ===== src/features/climb: ladder climb =====
 const climb = {
-  reset() { this.mode = false; this.auto = false; this.winchMs = 0; this.autoMs = 0; },
+  reset(pf) { this.mode = false; this.auto = false; this.winchMs = 0; this.autoMs = 0; },
   lifted() { return this.winchMs >= cfg.LIFT_LOCKOUT_MS; },
   stop() { hal_servoSpeed(S_WINCH, 0); hal_servoSpeed(S_TRAVERSE, 0); },   // ratchet holds
-  update(c, dtMs) {
+  update(c, t) {
+    const dtMs = t.dtMs;
     if (c.climbToggle) { this.mode = !this.mode; this.auto = false; }
     const hook = cfg.HAS_HOOK_SWITCH ? hal_hookSwitch() : true;
     let winch = 0, trav = 0;
@@ -444,9 +489,17 @@ const match = {
   },
 };
 
+// ===== src/core/features.cpp: the feature registry (order matters) =====
+// Every feature: reset(pf), update(c, t), stop(), optional assist(c, t) that may
+// change the command before any update runs (driver aids). t = {now, dtMs, dt, profile}.
+const FEATURES = [
+  // assists (driver aids) go first
+  climb, arm, intake, drive,
+];
+
 // ===== src/core/robot.cpp: runs every feature each tick + safety rules =====
 let st = {}, prevHeld = 0, lastPadOk = 0, lastTick = 0, bootMs = 0;
-function stopAll() { drive.stop(); intake.stop(); climb.stop(); arm.hold(); }
+function stopAll() { for (const f of FEATURES) f.stop(); }
 function updateStatus(now) {
   Object.assign(st, { climbMode: climb.mode, lifted: climb.lifted(), targetOrange: intake.targetOrange,
     sortAtIntake: intake.sortAtIntake, profile: match.profile, hopper: intake.total(),
@@ -455,7 +508,8 @@ function updateStatus(now) {
 }
 function robot_reset() {
   const pf = match.current();
-  drive.reset(); intake.reset(pf.targetOrange, pf.sortAtIntake); arm.reset(); climb.reset(); match.reset();
+  for (const f of FEATURES) f.reset(pf);
+  match.reset();
 }
 function robot_begin() {
   robot_reset();
@@ -474,7 +528,7 @@ function robot_step(pad, padOk, now) {
 
   const c = controls.decode(pad, prevHeld, climb.mode);
   prevHeld = pad.held;
-  if (match.preMatch(pad, c)) { intake.reset(match.current().targetOrange, match.current().sortAtIntake); return; }
+  if (match.preMatch(pad, c)) { intake.reset(match.current()); return; }   // target / sorting may have changed
   if (match.resetRequested(pad, now)) {             // SELECT+START held: reset, at any time
     robot_reset(); match.forget(); stopAll(); hal_log('reset'); updateStatus(now); return;
   }
@@ -482,10 +536,9 @@ function robot_step(pad, padOk, now) {
   if (match.state === 'over') {
     stopAll();
   } else {
-    climb.update(c, dtMs);
-    arm.update(c, dt);
-    intake.update(c, now, dtMs);
-    drive.update(c, dt, match.current(), arm.now, climb.lifted());
+    const t = { now, dtMs, dt, profile: match.current() };
+    for (const f of FEATURES) if (f.assist) f.assist(c, t);   // driver aids first
+    for (const f of FEATURES) f.update(c, t);
   }
   hal_rumble(match.rumble(now, intake.total() >= cfg.HOPPER_CAP && !intake.on));
   updateStatus(now);
@@ -501,7 +554,7 @@ const FIRE = [{x:0,y:0,w:600,h:600},{x:1800,y:0,w:600,h:600}];
 const LADDER = [{x:0,y:600,w:375,h:375,c:'red'},{x:2025,y:600,w:375,h:375,c:'blue'}];
 const BARS = [{a:[0,897],b:[941,0],c:'red'},{a:[F,897],b:[F-941,0],c:'blue'}];
 BARS.forEach(B => { const dx=B.b[0]-B.a[0], dy=B.b[1]-B.a[1], L=Math.hypot(dx,dy); B.u=[dx/L,dy/L]; B.L=L; });
-const TAPE = 430, BAR_HIT = 50;
+const TAPE = 430, BAR_HIT = 50, DIST_MAX = 2000;         // DIST_MAX: distance sensor range (= DIST_MAX_MM)
 const MTN = [[850,850],[1550,850],[850,1550],[1550,1550]].map(([x,y]) => ({x, y, slots:[[],[],[]], flag:false}));
 const SLOT_CAP = [22, 12, 8], SLOT_PTS = [5, 10, 15];
 const START = {red:{x:500,y:2100,w:700,h:300}, blue:{x:1200,y:2100,w:700,h:300}};
@@ -520,7 +573,7 @@ let S;     // whole field state
 function newState() {
   MTN.forEach(m => { m.slots = [[],[],[]]; m.flag = false; });
   return { phase:'ready', t:0, phaseT:0, balls:[], toRelease:[], paused:false,
-    r:{x:850,y:F-RH-2,h:0,vf:0,vr:0,w:0, hopper:[], throat:null, throatT:0, ejectT:0, flag:'robot',
+    r:{x:850,y:F-RH-2,h:0,vf:0,vr:0,w:0, hopper:[], throat:null, throatT:0, ejectT:0, beamT:0, flag:'robot',
        lift:0, barS:0, onBar:null, illegal:false, armDeg:90, roller:0, gate:0, winch:0, trav:0, motors:[0,0,0,0]},
     flagFloor:null, hpStock:{or:0,gr:0}, hpT:0, loadT:0, warn:[], clockMs:0, ranOver:false };
 }
@@ -533,10 +586,10 @@ function seedBalls() {
 }
 
 // ===================== firmware (flashed program) =====================
-const HAL_NAMES = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch',
-  'hal_batteryVolts','hal_log','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH',
+const HAL_NAMES = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_hopperBeam',
+  'hal_batteryVolts','hal_headingDeg','hal_distanceMm','hal_log','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH',
   'S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN'];
-const BTN = {SELECT:1,START:2,UP:4,RIGHT:8,DOWN:16,LEFT:32,L2:64,R2:128,L1:256,R1:512,TRI:1024,CIR:2048,CRO:4096,SQU:8192};
+const BTN = {SELECT:1,START:2,UP:4,RIGHT:8,DOWN:16,LEFT:32,L2:64,R2:128,L1:256,R1:512,TRI:1024,CIR:2048,CRO:4096,SQU:8192,L3:16384,R3:32768};
 const nvMem = new Uint8Array(64);     // the board's EEPROM: survives restarts and flashing
 let fw = null, fwCrashed = false, fwPrev = null, flashing = null;
 const hal = {
@@ -546,14 +599,17 @@ const hal = {
   hal_servoSpeed: (s, v) => { v = Math.max(-1, Math.min(1, +v || 0)); if (s === 1) S.r.roller = v; if (s === 3) S.r.winch = v; if (s === 4) S.r.trav = v; },
   hal_ballColour: () => S.r.throat ? (S.r.throat === 'or' ? 1 : 2) : 0,
   hal_hookSwitch: () => hookContact() !== null,
+  hal_hopperBeam: () => S.r.beamT > 0 || S.r.ejectT > 0.09,   // blocked while a ball crosses into or out of the hopper
   hal_batteryVolts: () => -1,
+  hal_headingDeg: () => { const d = (S.r.h * 180 / Math.PI) % 360; return d > 180 ? d - 360 : (d < -180 ? d + 360 : d); },   // yaw, + = clockwise
+  hal_distanceMm: () => frontDistance(),
   hal_log: m => log(String(m)),
   hal_rumble: v => { rumble = v; },
   hal_nvRead: (a, n) => Array.from(nvMem.slice(a, a + n)),
   hal_nvWrite: (a, bytes) => { bytes.forEach((v, i) => { nvMem[a + i] = v & 0xFF; }); },
 };
 const HAL_VALUES = [hal.hal_millis, hal.hal_motor, hal.hal_servoAngle, hal.hal_servoSpeed, hal.hal_ballColour,
-  hal.hal_hookSwitch, hal.hal_batteryVolts, hal.hal_log, hal.hal_rumble, hal.hal_nvRead, hal.hal_nvWrite, BTN, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3];
+  hal.hal_hookSwitch, hal.hal_hopperBeam, hal.hal_batteryVolts, hal.hal_headingDeg, hal.hal_distanceMm, hal.hal_log, hal.hal_rumble, hal.hal_nvRead, hal.hal_nvWrite, BTN, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3];
 let rumble = 0;
 window.__fwLoad = factory => { flashing = factory; };
 function flash(src, quiet) {
@@ -610,7 +666,7 @@ function readPad() {
   let lx = (k('d') ? 1 : 0) - (k('a') ? 1 : 0), ly = (k('w') ? 1 : 0) - (k('s') ? 1 : 0), rx = (k('e') ? 1 : 0) - (k('q') ? 1 : 0);
   let held = 0;
   const kb = {shift:BTN.L1, space:BTN.R1, f:BTN.R2, c:BTN.SELECT, enter:BTN.START, i:BTN.TRI, k:BTN.CRO, o:BTN.CIR, u:BTN.SQU,
-    arrowup:BTN.UP, arrowdown:BTN.DOWN, arrowleft:BTN.LEFT, arrowright:BTN.RIGHT, t:BTN.L2|BTN.R2, j:BTN.L2};
+    arrowup:BTN.UP, arrowdown:BTN.DOWN, arrowleft:BTN.LEFT, arrowright:BTN.RIGHT, t:BTN.L2|BTN.R2, j:BTN.L2, z:BTN.L3, x:BTN.R3};
   for (const n in kb) if (keys.has(n)) held |= kb[n];
   padName = 'bàn phím';
   const gps = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -619,7 +675,7 @@ function readPad() {
     padName = 'tay cầm';
     const a = i => Math.abs(g.axes[i] || 0) > 0.05 ? g.axes[i] : 0;
     lx += a(0); ly -= a(1); rx += a(2);
-    const gb = [BTN.CRO, BTN.CIR, BTN.SQU, BTN.TRI, BTN.L1, BTN.R1, BTN.L2, BTN.R2, BTN.SELECT, BTN.START, 0, 0, BTN.UP, BTN.DOWN, BTN.LEFT, BTN.RIGHT];
+    const gb = [BTN.CRO, BTN.CIR, BTN.SQU, BTN.TRI, BTN.L1, BTN.R1, BTN.L2, BTN.R2, BTN.SELECT, BTN.START, BTN.L3, BTN.R3, BTN.UP, BTN.DOWN, BTN.LEFT, BTN.RIGHT];
     g.buttons.forEach((b, i) => { if (b.pressed && gb[i]) held |= gb[i]; });
     if (rumble && g.vibrationActuator) { try { g.vibrationActuator.playEffect('dual-rumble', {duration:60, strongMagnitude:rumble/255, weakMagnitude:0}); } catch (e) {} }
     break;
@@ -644,6 +700,15 @@ function hookContact() {
     if (d < BAR_HIT && s > 20 && s < B.L - 20) return {B, s};
   }
   return null;
+}
+// front distance sensor (VL53L0X-like) on the robot's front face: ray to the nearest wall or mountain
+function frontDistance() {
+  const r = S.r, [x0, y0] = world(r, RH, 0), [dx, dy] = fwd(r.h);
+  for (let d = 0; d < DIST_MAX; d += 5) {
+    const x = x0 + dx * d, y = y0 + dy * d;
+    if (x <= 0 || y <= 0 || x >= F || y >= F || mountainAt(x, y, 0)) return Math.round(d);
+  }
+  return DIST_MAX;
 }
 function mountainAt(x, y, pad) { return MTN.find(m => Math.abs(x - m.x) <= 200 + pad && Math.abs(y - m.y) <= 200 + pad); }
 function dropOnMountain(m, col) {
@@ -702,12 +767,13 @@ function outlet(col) {
 }
 function stepMechanisms(dt) {
   const r = S.r;
+  if (r.beamT > 0) r.beamT -= dt;
   // throat: the colour sensor sees the ball for 0.12 s, then the roller decides where it goes:
   // forward = into the hopper (to the back of the queue), reversed = out of the front opening
   if (r.throat) {
     r.throatT += dt;
     if (r.throatT > 0.12) {
-      if (r.roller > 0.2 && r.hopper.length < 12) { r.hopper.push(r.throat); r.throat = null; }
+      if (r.roller > 0.2 && r.hopper.length < 12) { r.hopper.push(r.throat); r.throat = null; r.beamT = 0.06; }
       else if (r.roller < -0.2) { outlet(r.throat); r.throat = null; }
     }
   } else if (r.gate > 35 && r.roller < -0.1 && r.hopper.length) {
@@ -963,7 +1029,7 @@ stick.addEventListener('pointerdown', e => { stickId = e.pointerId; stick.setPoi
 stick.addEventListener('pointermove', e => { if (e.pointerId === stickId) moveStick(e); });
 const endStick = () => { stickId = null; touch.lx = touch.ly = 0; knob.style.transform = ''; };
 stick.addEventListener('pointerup', endStick); stick.addEventListener('pointercancel', endStick);
-const TB = {L2:BTN.L2, R1:BTN.R1, R2:BTN.R2, SELECT:BTN.SELECT, TRI:BTN.TRI, CRO:BTN.CRO, L1:BTN.L1, L2R2:BTN.L2|BTN.R2, UP:BTN.UP, RIGHT:BTN.RIGHT, START:BTN.START, ROTL:0x10000, ROTR:0x20000};
+const TB = {L2:BTN.L2, R1:BTN.R1, R2:BTN.R2, SELECT:BTN.SELECT, TRI:BTN.TRI, CRO:BTN.CRO, L1:BTN.L1, L2R2:BTN.L2|BTN.R2, UP:BTN.UP, RIGHT:BTN.RIGHT, START:BTN.START, L3:BTN.L3, R3:BTN.R3, ROTL:0x10000, ROTR:0x20000};
 document.querySelectorAll('.tbtns button').forEach(b => {
   const bit = TB[b.dataset.b];
   b.addEventListener('pointerdown', e => { e.preventDefault(); touch.held |= bit; if (b.dataset.b === 'START' && S.phase === 'ready') startMatch(); });
@@ -985,7 +1051,8 @@ $('btnUnplug').onclick = () => { unplugged = !unplugged; $('btnUnplug').setAttri
 
 const API = 'HAL (JavaScript names, identical to hal.h): hal_millis(), hal_motor(M_FL|M_FR|M_RL|M_RR, -1..1), hal_servoAngle(S_ARM|S_GATE, deg), ' +
   'hal_servoSpeed(S_INTAKE|S_WINCH|S_TRAVERSE, -1..1), hal_ballColour() returns BALL_NONE|BALL_ORANGE|BALL_GREEN|BALL_UNKNOWN, hal_hookSwitch(), ' +
-  'hal_batteryVolts(), hal_rumble(0..255), hal_log(text). Buttons bitmask B.SELECT B.START B.UP B.RIGHT B.DOWN B.LEFT B.L2 B.R2 B.L1 B.R1 B.TRI B.CIR B.CRO B.SQU. ' +
+  'hal_batteryVolts(), hal_headingDeg() (yaw degrees, + = clockwise, NaN if no IMU), hal_distanceMm() (front distance, -1 if no sensor), hal_rumble(0..255), hal_log(text). ' +
+  'Buttons bitmask B.SELECT B.START B.UP B.RIGHT B.DOWN B.LEFT B.L2 B.R2 B.L1 B.R1 B.TRI B.CIR B.CRO B.SQU B.L3 B.R3. ' +
   'pad = {lx, ly, rx (-1..1, ly +1 = forward), held}. robot_step(pad, padOk, now) runs every 20 ms. ' +
   'Competition limits: 4 DC motors, 5 servos, PS2 control only (autonomous code allowed), robot must stop at 3:00.';
 let sample = null, downloads = null, askAbort = null;
@@ -1001,7 +1068,7 @@ $('btnAsk').onclick = async () => {
   setMsg('askMsg', 'Claude đang viết thay đổi…');
   const prompt = 'You edit the program of a school-competition robot (mecanum drive, intake roller with colour sensor, hopper gate, flag arm, climb winch and traverse). ' +
     'The program is JavaScript that mirrors Arduino C++ one-to-one. ' + API +
-    '\nKeep the feature structure (cfg, controls, drive, intake, arm, climb, match objects; cfg names and code comments stay in English), robot_begin, robot_step, robot_status, the failsafe and the 3:00 stop. No DOM, no async, no imports. Keep the code style C-like so it ports to Arduino.' +
+    '\nKeep the feature structure (cfg, controls, drive, intake, arm, climb, match objects; every feature has reset(pf), update(c, t), stop(), optional assist(c, t), and is listed in FEATURES; cfg names and code comments stay in English), robot_begin, robot_step, robot_status, the failsafe and the 3:00 stop. No DOM, no async, no imports. Keep the code style C-like so it ports to Arduino.' +
     '\n\nCurrent program:\n<<<\n' + codeEl.value + '\n>>>\n\nRequest from the team: ' + want +
     '\n\nReply with JSON only: {"summary": "one or two sentences in Vietnamese on what changed", "js": "the complete new program"}';
   try {

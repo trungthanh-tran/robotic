@@ -1,12 +1,11 @@
 // features/drive - mecanum drive with deadzone, ramp, precision mode,
 // speed cap while the arm is lowered, and a lockout while hanging.
 #pragma once
-#include "../../core/robot.h"
-#include "../../../config.h"
+#include "../../core/feature.h"
 
 namespace drive {
-void reset();
-void update(const Cmd& c, float dt, const cfg::Profile& pf, float armDeg, bool locked);
+void reset(const cfg::Profile& pf);
+void update(const Cmd& c, const Tick& t);   // speed cap from the arm, locked while hanging
 void stop();
 float wheel(uint8_t i);
 }

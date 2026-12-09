@@ -1,33 +1,42 @@
-// board.h - what a board must describe so the shared HAL (hal_common.cpp) can
-// drive it. A board file in boards/ fills in BOARD_PINS and board_begin().
+// board.h - the Board interface. One class per kind of board implements it.
 //
-//   Board with plain pins (Mega, ThingBot) -> one pin table, nothing else.
-//   Board with its own library / existing code -> BOARD_CUSTOM, see boards/custom.cpp.
+// Three ways to support a new board (any Arduino, any ThingBot version):
+//   1. Plain pins       -> a PinTableBoard with your pin numbers (boards/mega.cpp)
+//   2. Mostly plain     -> subclass PinTableBoard, override what differs
+//                          (e.g. motors through a vendor library)
+//   3. Own library/code -> subclass Board and implement every function
+//                          (boards/custom.cpp is a template)
+// Then pick it in config.h. Exactly one board file must define board().
+//
+// Units every board must follow (the robot logic relies on them):
+//   motor power -1..1 (+ = wheel drives the robot forward, after MOTOR_INVERT)
+//   servo angle 0..180 degrees, 360-degree servo speed -1..1 (0 = stop)
+//   pad: sticks -1..1, ly = +1 when pushed forward, buttons as Btn bits
 #pragma once
-#include <stdint.h>
-#include "../../config.h"
+#include <math.h>
+#include "hal.h"
 
-#define BOARD_USES_PIN_TABLE (BOARD == BOARD_MEGA || BOARD == BOARD_THINGBOT)
-
-static const uint8_t NO_PIN = 255;
-
-struct MotorPins {
-  uint8_t pwm;   // speed (PWM)
-  uint8_t in1;   // direction A
-  uint8_t in2;   // direction B, or NO_PIN for drivers with a single DIR pin
+class Board {
+public:
+  virtual ~Board() {}
+  virtual const char* name() const = 0;
+  virtual void     begin() = 0;
+  virtual uint32_t millis() = 0;
+  virtual bool     readPad(Pad& p) = 0;
+  virtual void     motor(Motor m, float power) = 0;
+  virtual void     servoAngle(ServoCh s, float deg) = 0;
+  virtual void     servoSpeed(ServoCh s, float speed) = 0;
+  virtual void     log(const char* msg) = 0;
+  // optional parts: the defaults mean "not fitted"
+  virtual void     rumble(uint8_t) {}
+  virtual Ball     ballColour() { return BALL_NONE; }
+  virtual bool     hookSwitch() { return false; }
+  virtual bool     hopperBeam() { return false; }
+  virtual float    batteryVolts() { return -1; }
+  virtual float    headingDeg() { return NAN; }
+  virtual int16_t  distanceMm() { return -1; }
+  virtual bool     nvRead(uint16_t, uint8_t*, uint8_t) { return false; }
+  virtual void     nvWrite(uint16_t, const uint8_t*, uint8_t) {}
 };
 
-struct BoardPins {
-  const char* name;
-  uint8_t ps2Dat, ps2Cmd, ps2Att, ps2Clk;
-  MotorPins motor[4];          // FL, FR, RL, RR
-  uint8_t motorEnable[2];      // TB6612 STBY / driver enable pins, NO_PIN if none
-  uint8_t servo[5];            // ARM, INTAKE, GATE, WINCH, TRAVERSE
-  uint8_t hook;                // hook microswitch to GND (INPUT_PULLUP)
-  uint8_t battery;             // analog pin, NO_PIN if not wired
-  float   batteryScale;        // volts per ADC count (reference / max count * divider)
-  uint16_t pwmMax;             // analogWrite full scale (255 on AVR and ESP32 core 3)
-};
-
-extern const BoardPins BOARD_PINS;
-void board_begin();            // board-specific start-up (reset cause, power enable…)
+Board& board();   // the board selected in config.h (defined in its board file)

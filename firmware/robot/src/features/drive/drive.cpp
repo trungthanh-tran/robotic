@@ -1,16 +1,21 @@
 #include "drive.h"
+#include "../arm/arm.h"
+#include "../climb/climb.h"
 #include <math.h>
 
 namespace drive {
 static float w4[4];
 
-void reset() { for (float& w : w4) w = 0; }
+void reset(const cfg::Profile&) { for (float& w : w4) w = 0; }
 
 void stop() {
   for (uint8_t i = 0; i < 4; i++) { w4[i] = 0; hal_motor((Motor)i, 0); }
 }
 
-void update(const Cmd& c, float dt, const cfg::Profile& pf, float armDeg, bool locked) {
+void update(const Cmd& c, const Tick& tk) {
+  const cfg::Profile& pf = *tk.profile;
+  float dt = tk.dt, armDeg = arm::angle();
+  bool locked = climb::lifted();
   float s = (c.precision ? cfg::PRECISION : 1.0f) * pf.speed;
   if (armDeg < cfg::ARM_LOWERED && s > cfg::ARM_DOWN_CAP) s = cfg::ARM_DOWN_CAP;
   float vx = c.vx * s, vy = c.vy * s, w = c.w * s;

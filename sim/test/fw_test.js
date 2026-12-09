@@ -6,13 +6,14 @@ const fwSrc = html.match(/<script type="text\/plain" id="fw-default">([\s\S]*?)<
 const main = html.match(/<script>\r?\n\{([\s\S]*)\}\r?\n<\/script>/)[1];
 new Function(main);   // syntax check of the page script (not run)
 
-const B = {SELECT:1,START:2,UP:4,RIGHT:8,DOWN:16,LEFT:32,L2:64,R2:128,L1:256,R1:512,TRI:1024,CIR:2048,CRO:4096,SQU:8192};
+const B = {SELECT:1,START:2,UP:4,RIGHT:8,DOWN:16,LEFT:32,L2:64,R2:128,L1:256,R1:512,TRI:1024,CIR:2048,CRO:4096,SQU:8192,L3:16384,R3:32768};
 let now = 0, motor = [0,0,0,0], sA = [], sS = [], ball = 0, hook = false, logs = [];
+let heading = NaN, dist = -1;   // IMU yaw (NaN = none), front distance mm (-1 = none)
 let queue = [], mechOn = false, throatMs = 0, outOr = 0, outGr = 0;
-const names = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_batteryVolts','hal_log','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH','S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN'];
+const names = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_hopperBeam','hal_batteryVolts','hal_headingDeg','hal_distanceMm','hal_log','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH','S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN'];
 const nv = new Uint8Array(64); let nvWrites = 0;      // fake EEPROM: survives a restart
-const boot = () => new Function(...names, '"use strict";\n' + fwSrc + '\nreturn {begin:robot_begin, step:robot_step, status:robot_status, cfg};')(
-  () => now, (i, p) => { motor[i] = p; }, (s, d) => { sA[s] = d; }, (s, v) => { sS[s] = v; }, () => ball, () => hook, () => -1,
+const boot = () => new Function(...names, '"use strict";\n' + fwSrc + '\nreturn {begin:robot_begin, step:robot_step, status:robot_status, cfg, FEATURES, drive, controls};')(
+  () => now, (i, p) => { motor[i] = p; }, (s, d) => { sA[s] = d; }, (s, v) => { sS[s] = v; }, () => ball, () => hook, () => false, () => -1, () => heading, () => dist,
   m => logs.push(m), () => {}, (a, n) => Array.from(nv.slice(a, a + n)),
   (a, b) => b.forEach((v, i) => { if (nv[a + i] !== v) { nv[a + i] = v; nvWrites++; } }),
   B, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3);
@@ -29,6 +30,9 @@ const tap = b => { run(pad(0, 0, 0, b), 40); run(pad(), 40); };
 let fails = 0; const check = (c, m) => { if (!c) { fails++; console.log('  FAIL', m); } };
 const st = () => fw.status();
 
+// feature registry: every feature has reset/update/stop, drive runs last
+check(fw.FEATURES.length >= 4 && fw.FEATURES.every(f => typeof f.reset === 'function' && typeof f.update === 'function' && typeof f.stop === 'function'), 'feature registry shape');
+check(fw.FEATURES[fw.FEATURES.length - 1] === fw.drive, 'drive runs last');
 fw.begin(); run(pad(), 400);
 console.log('quick config');
 run(pad(0,0,0,B.START), 40); run(pad(0,0,0,B.START|B.CIR), 40); run(pad(), 40);
@@ -49,6 +53,13 @@ run(pad(0,0,0,B.R2), 3000); check(outOr === 2 && outGr === 0 && queue.length ===
 tap(B.SELECT); queue.push(1);
 run(pad(0,0,0,B.L2), 3000); check(outOr === 3 && outGr === 0, 'purged stray orange'); run(pad(), 100);
 run(pad(0,0,0,B.R2), 3000); check(outGr === 2 && queue.length === 0 && st().hopper === 0, 'released greens'); run(pad(), 100);
+console.log('counting');
+mechOn = false; tap(B.R1);                       // still collect-all from above
+{ const h = st().hopper; ball = 2; run(pad(), 40); run(pad(0,0,0,B.SQU), 100); ball = 0; run(pad(), 60); check(st().hopper === h, 'spat ball not counted'); }
+{ const o = st().nOrange, g = st().nGreen; ball = 2; run(pad(), 60); ball = 1; run(pad(), 60); ball = 0; run(pad(), 60);
+  check(st().nOrange === o + 1 && st().nGreen === g + 1, 'touching balls of two colours count as two'); }
+tap(B.R1);
+run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
 console.log('jam');
 mechOn = false; tap(B.LEFT); tap(B.R1); ball = 1; run(pad(), 1700); check(sS[1] === fw.cfg.INTAKE_REJECT, 'jam reverse'); ball = 0; run(pad(), 600); tap(B.R1);
 console.log('climb');
@@ -74,4 +85,20 @@ run(pad(0, 1), 5000); check(nv[0] === 0xA5, 'saved'); run(pad(0,0,0,B.SELECT|B.S
 check(st().matchState === 'wait' && nv[0] === 0, 'reset mid-match'); restart(0); run(pad(), 400); check(st().matchState === 'wait', 'no resume after reset');
 console.log('restart when the match ended while off');
 run(pad(0, 1), 179500); restart(fw.cfg.RESUME_GAP_MS); run(pad(0, 1), 400); check(st().matchState === 'over' && motor[0] === 0, 'stays stopped');
+console.log('stick buttons');
+{
+  let c = fw.controls.decode(pad(0, 0, 0, B.L3 | B.R3 | B.RIGHT), 0, false);
+  check(c.fieldToggle && c.approach && c.headingZero, 'L3 / R3 / RIGHT decode');
+  c = fw.controls.decode(pad(0, 0, 0, B.L3 | B.R3), B.L3 | B.R3, false);
+  check(!c.fieldToggle && c.approach, 'L3 is a press, R3 is held');
+  c = fw.controls.decode(pad(0, 0, 0, B.RIGHT), 0, true);
+  check(!c.headingZero && c.traverse === 1, 'climb mode: RIGHT = traverse');
+}
+
+// ---- heading feature tests (field-oriented drive + heading hold) go here ----
+
+console.log('(separator)');
+
+// ---- approach feature tests (mountain release macro) go here ----
+
 console.log(fails ? fails + ' FAILED' : 'all checks passed'); process.exit(fails ? 1 : 0);

@@ -1,7 +1,8 @@
-// core/robot.cpp - runs every feature once per tick, in a fixed order, and
+// core/robot.cpp - runs every feature in core/features.cpp once per tick, and
 // owns the safety rules that apply to all of them:
 //   soft start, PS2 failsafe, match-over stop, drive lockout while hanging.
 #include "robot.h"
+#include "feature.h"
 #include "../../config.h"
 #include "../features/drive/drive.h"
 #include "../features/intake/intake.h"
@@ -15,10 +16,7 @@ static uint32_t lastPadOk, lastTick, bootMs;
 static bool     booted;
 
 static void stopAll() {
-  drive::stop();
-  intake::stop();
-  climb::stop();
-  arm::hold();
+  for (uint8_t i = 0; i < FEATURE_COUNT; i++) FEATURES[i].stop();
 }
 
 static void updateStatus(uint32_t now) {
@@ -38,10 +36,7 @@ static void updateStatus(uint32_t now) {
 
 void robot_reset() {
   const cfg::Profile& pf = match::currentProfile();
-  drive::reset();
-  intake::reset(pf.targetOrange, pf.sortAtIntake);
-  arm::reset();
-  climb::reset();
+  for (uint8_t i = 0; i < FEATURE_COUNT; i++) FEATURES[i].reset(pf);
   match::reset();
 }
 
@@ -69,7 +64,7 @@ void robot_step(const Pad& pad, bool padOk, uint32_t now) {
   prevHeld = pad.held;
 
   if (match::preMatch(pad, c)) {            // quick config before the match
-    intake::reset(match::currentProfile().targetOrange, match::currentProfile().sortAtIntake);
+    intake::reset(match::currentProfile());   // target colour / sorting may have changed
     return;
   }
   if (match::resetRequested(pad, now)) {    // SELECT+START held: reset, at any time
@@ -84,10 +79,10 @@ void robot_step(const Pad& pad, bool padOk, uint32_t now) {
   if (match::state() == match::OVER) {
     stopAll();
   } else {
-    climb::update(c, dtMs);
-    arm::update(c, dt);
-    intake::update(c, now, dtMs);
-    drive::update(c, dt, match::currentProfile(), arm::angle(), climb::lifted());
+    Tick t = { now, dtMs, dt, &match::currentProfile() };
+    for (uint8_t i = 0; i < FEATURE_COUNT; i++)      // driver aids first
+      if (FEATURES[i].assist) FEATURES[i].assist(c, t);
+    for (uint8_t i = 0; i < FEATURE_COUNT; i++) FEATURES[i].update(c, t);
   }
   hal_rumble(match::rumble(now, intake::total() >= cfg::HOPPER_CAP && !intake::on()));
 
