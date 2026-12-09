@@ -29,6 +29,7 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 | `field-oriented drive: IMU not working` | Bấm L3 nhưng IMU không trả lời | Như `MPU6050 not found`. |
 | `field-oriented drive: IMU was lost, press D-pad RIGHT to re-zero` | Bấm L3 sau khi IMU bị mất rồi chạy lại | Quay robot ra xa người lái, bấm D-pad →, rồi L3. |
 | `intake jam: reversing` | Bóng kẹt ở cổ hút > 1.5 s, roller tự quay ngược | Nếu lặp lại liên tục: kiểm tra khe hở cổ hút, bóng móp. |
+| `intake jam: split balls not counted` | Đi kèm `intake jam`: robot đã tưởng đó là nhiều bóng cùng màu dính nhau (thấy cùng một màu quá lâu), nay biết là một bóng kẹt nên trừ lại số đếm | Không cần làm gì. Nếu hay gặp khi không kẹt: tăng `BALL_PASS_MS`. |
 | `release: hopper empty` | Không còn bóng tới cảm biến | Bình thường khi phễu rỗng. Nếu phễu còn bóng: đáy phễu chưa đủ dốc, hoặc tăng `FEED_TIMEOUT_MS`. |
 | `auto-climb: hook not on the bar` | Tự leo bị huỷ vì móc chưa chạm thanh | Căn lại vị trí, thử lại. Nếu móc đã chạm mà vẫn báo: kiểm tra công tắc móc. |
 | `match over: outputs stopped` | Hết 3:00 | — |
@@ -79,7 +80,7 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 | Cảm biến màu đọc sai do ánh sáng | Nhả nhầm màu, −3 mỗi bóng | Hiệu chỉnh tại sân (quick-config.md §3), ống che sáng. |
 | Công tắc móc hỏng (luôn mở) | Không leo được | Đặt `HAS_HOOK_SWITCH 0` và nạp lại (leo bằng mắt). |
 | Công tắc móc hỏng (luôn đóng) | Tời chạy khi móc chưa chạm, có thể kéo hỏng cơ cấu | Kiểm tra công tắc trước trận: bấm tay vào móc, xem log. |
-| Số đếm bóng lệch | Chip số bóng sai, cảnh báo đầy sai | Tin vào mắt, không tin số đếm. Lỗi đã biết, chưa sửa. |
+| Số đếm bóng lệch | Chip số bóng sai, cảnh báo đầy sai | Nguyên nhân chính (2 bóng cùng màu dính nhau, cảm biến không thấy khe hở) đã sửa bằng `BALL_PASS_MS`; cần đặt đúng giá trị cho robot thật. Đếm chính xác tuyệt đối: lắp cảm biến IR ở cửa phễu (`HAS_HOPPER_BEAM`). |
 | Pin yếu | Robot chậm dần, dễ sụt áp | Đo pin trước trận (≥ 8.2 V). Đo pin trong code chỉ có khi lắp cầu phân áp. |
 | Con quay trôi (IMU) | Lái theo sân lệch dần (thường khoảng 1°/phút), lệch nhiều hơn nếu robot bị xê dịch lúc bật nguồn | Để robot đứng yên khi bật nguồn. Lệch thì quay robot ra xa người lái, bấm D-pad →. |
 

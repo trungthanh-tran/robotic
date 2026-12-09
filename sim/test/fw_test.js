@@ -224,4 +224,31 @@ console.log('(separator)');
   dist = -1;
 }
 
+// ---- ball count tests (touching balls of the same colour) ----
+{
+  const C = fw.cfg;
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);   // new match
+  mechOn = false; tap(B.LEFT); tap(B.R1);                    // collect all, intake on
+  check(st().hopper === 0 && sS[1] === C.INTAKE_IN, 'count: start empty, intake on');
+  console.log('count: touching balls of the same colour');
+  ball = 2; run(pad(), C.BALL_PASS_MS + 20); ball = 0; run(pad(), 60);
+  check(st().nGreen === 1 && st().hopper === 1, 'count: one slow ball is one ball');
+  ball = 2; run(pad(), 2 * C.BALL_PASS_MS); ball = 0; run(pad(), 60);
+  check(st().nGreen === 3 && st().hopper === 3, 'count: two touching greens count as two');
+  ball = 1; run(pad(), 3 * C.BALL_PASS_MS); ball = 0; run(pad(), 60);
+  check(st().nOrange === 3 && st().hopper === 6, 'count: three touching oranges count as three');
+  logs = []; ball = 2; run(pad(), C.JAM_MS + 100);
+  check(sS[1] === C.INTAKE_REJECT && st().hopper === 6 && logs.some(m => /split balls not counted/.test(m)), 'count: stuck ball, jam undoes the splits');
+  ball = 0; run(pad(), 600);
+  check(st().hopper === 6 && st().nGreen === 3 && sS[1] === C.INTAKE_IN, 'count: after the jam');
+  tap(B.R1); ball = 1; run(pad(), 3 * C.BALL_PASS_MS); ball = 0; run(pad(), 60);
+  check(st().hopper === 6, 'count: no split while the roller is not pulling in');
+  tap(B.R1);
+  for (let i = 0; i < 5; i++) { ball = 1; run(pad(), 60); ball = 0; run(pad(), 60); }
+  check(st().hopper === C.HOPPER_CAP - 1, 'count: one below full');
+  ball = 2; run(pad(), 3 * C.BALL_PASS_MS); check(st().hopper === C.HOPPER_CAP - 1, 'count: splits never fill the hopper');
+  ball = 0; run(pad(), 60); check(st().hopper === C.HOPPER_CAP && sS[1] === 0, 'count: full when the last ball goes in');
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+}
+
 console.log(fails ? fails + ' FAILED' : 'all checks passed'); process.exit(fails ? 1 : 0);

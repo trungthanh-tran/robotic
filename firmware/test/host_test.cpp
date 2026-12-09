@@ -516,6 +516,41 @@ int main() {
   dist = -1;
 #endif
 
+  // ---- ball count tests (touching balls of the same colour) ----
+#if !HAS_HOPPER_BEAM
+  {
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // new match
+    mechOn = false; tap(B_LEFT); tap(B_R1);          // collect all, intake on
+    CHECK(robot_status().hopper == 0 && servoS[S_INTAKE] == cfg::INTAKE_IN);
+    puts("count: one ball passing slowly is still one ball");
+    ball = BALL_GREEN; run(pad(), cfg::BALL_PASS_MS + 20); ball = BALL_NONE; run(pad(), 60);
+    CHECK(robot_status().nGreen == 1 && robot_status().hopper == 1);
+    puts("count: two touching greens (no gap at the sensor) count as two");
+    ball = BALL_GREEN; run(pad(), 2 * cfg::BALL_PASS_MS); ball = BALL_NONE; run(pad(), 60);
+    CHECK(robot_status().nGreen == 3 && robot_status().hopper == 3);
+    puts("count: three touching oranges count as three");
+    ball = BALL_ORANGE; run(pad(), 3 * cfg::BALL_PASS_MS); ball = BALL_NONE; run(pad(), 60);
+    CHECK(robot_status().nOrange == 3 && robot_status().hopper == 6);
+    puts("count: a stuck ball is one ball: the jam undoes the splits");
+    ball = BALL_GREEN; run(pad(), cfg::JAM_MS + 100);
+    CHECK(servoS[S_INTAKE] == cfg::INTAKE_REJECT && robot_status().hopper == 6);
+    ball = BALL_NONE; run(pad(), 600);
+    CHECK(robot_status().hopper == 6 && robot_status().nGreen == 3 && servoS[S_INTAKE] == cfg::INTAKE_IN);
+    puts("count: no split while the roller is not pulling in");
+    tap(B_R1); ball = BALL_ORANGE; run(pad(), 3 * cfg::BALL_PASS_MS); ball = BALL_NONE; run(pad(), 60);
+    CHECK(robot_status().hopper == 6);
+    puts("count: splits never fill the hopper (the last ball must be seen to go in)");
+    tap(B_R1);
+    for (int i = 0; i < 5; i++) { ball = BALL_ORANGE; run(pad(), 60); ball = BALL_NONE; run(pad(), 60); }
+    CHECK(robot_status().hopper == cfg::HOPPER_CAP - 1);
+    ball = BALL_GREEN; run(pad(), 3 * cfg::BALL_PASS_MS);
+    CHECK(robot_status().hopper == cfg::HOPPER_CAP - 1);
+    ball = BALL_NONE; run(pad(), 60);
+    CHECK(robot_status().hopper == cfg::HOPPER_CAP && servoS[S_INTAKE] == 0);
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  }
+#endif
+
   printf(fails ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", fails);
   return fails ? 1 : 0;
 }

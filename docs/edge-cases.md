@@ -20,7 +20,9 @@ Cột "Kiểm chứng":
 | Số đếm sai (robot nghĩ không còn bóng xanh nhưng thật ra còn) | L2 (xả sai màu) **không** dựa vào số đếm, vẫn đưa từng bóng qua cảm biến. Khi cảm biến thấy bóng chưa được đếm, số đếm tự sửa. | Test |
 | Bóng kẹt ở cổ hút > 1.5 s (`JAM_MS`) | Roller quay ngược 0.4 s để gỡ, log "intake jam: reversing". | Test |
 | Kéo bóng vào lại (pha KEEP) mà roller hút luôn bóng dưới sàn | Roller kéo vào chậm (`INTAKE_KEEP` 0.5), không đủ để hút bóng sàn. | Mô phỏng |
-| Số đếm lệch dần so với thực tế (ví dụ đếm 1+1, thật ra 2+5) | **Chưa sửa.** Nhả và xả vẫn kết thúc đúng (dựa vào cảm biến), nhưng chip số bóng và cảnh báo đầy có thể sai. | Mô phỏng (lỗi đã thấy) |
+| Hai, ba bóng **cùng màu** dính nhau đi qua cảm biến (cảm biến không thấy khe hở giữa chúng; trước đây là nguyên nhân số đếm thiếu, ví dụ đếm 1+1, thật ra 2+5) | Khi roller đang hút: thấy cùng một màu lâu hơn 1.5 × `BALL_PASS_MS` thì coi bóng trước đã vào phễu và bóng sau đang tới: đếm thêm 1. Không đếm thêm nếu việc đó làm phễu "đầy" (bóng cuối phải được thấy đi vào). | Test, Mô phỏng (8 lần hút thử: 7 lần đúng hoàn toàn, 1 lần thiếu 1 bóng khi phễu gần đầy; trước khi sửa cả 8 lần đều thiếu 1–6 bóng) |
+| Một bóng kẹt trước cảm biến trong khi roller hút | Lúc đầu bị đếm như nhiều bóng dính nhau; khi báo kẹt (`JAM_MS`) số bóng đếm thêm được trừ lại, log "intake jam: split balls not counted". | Test |
+| Bóng đi qua cảm biến chậm hơn `BALL_PASS_MS` × 1.5 (roller yếu, bóng móp) | Bị đếm thừa. Tăng `BALL_PASS_MS`, hoặc đặt 0 để tắt. | Chưa |
 | Không lắp cảm biến màu | Nhả theo thời gian: 250 ms một bóng, mọi màu. Không lọc màu. | Test |
 
 ## Tay cờ

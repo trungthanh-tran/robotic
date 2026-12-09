@@ -4,6 +4,10 @@
 //  - A ball is counted when it LEAVES the throat towards the hopper (roller
 //    pulling in), not when it is first seen: spat or rejected balls never count.
 //  - A colour change at the sensor is a new ball (two touching balls).
+//  - Two touching balls of the SAME colour show no gap at the sensor. While
+//    the roller pulls in, one ball passes in about BALL_PASS_MS; if the colour
+//    stays 1.5x that long, the ball in front has gone in and the next one is
+//    there (a "split"). A jam means it was one stuck ball: the splits are undone.
 //  - With HAS_HOPPER_BEAM, an IR break-beam between throat and hopper counts
 //    every crossing (direction from the roller), which gives the exact total;
 //    the colour counts are corrected to match it while the intake is idle.
@@ -23,6 +27,8 @@ static bool     beamWas, beamSeen, beamFailed;
 static int8_t   beamDir;                        // roller direction when the ball started crossing
 static uint8_t  sensorEntries;                  // entries counted by the sensor, for the beam self-check
 static uint32_t idleSince, beamSince;
+static uint16_t visMs;                          // same colour seen this long while pulling in (since the last split)
+static uint8_t  splitN;                         // balls added by splits in this unbroken sighting
 enum Want : uint8_t { W_NONE, W_TARGET, W_WRONG };
 
 static bool useBeam() { return HAS_HOPPER_BEAM && !beamFailed; }
@@ -54,6 +60,7 @@ void reset(const cfg::Profile& pf) {
   nOr = nGr = 0; rejectUntil = releaseAcc = ballSince = jamUntil = phaseSince = 0;
   lastBall = ejectCol = BALL_NONE; lastSeen = BALL_ORANGE; relPhase = R_FEED; keepStreak = 0; relDone = false;
   lastRoller = 0; inHopper = 0; beamWas = beamSeen = beamFailed = false; beamDir = 0; sensorEntries = 0; idleSince = beamSince = 0;
+  visMs = 0; splitN = 0;
 }
 
 void stop() { hal_servoSpeed(S_INTAKE, 0); }
@@ -110,16 +117,20 @@ void update(const Cmd& c, const Tick& t) {
   bool newBall = (b != BALL_NONE && lastBall == BALL_NONE) || colourChange;
   bool gone = (b == BALL_NONE && lastBall != BALL_NONE) || colourChange;   // lastBall left the throat
   if (b != BALL_NONE && b != BALL_UNKNOWN) lastSeen = b;
+  if (b == BALL_NONE || newBall) splitN = 0;     // a new sighting
   beamUpdate(now);
 
   // error: a ball sitting in the throat too long = jam -> reverse pulse
   if (b == BALL_NONE) ballSince = 0; else if (!ballSince || colourChange) ballSince = now;
   if (HAS_COLOUR_SENSOR && ballSince && now - ballSince > cfg::JAM_MS && relPhase != R_KEEP) {
     jamUntil = now + 400; ballSince = now; hal_log("intake jam: reversing");
+    if (splitN) hal_log("intake jam: split balls not counted");
+    while (splitN) { countDown(b); splitN--; }    // it was one stuck ball, not a row of touching balls
   }
 
   Want want = c.purge ? W_WRONG : ((c.release || releasingAll) ? W_TARGET : W_NONE);
   float roller = 0, gate = cfg::GATE_CLOSED;
+  bool counting = false;                                    // idle: balls may go into the hopper
 
   if ((int32_t)(jamUntil - now) > 0) {
     roller = cfg::INTAKE_REJECT;
@@ -163,9 +174,20 @@ void update(const Cmd& c, const Tick& t) {
     }
   } else {
     relPhase = R_FEED; phaseSince = 0; keepStreak = 0; releaseAcc = 0; relDone = false;
+    counting = true;
     if (gone && lastRoller > 0.1f) {                        // the ball went into the hopper
       countUp(lastBall);
       if (sensorEntries < 255) sensorEntries++;
+    }
+    // split: same colour for too long while pulling in = the next touching ball
+    if (b == BALL_NONE || newBall || lastRoller <= 0.1f || !cfg::BALL_PASS_MS) visMs = 0;
+    else {
+      if (visMs < 60000u) visMs += (uint16_t)dtMs;
+      if (visMs >= cfg::BALL_PASS_MS * 3u / 2u && total() + 1 < cfg::HOPPER_CAP) {
+        visMs -= cfg::BALL_PASS_MS;
+        countUp(b); splitN++;
+        if (sensorEntries < 255) sensorEntries++;
+      }
     }
     if (newBall && isOn) {                                  // a new ball coming in
       bool wanted = b == targetBall() || !sortIn;
@@ -176,6 +198,7 @@ void update(const Cmd& c, const Tick& t) {
     else if (c.spit) roller = cfg::INTAKE_REJECT;
     else if (isOn) roller = cfg::INTAKE_IN;
   }
+  if (!counting) visMs = 0;
   reconcile(now, want == W_NONE && b == BALL_NONE && !beamWas);
   lastBall = b;
   lastRoller = roller;

@@ -49,6 +49,8 @@ File: `firmware/robot/config.h`. Sửa, lưu, nạp lại. Trình mô phỏng c�
 | Bóng văng khỏi Fire Zone khi nhả | `INTAKE_RELEASE` | Gần 0 hơn (−0.3) |
 | Phễu chứa được nhiều/ít hơn 12 | `HOPPER_CAP` | Đặt đúng số bóng phễu chứa |
 | Báo kẹt bóng sai (bóng chỉ đi chậm) | `JAM_MS` | Tăng (2000) |
+| Hút 2 bóng cùng màu dính nhau nhưng chỉ đếm 1 | `BALL_PASS_MS` | Đặt bằng thời gian một bóng nằm trước cảm biến khi roller hút (`INTAKE_IN`). Đo: quay video 60 hình/s lúc hút từng bóng một, đếm số hình × 16.7 ms. |
+| Một bóng đi chậm bị đếm thành 2 | `BALL_PASS_MS` | Tăng (bóng thật đi chậm hơn giá trị đặt). Đặt 0 để tắt việc tách bóng. |
 | "release: hopper empty" khi phễu còn bóng | `FEED_TIMEOUT_MS` | Tăng (1200), hoặc tăng độ dốc đáy phễu |
 | Sau khi khởi động lại, robot dừng sớm hoặc muộn hơn 3:00 thật | `RESUME_GAP_MS` | Đặt bằng thời gian đo được từ lúc mất điện đến khi robot chạy lại (mặc định 1500 ms) |
 | Tự leo dừng trước khi qua vạch | `AUTO_TRAVERSE_MS` | Tăng |

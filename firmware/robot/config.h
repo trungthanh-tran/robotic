@@ -86,6 +86,10 @@ constexpr float    INTAKE_KEEP     = 0.5f;  // gentle pull-back: too slow to gra
 constexpr uint16_t FEED_TIMEOUT_MS = 900;   // no ball arrives: hopper is empty
 constexpr uint16_t JAM_MS          = 1500;  // ball stuck at the sensor this long = jam
 constexpr bool     SORT_AT_INTAKE  = true;  // start-up value; D-pad LEFT toggles
+// Counting touching balls of the same colour (the sensor sees no gap between
+// them): time one ball stays in front of the sensor while the roller pulls in
+// at INTAKE_IN. Colour seen 1.5x this long = the next ball. 0 = off.
+constexpr uint16_t BALL_PASS_MS    = 130;
 
 // ---- Colour classification (calibrate with DEBUG_SERIAL) --------------------
 constexpr uint16_t BALL_MIN_CLEAR = 120;   // below this: no ball in the throat

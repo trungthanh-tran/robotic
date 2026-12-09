@@ -185,6 +185,7 @@ const cfg = {
   INTAKE_IN: 1.0, INTAKE_RELEASE: -0.40, INTAKE_REJECT: -1.0, INTAKE_KEEP: 0.5,
   REJECT_MS: 300, HOPPER_CAP: 12, RELEASE_MS_PER_BALL: 250,
   GATE_CLOSED: 0, GATE_OPEN: 70, KEEP_MS: 250, FEED_TIMEOUT_MS: 900, JAM_MS: 1500,
+  BALL_PASS_MS: 130,                     // one ball in front of the sensor while pulling in (touching same-colour balls); 0 = off
   // heading: field-oriented drive + heading hold (HAS_IMU; IMU_CAL_MS / IMU_INVERT are board-driver only)
   FIELD_ORIENTED_AT_START: false, HEADING_HOLD: true, HOLD_KP: 0.02, HOLD_KD: 0.001, HOLD_MAX_W: 0.35,
   HOLD_DEADBAND_DEG: 1.0, HOLD_SETTLE_MS: 300,
@@ -354,6 +355,8 @@ const drive = {
 // pull it back into the hopper (to the back of the queue) if not.
 // Counting: a ball counts when it leaves the throat into the hopper (spat balls
 // never count); a colour change at the sensor is a new ball (two touching balls).
+// Touching balls of the SAME colour show no gap: colour seen 1.5x BALL_PASS_MS while
+// pulling in = the next ball (a split); a jam undoes the splits (one stuck ball).
 // With HAS_HOPPER_BEAM a break-beam between throat and hopper gives the exact total.
 const intake = {
   reset(pf) {   // target colour and sorting from the profile
@@ -361,7 +364,7 @@ const intake = {
       rejectUntil: 0, releaseAcc: 0, ballSince: 0, jamUntil: 0, phaseSince: 0,
       lastBall: BALL_NONE, ejectCol: BALL_NONE, lastSeen: BALL_ORANGE, relPhase: 'feed', keepStreak: 0, relDone: false,
       lastRoller: 0, inHopper: 0, beamWas: false, beamSeen: false, beamFailed: false, beamDir: 0,
-      sensorEntries: 0, idleSince: 0, beamSince: 0 });
+      sensorEntries: 0, idleSince: 0, beamSince: 0, visMs: 0, splitN: 0 });
   },
   stop() { hal_servoSpeed(S_INTAKE, 0); },
   useBeam() { return cfg.HAS_HOPPER_BEAM && !this.beamFailed; },
@@ -408,15 +411,18 @@ const intake = {
     const newBall = (b !== BALL_NONE && last === BALL_NONE) || colourChange;
     const gone = (b === BALL_NONE && last !== BALL_NONE) || colourChange;      // last left the throat
     if (b !== BALL_NONE && b !== BALL_UNKNOWN) this.lastSeen = b;
+    if (b === BALL_NONE || newBall) this.splitN = 0;            // a new sighting
     this.beamUpdate(now);
     // error: a ball sitting in the throat too long = jam -> reverse pulse
     if (b === BALL_NONE) this.ballSince = 0; else if (!this.ballSince || colourChange) this.ballSince = now;
     if (cfg.HAS_COLOUR_SENSOR && this.ballSince && now - this.ballSince > cfg.JAM_MS && this.relPhase !== 'keep') {
       this.jamUntil = now + 400; this.ballSince = now; hal_log('intake jam: reversing');
+      if (this.splitN) hal_log('intake jam: split balls not counted');
+      while (this.splitN) { this.countDown(b); this.splitN--; }  // it was one stuck ball, not a row of touching balls
     }
 
     const want = c.purge ? 'wrong' : ((c.release || this.releasingAll) ? 'target' : null);
-    let roller = 0, gate = cfg.GATE_CLOSED;
+    let roller = 0, gate = cfg.GATE_CLOSED, counting = false;   // counting: idle, balls may go into the hopper
 
     if (this.jamUntil > now) {
       roller = cfg.INTAKE_REJECT;
@@ -457,7 +463,17 @@ const intake = {
       }
     } else {
       this.relPhase = 'feed'; this.phaseSince = 0; this.keepStreak = 0; this.releaseAcc = 0; this.relDone = false;
+      counting = true;
       if (gone && this.lastRoller > 0.1) { this.countUp(last); this.sensorEntries++; }   // the ball went into the hopper
+      // split: same colour for too long while pulling in = the next touching ball
+      if (b === BALL_NONE || newBall || this.lastRoller <= 0.1 || !cfg.BALL_PASS_MS) this.visMs = 0;
+      else {
+        this.visMs += dtMs;
+        if (this.visMs >= Math.floor(cfg.BALL_PASS_MS * 3 / 2) && this.total() + 1 < cfg.HOPPER_CAP) {
+          this.visMs -= cfg.BALL_PASS_MS;
+          this.countUp(b); this.splitN++; this.sensorEntries++;
+        }
+      }
       if (newBall && this.on) {                                    // a new ball coming in
         const wanted = b === this.targetBall() || !this.sortAtIntake;
         if (!wanted || this.total() >= cfg.HOPPER_CAP) this.rejectUntil = now + cfg.REJECT_MS;   // wrong colour or full
@@ -467,6 +483,7 @@ const intake = {
       else if (c.spit) roller = cfg.INTAKE_REJECT;
       else if (this.on) roller = cfg.INTAKE_IN;
     }
+    if (!counting) this.visMs = 0;
     this.reconcile(now, !want && b === BALL_NONE && !this.beamWas);
     this.lastBall = b;
     this.lastRoller = roller;
