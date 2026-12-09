@@ -13,14 +13,15 @@ let heading = NaN, dist = -1;   // IMU yaw (NaN = none), front distance mm (-1 =
 let lineBits = 0;               // front line sensors: bit0 left, bit1 right
 let batt = -1, rumbleV = 0;     // battery volts (-1 = not measured), last rumble strength
 let menuBtn = false;            // the board's settings button held
+let liftTop = false;            // top-of-lift switch closed (HAS_LIFT_LIMIT)
 let queue = [], mechOn = false, throatMs = 0, outOr = 0, outGr = 0;
-const names = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_hopperBeam','hal_batteryVolts','hal_headingDeg','hal_distanceMm','hal_log','hal_display','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH','S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN','hal_lineSensors','hal_menuButton'];
+const names = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_hopperBeam','hal_batteryVolts','hal_headingDeg','hal_distanceMm','hal_log','hal_display','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH','S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN','hal_lineSensors','hal_menuButton','hal_liftLimit'];
 const nv = new Uint8Array(64); let nvWrites = 0;      // fake EEPROM: survives a restart
 const boot = () => new Function(...names, '"use strict";\n' + fwSrc + '\nreturn {begin:robot_begin, step:robot_step, status:robot_status, cfg, FEATURES, drive, controls, approach, climb, statusLine};')(
   () => now, (i, p) => { motor[i] = p; }, (s, d) => { sA[s] = d; }, (s, v) => { sS[s] = v; }, () => ball, () => hook, () => false, () => batt, () => heading, () => dist,
   m => logs.push(m), (r, t) => { if (r >= 0 && r < 4) { screen[r] = String(t); screenWrites++; } }, v => { rumbleV = v; }, (a, n) => Array.from(nv.slice(a, a + n)),
   (a, b) => b.forEach((v, i) => { if (nv[a + i] !== v) { nv[a + i] = v; nvWrites++; } }),
-  B, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3, () => lineBits, () => menuBtn);
+  B, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3, () => lineBits, () => menuBtn, () => liftTop);
 let fw = boot();
 function mech() {
   if (!mechOn) return;
@@ -550,6 +551,37 @@ console.log('(separator)');
   menuBtn = false; run(pad(), 100); check(st().menuItem === 0, 'menu: release after reset does nothing');
   press(200); check(st().menuItem === 1, 'menu: works again');
   run(pad(0,0,0,B.START), 40); run(pad(0,0,0,B.START|B.TRI), 40); run(pad(), 40); run(pad(), C.MENU_SHOW_MS);
+}
+
+// ---- top-of-lift switch tests (HAS_LIFT_LIMIT) ----
+{
+  console.log('top-of-lift switch');
+  const C = fw.cfg, ph = () => fw.climb.phase, none = pad();
+  const logged = s => logs.some(m => m.indexOf(s) >= 0);
+  check(fw.statusLine({ climbMode: true, climbPhase: 2, lifted: true, liftTop: true }, 2) === 'climb ON LIFT top', 'top: screen row 2');
+  const fresh = () => { restart(0); run(pad(), 400); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400); run(pad(0, 1), 500); tap(B.L2|B.R2); };
+  check(C.HAS_LIFT_LIMIT === true, 'top: the simulator has the switch');
+  fresh(); hook = true; heading = NaN; liftTop = true; logs = [];
+  run(pad(0,0,0,B.UP), C.LIFT_LOCKOUT_MS + 200);
+  check(sS[3] === C.WINCH_UP && st().lifted && !fw.climb.atTop() && logged('top switch closed on the floor') && !logged('top of the lift'), 'top: stuck closed on the floor is ignored');
+  liftTop = false; run(pad(0,0,0,B.UP), 200); check(sS[3] === C.WINCH_UP, 'top: switch opened, winch runs');
+  liftTop = true; logs = []; run(pad(0,0,0,B.UP), 40);
+  check(sS[3] === 0 && fw.climb.atTop() && st().liftTop && logged('climb: top of the lift, winch stopped'), 'top: manual winch stops at the top');
+  logs = []; run(pad(0,0,0,B.UP), 500); run(pad(), 40); run(pad(0,0,0,B.UP), 200);
+  check(sS[3] === 0 && !logged('top of the lift'), 'top: UP again stays stopped, logged once');
+  liftTop = false; run(pad(0,0,0,B.UP), 40); check(sS[3] === C.WINCH_UP && !fw.climb.atTop(), 'top: below the top lifts again'); run(pad(), 40);
+  fresh(); liftTop = false; logs = [];
+  tap(B.START); run(none, C.AUTO_SEAT_MS + 800); check(ph() === 2 && sS[3] === C.WINCH_UP, 'top: auto LIFT running');
+  liftTop = true; run(none, 40); check(ph() === 3 && sS[3] === 0 && logged('auto-climb: top switch, lift done'), 'top: auto LIFT ends on the switch');
+  run(none, C.AUTO_SETTLE_MAX_MS + C.AUTO_TRAVERSE_MS + 400); check(ph() === 5 && sS[3] === 0 && st().lifted, 'top: auto-climb finishes');
+  fresh(); liftTop = false; logs = [];
+  tap(B.START); run(none, C.AUTO_SEAT_MS + C.AUTO_LIFT_MS + 100);
+  check(ph() === 3 && sS[3] === 0 && logged('top switch not reached, lift stopped by time'), 'top: never closes -> AUTO_LIFT_MS');
+  fresh(); fw.cfg.HAS_LIFT_LIMIT = false; liftTop = false;
+  run(pad(0,0,0,B.UP), C.LIFT_LOCKOUT_MS + 200); liftTop = true; run(pad(0,0,0,B.UP), 200);
+  check(sS[3] === C.WINCH_UP && st().lifted && !fw.climb.atTop() && !st().liftTop, 'top: not fitted, input ignored');
+  fw.cfg.HAS_LIFT_LIMIT = true; liftTop = false; hook = false;
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
 }
 
 console.log(fails ? fails + ' FAILED' : 'all checks passed'); process.exit(fails ? 1 : 0);

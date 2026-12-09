@@ -42,6 +42,10 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 | `auto-climb: started` | Bấm START trong chế độ leo | — |
 | `auto-climb: hook not on the bar` | Tự leo bị huỷ vì móc không vào thanh trong `AUTO_SEAT_TIMEOUT_MS` (kèm rung mạnh) | Căn lại vị trí, thử lại. Nếu móc đã chạm mà vẫn báo: kiểm tra công tắc móc. |
 | `auto-climb: hook seated, lifting` | Công tắc móc đóng đủ lâu, bắt đầu kéo tời | — |
+| `climb: top of the lift, winch stopped` | Công tắc đỉnh đóng (`HAS_LIFT_LIMIT`): tời dừng, kể cả khi đang giữ ↑ | — |
+| `auto-climb: top switch, lift done` | Tự leo: công tắc đỉnh đóng, xong bước kéo | — |
+| `auto-climb: top switch not reached, lift stopped by time` | Tự leo: kéo đủ `AUTO_LIFT_MS` mà công tắc đỉnh không đóng | Sau trận: kiểm tra công tắc đỉnh và dây (trên Mega chân 37; ThingBot chân P2 của PCF8574). Nếu robot thật sự chưa tới đỉnh: tăng `AUTO_LIFT_MS`. |
+| `climb: top switch closed on the floor, ignored (check it)` | Công tắc đỉnh đóng khi bánh còn trên sàn: kẹt hoặc đấu sai. Bị bỏ qua đến khi nó mở lại; tời chạy theo thời gian như khi không có công tắc | Kiểm tra công tắc (phải là loại thường mở, nối xuống GND) |
 | `auto-climb: hook slipped off the bar` | Công tắc móc mở > `AUTO_HOOK_LOST_MS` khi đang kéo, bánh còn trên sàn (kèm rung mạnh) | Căn lại móc, bấm START lại. Nếu lặp lại: móc quá nông, hoặc công tắc lỏng. |
 | `auto-climb: hook switch open while hanging` | Đã treo nhưng công tắc móc mở > `AUTO_HOOK_LOST_MS` (kèm rung mạnh) | Trượt tay (← →) sang vùng Nước. Sau trận kiểm tra công tắc / dây. |
 | `auto-climb: settled, traversing` | Hết đung đưa (hoặc hết thời gian chờ), bắt đầu trượt | — |

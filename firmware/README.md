@@ -46,6 +46,7 @@ Code tính năng (`core/`, `features/`) **không bao giờ** gọi chân trực 
 | TB6612 #2 (bánh sau) | RL: PWM 5, IN 27/28 · RR: PWM 6, IN 29/30 · STBY 31 |
 | Servo ARM / INTAKE / GATE / WINCH / TRAVERSE | 9 / 10 / 11 / 12 / 13 |
 | Công tắc móc | 32 ↔ GND (dùng điện trở kéo lên trong board) |
+| Công tắc đỉnh cột leo (tuỳ chọn, `HAS_LIFT_LIMIT 1`) | 37 ↔ GND (`LIFT_LIMIT_PIN`) |
 | Cảm biến màu TCS34725 | SDA 20, SCL 21, 5 V, GND |
 | Cảm biến khoảng cách VL53L0X (tuỳ chọn) | SDA 20, SCL 21 (chung bus), 5 V, GND. Code tự đổi địa chỉ sang 0x30 (xem [docs/layout.md](../docs/layout.md)). |
 | IMU MPU6050 / GY-521 (tuỳ chọn, `HAS_IMU 1`) | SDA 20, SCL 21 (chung bus I²C với cảm biến màu), 5 V, GND, chân AD0 để trống |
@@ -80,6 +81,7 @@ ThingBot gồm **ThingBot Core** (chip ESP32-C3, logic 3.3 V, cổng USB-C) cắ
 | Bộ thu PS2 | cổng PS2 6 chân (DAT 7, CMD 2, ATT 10, CLK 6) |
 | Công tắc móc | cổng cảm biến có **IO4** ↔ GND |
 | Cảm biến phễu (tuỳ chọn) | cổng cảm biến có **IO0**. IO0 là chân khởi động: lúc bật nguồn không được có bóng chắn tia. |
+| Công tắc đỉnh cột leo (tuỳ chọn, `HAS_LIFT_LIMIT 1`) | Chân **P2** của module PCF8574 (cùng module với cảm biến vạch, địa chỉ `LINE_EXP_ADDR`) ↔ GND. Không dùng IO0: robot treo ở đỉnh mà board khởi động lại thì công tắc đang đóng kéo IO0 xuống thấp, board vào chế độ nạp code và không chạy. |
 | Cảm biến màu, IMU, VL53L0X, màn OLED | cổng I²C (SDA 8, SCL 9), chung bus với PCA9685. Chỉ dùng module chịu được logic 3.3 V. |
 | Cảm biến vạch (tuỳ chọn, `HAS_LINE_SENSORS 1`) | Hai cổng cảm biến đã dùng hết, nên qua **module mở rộng PCF8574** cắm vào cổng I²C: chân ra cảm biến trái vào **P0**, phải vào **P1**, VCC 3.3 V. Địa chỉ `LINE_EXP_ADDR` (0x20 khi A0–A2 nối GND; bản PCF8574A là 0x38). |
 | Đo pin | không có (chưa tìm thấy chân đo pin trên ThingBot) |

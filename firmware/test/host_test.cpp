@@ -57,6 +57,10 @@ static int nvCalls[64];            // hal_nvWrite calls per start address
 static float battV = -1;           // battery volts (-1 = not measured)
 static uint8_t rumbleV;            // last rumble strength
 static bool menuBtn;               // on-board settings button held
+static bool liftTop;               // top-of-lift switch closed (HAS_LIFT_LIMIT)
+static char logBuf[4096]; static size_t logLen;   // recent log lines, for logHas()
+static inline void logClear() { logLen = 0; logBuf[0] = 0; }
+static inline bool logHas(const char* s) { return strstr(logBuf, s) != nullptr; }
 static char screen[4][22];         // fake status screen (HAS_DISPLAY)
 static int screenWrites;
 class TestBoard : public Board {
@@ -68,12 +72,17 @@ public:
   void     motor(Motor m, float p) override { ::motor[m] = cfg::MOTOR_INVERT[m] ? -p : p; }   // undo inversion: logical wheel power
   void     servoAngle(ServoCh s, float d) override { servoA[s] = d; }
   void     servoSpeed(ServoCh s, float v) override { servoS[s] = v; }
-  void     log(const char* m) override { printf("    [log] %s\n", m); }
+  void     log(const char* m) override {
+    printf("    [log] %s\n", m);
+    size_t n = strlen(m);
+    if (logLen + n + 2 < sizeof logBuf) { memcpy(logBuf + logLen, m, n); logLen += n; logBuf[logLen++] = '\n'; logBuf[logLen] = 0; }
+  }
   Ball     ballColour() override { return ball; }
   bool     hookSwitch() override { return hook; }
   bool     hopperBeam() override { return beam; }
   float    batteryVolts() override { return battV; }
   bool     menuButton() override { return menuBtn; }
+  bool     liftLimit() override { return liftTop; }
   void     rumble(uint8_t s) override { rumbleV = s; }
   float    headingDeg() override { return heading; }
   int16_t  distanceMm() override { return dist; }
@@ -1030,6 +1039,59 @@ int main() {
     #undef MENU_PRESS
     run(pad(0, 0, 0, B_START), 40); run(pad(0, 0, 0, B_START | B_TRI), 40); run(pad(), 40);   // back to profile 0
     run(pad(), cfg::MENU_SHOW_MS);
+  }
+
+  // ---- top-of-lift switch tests (HAS_LIFT_LIMIT) ----
+  {
+    puts("status screen: row 2 shows top at the top switch");
+    Status s = {};
+    s.climbMode = true; s.climbPhase = climb::LIFT; s.lifted = true; s.liftTop = true;
+    char l[22];
+    statusLine(s, 2, l, sizeof l); CHECK(strcmp(l, "climb ON LIFT top") == 0);
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // fresh match
+    run(pad(0, 1), 500); tap(B_L2 | B_R2);
+    CHECK(robot_status().climbMode && !robot_status().lifted);
+    hook = true; heading = NAN;
+#if HAS_LIFT_LIMIT
+    puts("top switch: closed while on the floor = stuck: ignored, logged");
+    liftTop = true; logClear();
+    run(pad(0, 0, 0, B_UP), cfg::LIFT_LOCKOUT_MS + 200);
+    CHECK(servoS[S_WINCH] == cfg::WINCH_UP && robot_status().lifted && !climb::atTop());
+    CHECK(logHas("top switch closed on the floor") && !logHas("top of the lift"));
+    puts("top switch: once it has opened it counts: the manual winch stops at the top");
+    liftTop = false; run(pad(0, 0, 0, B_UP), 200);
+    CHECK(servoS[S_WINCH] == cfg::WINCH_UP);
+    liftTop = true; logClear(); run(pad(0, 0, 0, B_UP), 40);
+    CHECK(servoS[S_WINCH] == 0 && climb::atTop() && robot_status().liftTop && logHas("climb: top of the lift, winch stopped"));
+    logClear();
+    run(pad(0, 0, 0, B_UP), 500); run(pad(), 40); run(pad(0, 0, 0, B_UP), 200);
+    CHECK(servoS[S_WINCH] == 0 && !logHas("top of the lift"));       // UP again: stays stopped, logged once
+    liftTop = false; run(pad(0, 0, 0, B_UP), 40);
+    CHECK(servoS[S_WINCH] == cfg::WINCH_UP && !climb::atTop());       // slipped below the top: lifts again
+    run(pad(), 40);
+    puts("top switch: auto LIFT ends on the switch, not on AUTO_LIFT_MS");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+    run(pad(0, 1), 500); tap(B_L2 | B_R2); liftTop = false; logClear();
+    tap(B_START); run(pad(), cfg::AUTO_SEAT_MS + 800);
+    CHECK(climb::phase() == climb::LIFT && servoS[S_WINCH] == cfg::WINCH_UP);
+    liftTop = true; run(pad(), 40);
+    CHECK(climb::phase() == climb::SETTLE && servoS[S_WINCH] == 0 && logHas("auto-climb: top switch, lift done"));
+    run(pad(), cfg::AUTO_SETTLE_MAX_MS + cfg::AUTO_TRAVERSE_MS + 400);
+    CHECK(climb::phase() == climb::DONE && servoS[S_WINCH] == 0 && robot_status().lifted);
+    puts("top switch: never closes -> AUTO_LIFT_MS stops the lift, logged");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+    run(pad(0, 1), 500); tap(B_L2 | B_R2); liftTop = false; logClear();
+    tap(B_START); run(pad(), cfg::AUTO_SEAT_MS + cfg::AUTO_LIFT_MS + 100);
+    CHECK(climb::phase() == climb::SETTLE && servoS[S_WINCH] == 0 && logHas("top switch not reached, lift stopped by time"));
+#else
+    puts("top switch: not fitted, the input is ignored");
+    liftTop = false;
+    run(pad(0, 0, 0, B_UP), cfg::LIFT_LOCKOUT_MS + 200);
+    liftTop = true; run(pad(0, 0, 0, B_UP), 200);                     // would stop the winch if fitted
+    CHECK(servoS[S_WINCH] == cfg::WINCH_UP && robot_status().lifted && !climb::atTop() && !robot_status().liftTop);
+#endif
+    liftTop = false; hook = false;
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
   }
 
   printf(fails ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", fails);

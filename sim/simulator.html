@@ -175,7 +175,8 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
 // BALL_ORANGE|BALL_GREEN|BALL_UNKNOWN, hal_hookSwitch(), hal_batteryVolts(),
 // hal_rumble(0..255), hal_log(text), hal_display(row 0..3, text) (status screen), hal_nvRead(addr, n) -> bytes, hal_nvWrite(addr, bytes) (EEPROM),
 // hal_lineSensors() -> bit0 left / bit1 right front sensor sees a line (0 if none),
-// hal_menuButton() -> the board's own button held (settings menu; ThingBot SW). Buttons: B.SELECT B.START B.UP B.RIGHT B.DOWN
+// hal_menuButton() -> the board's own button held (settings menu; ThingBot SW),
+// hal_liftLimit() -> top-of-lift switch closed (HAS_LIFT_LIMIT). Buttons: B.SELECT B.START B.UP B.RIGHT B.DOWN
 // B.LEFT B.L2 B.R2 B.L1 B.R1 B.TRI B.CIR B.CRO B.SQU
 
 // ===== config.h: QUICK CONFIG =====
@@ -209,6 +210,7 @@ const cfg = {
   NV_CLIMB_ADDR: 3,                      // "robot hangs" record (written once when lifted, erased with the timer)
   // fitted hardware
   HAS_HOOK_SWITCH: true, HAS_COLOUR_SENSOR: true, HAS_HOPPER_BEAM: false,   // beam: exact ball count (set true to try it)
+  HAS_LIFT_LIMIT: true,                  // top-of-lift switch: the simulator has one (config.h default is 0 until it is fitted)
   HAS_IMU: false,                        // yaw sensor (the simulator has one: set true to try)
   HAS_DISTANCE: true,                    // front distance sensor: the simulator has one (config.h default is 0 until it is fitted)
   HAS_DISPLAY: true,                     // status screen: the simulator shows it under the field (config.h default is 0)
@@ -567,14 +569,25 @@ const CLIMB_IDLE = 0, CLIMB_SEAT = 1, CLIMB_LIFT = 2, CLIMB_SETTLE = 3, CLIMB_TR
 // the first time lifted() becomes true and erased with the match timer (match.forget()).
 // When the match resumes after a restart, resume() turns climb mode on and counts the lift as
 // done (auto-climb never winches on into the top stop), so the drive stays locked.
+// Top-of-lift switch (HAS_LIFT_LIMIT): the winch stops when it closes (by hand and auto LIFT,
+// which then ends on it; AUTO_LIFT_MS stays the limit). Read only in climb mode; closed while
+// still on the floor = stuck: logged once, ignored until it opens.
 const HANG_MAGIC = 0x5A;
 const climb = {
   reset(pf) {
     this.mode = false; this.phase = CLIMB_IDLE; this.winchMs = 0; this.phaseMs = 0; this.travMs = 0;
     this.hookClosedMs = 0; this.hookOpenMs = 0; this.stillMs = 0; this.lastDeg = NaN; this.endMs = 0; this.aborted = false;
     this.savedHang = false;
+    this.top = false; this.topStuck = false;
   },
   lifted() { return this.winchMs >= cfg.LIFT_LOCKOUT_MS; },
+  atTop() { return this.top; },
+  // a limit switch closed while the wheels are still on the floor is stuck: log once, ignore until it opens
+  limitClosed(closed, stuckKey, why) {
+    if (!closed) { this[stuckKey] = false; return false; }
+    if (!this.lifted() && !this[stuckKey]) { this[stuckKey] = true; hal_log(why); }
+    return !this[stuckKey];
+  },
   hangCheck() { return (HANG_MAGIC ^ 1 ^ 0xFF) & 0xFF; },
   resume() {                                       // at boot, match resumed: restore "hanging" if it was saved
     const rec = hal_nvRead(cfg.NV_CLIMB_ADDR, 3);
@@ -621,8 +634,12 @@ const climb = {
       return out;
     }
     if (this.phase === CLIMB_LIFT) {
-      if (this.winchMs < cfg.AUTO_LIFT_MS) { if (hook) out.winch = cfg.WINCH_UP; return out; }   // pauses while the switch is open
-      this.go(CLIMB_SETTLE);
+      if (this.top) { this.go(CLIMB_SETTLE); hal_log('auto-climb: top switch, lift done'); }
+      else if (this.winchMs < cfg.AUTO_LIFT_MS) { if (hook) out.winch = cfg.WINCH_UP; return out; }   // pauses while the switch is open
+      else {                                                      // timer: fallback and limit
+        this.go(CLIMB_SETTLE);
+        if (cfg.HAS_LIFT_LIMIT) hal_log('auto-climb: top switch not reached, lift stopped by time');
+      }
     }
     if (this.phase === CLIMB_SETTLE) {
       const settled = haveRate ? (this.stillMs >= cfg.SETTLE_STILL_MS || this.phaseMs >= cfg.AUTO_SETTLE_MAX_MS)
@@ -651,6 +668,11 @@ const climb = {
     const haveRate = !isNaN(deg) && !isNaN(this.lastDeg) && t.dt > 0;
     const rate = haveRate ? d / t.dt : 0;                          // yaw rate, deg/s
     this.lastDeg = deg;
+    // top of the lift (HAS_LIFT_LIMIT): the winch never drives into the top stop (a stalled MG996R browns the board out)
+    const wasTop = this.top;
+    this.top = !!cfg.HAS_LIFT_LIMIT && this.mode &&
+      this.limitClosed(hal_liftLimit(), 'topStuck', 'climb: top switch closed on the floor, ignored (check it)');
+    if (this.top && !wasTop) hal_log('climb: top of the lift, winch stopped');
     let winch = 0, trav = 0;
     if (this.mode) {
       if (c.autoClimb) {
@@ -664,6 +686,7 @@ const climb = {
         trav = c.traverse * cfg.TRAVERSE_SPEED;
       }
     }
+    if (this.top) winch = 0;                       // manual and auto: stop at the top
     if (winch > 0) this.winchMs += dtMs;
     if (!this.savedHang && this.lifted()) this.saveHang();   // once per match: survives a brown-out
     hal_servoSpeed(S_WINCH, winch);
@@ -927,6 +950,7 @@ function updateStatus(now) {
   st.approachPhase = approach.phase;
   st.approachSlot = approach.slot(); st.approachOnLine = approach.onLine();
   st.climbPhase = climb.phase;
+  st.liftTop = climb.atTop();
   st.menuItem = menu.item;
   st.battVolts = hal_batteryVolts(); st.battLow = st.battVolts > 0 && st.battVolts < cfg.BATT_WARN_V;
 }
@@ -958,7 +982,7 @@ function robot_begin() {
   if (match.resumed) climb.resume();                // ... and "hanging": the drive stays locked on the bar
 }
 // Status screen text, one row (at most 21 characters):
-//   0 "2:31 RUN  P0 OR sort"  1 "hop 5 or3 gr2 7.4V" (battery if measured, "!" = low)  2 "climb ON SETTLE hang"  3 "imu ok FO H ap HOLD"
+//   0 "2:31 RUN  P0 OR sort"  1 "hop 5 or3 gr2 7.4V" (battery if measured, "!" = low)  2 "climb ON SETTLE hang" ("top": top switch)  3 "imu ok FO H ap HOLD"
 //   (row 3 while the settings menu is open: "> P1 fire runner" / "> target GR" / "> sort ON")
 function statusLine(s, row) {
   const CLIMB = ['-', 'SEAT', 'LIFT', 'SETTLE', 'TRAV', 'DONE'], APPR = ['-', 'GO', 'HOLD', 'REL', 'DONE'];
@@ -972,7 +996,7 @@ function statusLine(s, row) {
     t = 'hop ' + s.hopper + ' or' + s.nOrange + ' gr' + s.nGreen;
     if (s.battVolts > 0) { const dv = Math.floor(s.battVolts * 10 + 0.5); t += ' ' + Math.floor(dv / 10) + '.' + (dv % 10) + 'V' + (s.battLow ? '!' : ''); }
   }
-  else if (row === 2) t = 'climb ' + (s.climbMode ? 'ON' : 'off') + ' ' + (CLIMB[s.climbPhase] || '?') + (s.lifted ? ' hang' : '');
+  else if (row === 2) t = 'climb ' + (s.climbMode ? 'ON' : 'off') + ' ' + (CLIMB[s.climbPhase] || '?') + (s.liftTop ? ' top' : (s.lifted ? ' hang' : ''));
   else if (s.menuItem === MENU_PROFILE) t = '> P' + s.profile + ' ' + (cfg.PROFILES[s.profile] ? cfg.PROFILES[s.profile].name : '?');
   else if (s.menuItem === MENU_TARGET) t = '> target ' + (s.targetOrange ? 'OR' : 'GR');
   else if (s.menuItem === MENU_SORT) t = '> sort ' + (s.sortAtIntake ? 'ON' : 'off');
@@ -1033,7 +1057,8 @@ const FIRE = [{x:0,y:0,w:600,h:600},{x:1800,y:0,w:600,h:600}];
 const LADDER = [{x:0,y:600,w:375,h:375,c:'red'},{x:2025,y:600,w:375,h:375,c:'blue'}];
 const BARS = [{a:[0,897],b:[941,0],c:'red'},{a:[F,897],b:[F-941,0],c:'blue'}];
 BARS.forEach(B => { const dx=B.b[0]-B.a[0], dy=B.b[1]-B.a[1], L=Math.hypot(dx,dy); B.u=[dx/L,dy/L]; B.L=L; });
-const TAPE = 430, BAR_HIT = 50, DIST_MAX = 2000;         // DIST_MAX: distance sensor range (= DIST_MAX_MM)
+const TAPE = 430, BAR_HIT = 50, DIST_MAX = 2000;
+const LIFT_TOP = 150;     // mm: the winch's top stop (the lift switch closes in the last 3 mm)         // DIST_MAX: distance sensor range (= DIST_MAX_MM)
 const MTN = [[850,850],[1550,850],[850,1550],[1550,1550]].map(([x,y]) => ({x, y, slots:[[],[],[]], flag:false}));
 const SLOT_CAP = [22, 12, 8], SLOT_PTS = [5, 10, 15];
 const START = {red:{x:500,y:2100,w:700,h:300}, blue:{x:1200,y:2100,w:700,h:300}};
@@ -1068,7 +1093,7 @@ function seedBalls() {
 // ===================== firmware (flashed program) =====================
 const HAL_NAMES = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_hopperBeam',
   'hal_batteryVolts','hal_headingDeg','hal_distanceMm','hal_log','hal_display','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH',
-  'S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN', 'hal_lineSensors', 'hal_menuButton'];
+  'S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN', 'hal_lineSensors', 'hal_menuButton', 'hal_liftLimit'];
 const BTN = {SELECT:1,START:2,UP:4,RIGHT:8,DOWN:16,LEFT:32,L2:64,R2:128,L1:256,R1:512,TRI:1024,CIR:2048,CRO:4096,SQU:8192,L3:16384,R3:32768};
 const nvMem = new Uint8Array(64);     // the board's EEPROM: survives restarts and flashing
 let fw = null, fwCrashed = false, fwPrev = null, flashing = null;
@@ -1085,6 +1110,7 @@ const hal = {
   hal_distanceMm: () => frontDistance(),
   hal_lineSensors: () => lineSensors(),
   hal_menuButton: () => keys.has('m') || menuHeld,          // the board's SW button: key M or the "Nút SW" button
+  hal_liftLimit: () => liftAtTop(),                         // top-of-lift microswitch
   hal_log: m => log(String(m)),
   hal_display: (row, text) => { if (row >= 0 && row < 4) oled[row] = String(text).slice(0, 21); },   // the robot's status screen
   hal_rumble: v => { rumble = v; },
@@ -1093,7 +1119,7 @@ const hal = {
 };
 const HAL_VALUES = [hal.hal_millis, hal.hal_motor, hal.hal_servoAngle, hal.hal_servoSpeed, hal.hal_ballColour,
   hal.hal_hookSwitch, hal.hal_hopperBeam, hal.hal_batteryVolts, hal.hal_headingDeg, hal.hal_distanceMm, hal.hal_log, hal.hal_display, hal.hal_rumble, hal.hal_nvRead, hal.hal_nvWrite, BTN, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3,
-  hal.hal_lineSensors, hal.hal_menuButton];
+  hal.hal_lineSensors, hal.hal_menuButton, hal.hal_liftLimit];
 let rumble = 0;
 const oled = ['', '', '', ''];       // status screen rows (hal_display)
 window.__fwLoad = factory => { flashing = factory; };
@@ -1209,6 +1235,8 @@ function lineSensors() {
   if (r.lift > 20) return 0;
   return (onMarking(...world(r, LINE_FWD, -LINE_SIDE)) ? 1 : 0) | (onMarking(...world(r, LINE_FWD, LINE_SIDE)) ? 2 : 0);
 }
+// top-of-lift microswitch: closed when the hook carriage is at the top stop
+function liftAtTop() { return !!S.r.onBar && S.r.lift >= LIFT_TOP - 3; }
 function mountainAt(x, y, pad) { return MTN.find(m => Math.abs(x - m.x) <= 200 + pad && Math.abs(y - m.y) <= 200 + pad); }
 // Where a released ball ends up on the stepped mountain. The outlet sits above Slot 3
 // and throws the ball LAND_REACH mm in front of the robot's front face, so the slot
@@ -1233,7 +1261,7 @@ function stepRobot(dt) {
   if (r.winch > 0 && (hc || r.onBar)) {
     if (!r.onBar) { r.onBar = hc; r.illegal = hc.s > TAPE; }
     const was = r.lift;
-    r.lift = Math.min(150, r.lift + r.winch * 120 * dt);
+    r.lift = Math.min(LIFT_TOP, r.lift + r.winch * 120 * dt);
     if (was <= 20 && r.lift > 20) { r.swingA = 0.35; r.swingT = 0; }   // wheels leave the floor: the robot twists on the hook (rad)
   }
   // twist on the hook: damped oscillation, period 1.2 s, the traverse kicks it a little
@@ -1429,7 +1457,8 @@ function simStep(dt) {
 // battery: 2S pack, 8.3 V charged; drains with use and sags under load (smoothed over 0.5 s)
 function stepBattery(dt) {
   const r = S.r, load = (Math.abs(r.motors[0]) + Math.abs(r.motors[1]) + Math.abs(r.motors[2]) + Math.abs(r.motors[3])) / 4 +
-    0.3 * Math.abs(r.roller) + 0.8 * Math.abs(r.winch) + 0.5 * Math.abs(r.trav);
+    0.3 * Math.abs(r.roller) + 0.8 * Math.abs(r.winch) + 0.5 * Math.abs(r.trav) +
+    (r.winch > 0 && r.onBar && r.lift >= LIFT_TOP ? 2 : 0);   // winch stalled against the top stop: about 2.5 A
   S.battUsed += load * dt; S.battLoad += (load - S.battLoad) * Math.min(1, dt / 0.5);
 }
 function batteryVolts() { return Math.round((8.3 - 0.0035 * S.battUsed - 0.4 * S.battLoad) * 100) / 100; }
@@ -1540,7 +1569,7 @@ function hud() {
   $('tgt').innerHTML = (st.targetOrange === false ? '<i class="dot" style="background:var(--gr)"></i>Xanh' : '<i class="dot" style="background:var(--or)"></i>Cam') +
     (st.sortAtIntake === false ? ' · gom hết' : ' · lọc màu') + ' · P' + (st.profile ?? 0);
   $('arm').textContent = Math.round(S.r.armDeg) + '° · cờ ' + ({robot:'trên robot', planted:'đã cắm', dropped:'rơi'}[S.r.flag] || S.r.flag);
-  $('clb').textContent = (st.resumed ? 'đồng hồ khôi phục · ' : '') + (st.climbMode ? 'BẬT' : 'tắt') + (S.r.onBar ? ' · trên thanh ' + Math.round(S.r.lift) + ' mm' : (hookContact() ? ' · móc chạm thanh' : '')) +
+  $('clb').textContent = (st.resumed ? 'đồng hồ khôi phục · ' : '') + (st.climbMode ? 'BẬT' : 'tắt') + (S.r.onBar ? ' · trên thanh ' + Math.round(S.r.lift) + ' mm' + (liftAtTop() ? ' (đỉnh)' : '') : (hookContact() ? ' · móc chạm thanh' : '')) +
     (st.climbPhase ? ' · tự leo: ' + (['', 'chờ móc', 'kéo tời', 'chờ hết đung đưa', 'trượt', 'xong'][st.climbPhase] || st.climbPhase) : '');
   $('pad').textContent = unplugged ? 'ĐÃ RÚT (failsafe)' : (st.failsafe ? 'failsafe' : padName) + (st.fieldOriented ? ' · lái theo sân' : '') + (fwCrashed ? ' · chương trình lỗi' : '') +
     (st.approachPhase ? ' · tự tới núi: ' + (['', 'đang tới', 'căn khoảng cách', 'đang nhả', 'xong'][st.approachPhase] || st.approachPhase) +
@@ -1586,7 +1615,7 @@ $('btnUnplug').onclick = () => { unplugged = !unplugged; $('btnUnplug').setAttri
 const API = 'HAL (JavaScript names, identical to hal.h): hal_millis(), hal_motor(M_FL|M_FR|M_RL|M_RR, -1..1), hal_servoAngle(S_ARM|S_GATE, deg), ' +
   'hal_servoSpeed(S_INTAKE|S_WINCH|S_TRAVERSE, -1..1), hal_ballColour() returns BALL_NONE|BALL_ORANGE|BALL_GREEN|BALL_UNKNOWN, hal_hookSwitch(), ' +
   'hal_batteryVolts(), hal_headingDeg() (yaw degrees, + = clockwise, NaN if no IMU), hal_distanceMm() (front distance, -1 if no sensor), hal_rumble(0..255), hal_log(text), ' +
-  'hal_menuButton() (the board\'s own button held: settings menu before the match). ' +
+  'hal_menuButton() (the board\'s own button held: settings menu before the match), hal_liftLimit() (top-of-lift switch closed). ' +
   'Buttons bitmask B.SELECT B.START B.UP B.RIGHT B.DOWN B.LEFT B.L2 B.R2 B.L1 B.R1 B.TRI B.CIR B.CRO B.SQU B.L3 B.R3. ' +
   'pad = {lx, ly, rx (-1..1, ly +1 = forward), held}. robot_step(pad, padOk, now) runs every 20 ms. ' +
   'Competition limits: 4 DC motors, 5 servos, PS2 control only (autonomous code allowed), robot must stop at 3:00.';

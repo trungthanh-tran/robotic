@@ -63,6 +63,7 @@ public:
   // bool hopperBeam() override { ... }  float batteryVolts() override { ... }
   // uint8_t lineSensors() override { ... }   // bit0 = left front IR sensor sees a line, bit1 = right
   // bool menuButton() override { ... }       // on-board push button held: settings menu before the match
+  // bool liftLimit() override { ... }        // top-of-lift switch closed (HAS_LIFT_LIMIT)
 
 private:
   Ps2Pad pad;

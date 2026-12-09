@@ -2,7 +2,8 @@
 // A pin-table board plus extras: it reports why the board restarted, reads an
 // MPU6050 yaw sensor (HAS_IMU) and a front VL53L0X distance sensor
 // (HAS_DISTANCE) and drives a status OLED (HAS_DISPLAY), all on I2C SDA 20 / SCL 21,
-// and reads two IR line sensors under the front corners (HAS_LINE_SENSORS) on LINE_PINS.
+// and reads two IR line sensors under the front corners (HAS_LINE_SENSORS) on LINE_PINS
+// and the top-of-lift switch (HAS_LIFT_LIMIT) on LIFT_LIMIT_PIN.
 #include "../../../config.h"
 #if BOARD == BOARD_MEGA
 #include <Arduino.h>
@@ -33,6 +34,8 @@ static const uint8_t LINE_PINS[2] = {34, 35};
 // Optional push button to GND for the settings menu on the status screen (before
 // the match). NO_PIN = none fitted; e.g. 36 if you add one.
 static const uint8_t MENU_PIN = NO_PIN;
+// Top-of-lift microswitch to GND (HAS_LIFT_LIMIT): closed = the winch is at the top.
+static const uint8_t LIFT_LIMIT_PIN = 37;
 
 class MegaBoard : public PinTableBoard {
 public:
@@ -63,6 +66,9 @@ private:
   void display(uint8_t row, const char* text) override { oled.line(row, text); }
 #endif
   bool menuButton() override { return MENU_PIN != NO_PIN && digitalRead(MENU_PIN) == LOW; }
+#if HAS_LIFT_LIMIT
+  bool liftLimit() override { return digitalRead(LIFT_LIMIT_PIN) == LOW; }
+#endif
 protected:
   TofVl53l0x tof;
   OledSsd1306 oled;
@@ -74,6 +80,9 @@ protected:
     for (uint8_t i = 0; i < 2; i++) pinMode(LINE_PINS[i], INPUT);   // modules drive the pin themselves
 #endif
     if (MENU_PIN != NO_PIN) pinMode(MENU_PIN, INPUT_PULLUP);
+#if HAS_LIFT_LIMIT
+    pinMode(LIFT_LIMIT_PIN, INPUT_PULLUP);
+#endif
     uint8_t why = MCUSR; MCUSR = 0;
     if (why & (1 << BORF)) Serial.println(F("RESET CAUSE: brown-out (battery sag!)"));
     else if (why & (1 << WDRF)) Serial.println(F("RESET CAUSE: watchdog"));

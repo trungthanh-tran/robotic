@@ -29,6 +29,10 @@
 //                 and (HAS_LINE_SENSORS) a PCF8574 expander for the 2 IR line modules
 //                 (both sensor ports are taken: no spare GPIO), pins LINE_EXP_PIN at LINE_EXP_ADDR
 //                 (HAS_DISPLAY: the vendor's 0.96" SSD1306 at 0x3C; a 1.3" SH1106 needs DISPLAY_COL_OFFSET 2)
+//   top-of-lift switch (HAS_LIFT_LIMIT): to GND on the same PCF8574 expander, pin P2
+//                 (EXP_LIFT_LIMIT). Not on GPIO 0 even without the hopper beam: GPIO 0
+//                 is a strapping pin, and a switch held closed at the top during a
+//                 brown-out would keep the board in its download mode, robot dead on the bar.
 //                 Use 3.3 V parts or modules with a regulator: the ESP32-C3 pins are not
 //                 5 V tolerant.
 //
@@ -66,6 +70,9 @@ const uint8_t  PS2_DAT = 7, PS2_CMD = 2, PS2_ATT = 10, PS2_CLK = 6;
 const uint8_t  HOOK_PIN = 4;                // sensor port, switch to GND
 const uint8_t  BEAM_PIN = 0;                // sensor port (strapping pin, see above)
 const uint8_t  SW_PIN = 3;                  // on-board button SW, active LOW: settings menu
+// PCF8574 expander (LINE_EXP_ADDR) pins: P0/P1 line sensors (LINE_EXP_PIN), switches to GND below
+const uint8_t  EXP_LIFT_LIMIT = 2;          // top-of-lift switch (HAS_LIFT_LIMIT)
+const bool     USE_EXPANDER = HAS_LINE_SENSORS || HAS_LIFT_LIMIT;
 // motor ports -> PCA channels {A, B}; order FL, FR, RL, RR = M1, M2, M3, M4
 const uint8_t  MOTOR_CH[4][2] = { {2, 3}, {4, 5}, {7, 6}, {1, 0} };
 // servo ports -> PCA channels; order ARM, INTAKE, GATE, WINCH, TRAVERSE = S1..S5
@@ -104,9 +111,8 @@ public:
 #if HAS_IMU
     if (!imu.begin(cfg::IMU_CAL_MS)) Serial.println(F("MPU6050 not found: field-oriented drive and heading hold off"));
 #endif
-#if HAS_LINE_SENSORS
-    if (!lineExp.begin(cfg::LINE_EXP_ADDR)) Serial.println(F("PCF8574 not found: line sensors off"));
-#endif
+    if (USE_EXPANDER && !lineExp.begin(cfg::LINE_EXP_ADDR))
+      Serial.println(F("PCF8574 not found: line sensors / climb limit switches off"));
     pad.begin(PS2_CLK, PS2_CMD, PS2_ATT, PS2_DAT);
   }
 
@@ -148,10 +154,16 @@ public:
 #if HAS_DISPLAY
   void display(uint8_t row, const char* text) override { oled.line(row, text); }   // OLED on the I2C port
 #endif
+#if HAS_LIFT_LIMIT
+  bool liftLimit() override {               // switch to GND: pin reads 0 when closed
+    uint8_t raw;
+    return expRead(raw) && !(raw & (1 << EXP_LIFT_LIMIT));   // bus error: "open" (the timer limits the lift)
+  }
+#endif
 #if HAS_LINE_SENSORS
   uint8_t lineSensors() override {          // bit0 = left, bit1 = right sees the line
     uint8_t raw;
-    if (!lineExp.read(raw)) return 0;       // no expander / bus error: "no line"
+    if (!expRead(raw)) return 0;            // no expander / bus error: "no line"
     uint8_t bits = 0;
     for (uint8_t i = 0; i < 2; i++) {
       bool low = !(raw & (1 << cfg::LINE_EXP_PIN[i]));
@@ -162,6 +174,13 @@ public:
 #endif
 
 private:
+  // Expander pins, read at most once per millisecond (several inputs per loop share one I2C read).
+  bool expRead(uint8_t& raw) {
+    uint32_t now = ::millis();
+    if (!expOk || now != expMs) { expOk = lineExp.read(expBits); expMs = now; }
+    raw = expBits;
+    return expOk;
+  }
   void startI2c() {
     Wire.begin(I2C_SDA, I2C_SCL);
     Wire.setClock(400000);                  // PCA9685 and the sensors all take 400 kHz
@@ -207,6 +226,9 @@ private:
   TofVl53l0x     tof;
   OledSsd1306    oled;
   Pcf8574        lineExp;
+  uint8_t        expBits = 0xFF;
+  uint32_t       expMs = 0;
+  bool           expOk = false;
 };
 
 static ThingBotBoard theBoard;
