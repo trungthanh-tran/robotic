@@ -30,6 +30,7 @@ File: `firmware/robot/config.h`. Sửa, lưu, nạp lại. Trình mô phỏng c�
 | `BOARD` | `BOARD_MEGA` | Đổi sang `BOARD_THINGBOT` hoặc `BOARD_CUSTOM` (xem firmware/README.md) |
 | `HAS_COLOUR_SENSOR` | 1 | Chưa lắp cảm biến màu. Khi đó nhả bóng theo thời gian (`RELEASE_MS_PER_BALL`) và không lọc màu được. |
 | `HAS_HOOK_SWITCH` | 1 | Chưa lắp công tắc trong móc. Khi đó tời chạy mà không cần biết móc đã chạm thanh chưa: cẩn thận. |
+| `HAS_DISTANCE` | 0 | Đặt **1** khi đã lắp cảm biến khoảng cách VL53L0X ở mặt trước (xem [layout.md](layout.md)) và cài thư viện **VL53L0X** (Pololu). Bật macro tự tới núi (giữ R3). Trình mô phỏng để sẵn `true`. |
 | `HAS_BATTERY_SENSE` | 0 | Đặt 1 khi đã lắp cầu phân áp (và BTC cho phép). Rung cảnh báo khi pin < `BATT_WARN_V`. |
 | `RESUME_MATCH_AFTER_RESET` | 1 | Không muốn robot nhớ đồng hồ trận qua lần khởi động lại (board không có EEPROM). Xem [edge-cases.md](edge-cases.md). |
 | `DEBUG_SERIAL` | 1 | In trạng thái mỗi 0.5 s ra Serial Monitor (115200). Để 1 khi tập, có thể để 1 cả khi thi. |
@@ -51,6 +52,31 @@ File: `firmware/robot/config.h`. Sửa, lưu, nạp lại. Trình mô phỏng c�
 | Sau khi khởi động lại, robot dừng sớm hoặc muộn hơn 3:00 thật | `RESUME_GAP_MS` | Đặt bằng thời gian đo được từ lúc mất điện đến khi robot chạy lại (mặc định 1500 ms) |
 | Tự leo dừng trước khi qua vạch | `AUTO_TRAVERSE_MS` | Tăng |
 | Tự leo chưa nhấc bánh khỏi sàn | `AUTO_LIFT_MS`, `LIFT_LOCKOUT_MS` | Tăng |
+| Tự tới núi: bóng rơi ra sàn, không lên núi | `APPROACH_TARGET_MM` | Giảm (robot đứng gần hơn). Đo khoảng cách cảm biến–thành núi khi đặt robot tay ở chỗ nhả tốt nhất. |
+| Tự tới núi: robot chạm/đẩy núi | `APPROACH_TARGET_MM`, `APPROACH_MAX` | Tăng khoảng cách, giảm tốc độ tối đa |
+| Tự tới núi: robot dừng hơi xa rồi nhích tới mãi | `APPROACH_MIN` | Tăng (0.18–0.22) đến khi robot nhích được với lực đó |
+| Tự tới núi: lắc qua lại ở đích | `APPROACH_TOL_MM` | Tăng (25–30), hoặc giảm `APPROACH_MIN` |
+| Tự tới núi báo `timeout` khi bắt đầu xa | `APPROACH_TIMEOUT_MS` | Tăng (5000), hoặc bắt đầu gần hơn |
+
+### Tự tới núi (`HAS_DISTANCE`)
+
+Khoảng cách tính từ cảm biến (mặt trước robot) tới thành núi.
+
+| Cài đặt | Mặc định | Ý nghĩa |
+|---|---|---|
+| `APPROACH_RANGE_MM` | 600 | Chỉ bắt đầu khi thấy vật gần hơn mức này |
+| `APPROACH_TARGET_MM` | 50 | Khoảng cách nhả bóng. Trên mô phỏng phải ≤ 85 để bóng rơi lên núi. |
+| `APPROACH_TOL_MM` | 20 | ± bao nhiêu thì coi là đã tới |
+| `APPROACH_KP` | 0.002 | Lực chạy theo sai số (mỗi mm). 0.002: còn 225 mm trở lên thì chạy tối đa. |
+| `APPROACH_MAX` | 0.45 | Lực tối đa (≈ 0.3 m/s), không đâm mạnh vào núi |
+| `APPROACH_MIN` | 0.15 | Lực nhỏ nhất mà robot vẫn nhích được (động cơ TT) |
+| `APPROACH_OVERRIDE` | 0.5 | Đẩy cần quá mức này là huỷ macro |
+| `APPROACH_SETTLE_MS` | 300 | Đứng yên ở đích bao lâu rồi mới nhả |
+| `APPROACH_TIMEOUT_MS` | 4000 | Phải tới đích trong thời gian này |
+| `APPROACH_LOST_MS` | 200 | Mất số đo liên tục bao lâu thì coi là mất mục tiêu |
+| `APPROACH_RELEASE_MS` | 8000 | Giới hạn thời gian nhả |
+
+Macro không dùng tốc độ của profile và L1: luôn chạy theo các giá trị trên.
 
 ### Tạo profile riêng
 

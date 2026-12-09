@@ -99,7 +99,7 @@ Trình mô phỏng (`sim/index.html`) chơi được như trận thật: dùng �
 |---|---|---|---|
 | 1 | ~~Nhớ đồng hồ trận qua lần khởi động lại~~ **Đã làm (0.2.0)** | Robot vẫn dừng đúng 3:00 sau sụt áp, tránh phạt G12 | — |
 | 2 | **Đếm bóng bằng cảm biến IR trong phễu** | Sửa lỗi số đếm lệch, cảnh báo đầy chính xác | 1 cảm biến IR |
-| 3 | **Macro nhả lên núi**: tự chạy tới khoảng cách cố định rồi nhả Slot 3 → 2 → 1 | Nhả nhanh, đúng slot, không cần người lái căn | Cảm biến khoảng cách (VL53L0X) |
+| 3 | **Macro nhả lên núi** (giữ R3): tự chạy tới khoảng cách cố định rồi nhả bóng đúng màu. **Đã làm (firmware + mô phỏng), chưa thử trên robot thật.** Chưa có: tự chọn Slot 3 → 2 → 1, tự xoay vuông góc với núi. | Nhả nhanh, không cần người lái căn khoảng cách | Cảm biến khoảng cách (VL53L0X), `HAS_DISTANCE 1` |
 | 4 | **Lái theo sân** (IMU): đẩy cần lên là robot đi lên sân, bất kể đang quay hướng nào | Người lái mới lái nhanh hơn rõ rệt, ít nhầm hướng khi robot quay ngược | IMU (MPU6050) |
 | 5 | **Dừng ở vạch** Fire Zone / khu nạp | Không nhả bóng ra ngoài Fire Zone | 2 cảm biến IR dưới đầu robot |
 | 6 | **Tự căn thanh trước khi leo** | Leo nhanh và chắc hơn | Công tắc móc đã có. Thêm cảm biến khoảng cách nếu cần. |

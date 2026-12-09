@@ -43,6 +43,25 @@ Cột "Kiểm chứng":
 | Móc chạm thanh rồi trượt ra khi đang kéo | Sau 0.4 s kéo, khoá không còn dựa vào công tắc (để công tắc rung không làm robot rơi). Người lái phải dừng. | Chưa |
 | Hết 3:00 khi đang treo | Tắt tời và động cơ trượt. Cóc cơ khí giữ robot. | Test (phần code) |
 
+## Tự tới núi (giữ R3, `HAS_DISTANCE`)
+
+| Tình huống | Robot làm gì | Kiểm chứng |
+|---|---|---|
+| Giữ R3, núi cách 50 cm | Chạy thẳng tới, tối đa 45 %, chậm dần khi gần, dừng ở ≈ 5 cm, đứng 0.3 s, nhả bóng đúng màu, rung ngắn, đứng yên. | Test, mô phỏng (2 bóng xanh lên Slot 3) |
+| Đứng quá gần núi (< 3 cm) | Lùi chậm về khoảng cách nhả. | Test |
+| Thả R3 giữa chừng | Dừng macro ngay, ngừng nhả, cần trái điều khiển lại. | Test |
+| Đẩy cần mạnh khi đang giữ R3 | Người lái giành quyền lái ngay. Macro không chạy lại cho đến khi thả R3. | Test |
+| Vẫn giữ R3 sau khi nhả xong | Đứng yên (theo cần trái), không nhả lại. Thả R3 rồi giữ lại để nhả lần nữa. | Test |
+| Không có cảm biến / `HAS_DISTANCE 0` | Không làm gì, log "approach: no distance sensor". | Test |
+| Không thấy gì trong 60 cm | Không làm gì, log "approach: nothing in range". | Test |
+| Mất số đo khi đang tới | Đứng yên; sau 0.2 s huỷ, log "approach: target lost". | Test |
+| Bị chặn, không tới được (bóng, robot khác) | Sau 4 s huỷ, log "approach: timeout, target not reached". | Test |
+| Đang ở chế độ leo / đã treo | Không chạy, log "approach: blocked in climb mode". | Test |
+| Tay cờ đang hạ (cắm cờ) | Không chạy (tay cờ sẽ chạm núi), log "approach: blocked, arm is lowered". | Test |
+| Hết 3:00 hoặc mất PS2 khi đang chạy | Dừng như mọi tính năng. Có tín hiệu lại mà vẫn giữ R3: không tự chạy tiếp, phải thả R3 rồi giữ lại. | Test (phần code) |
+| Robot không vuông góc với thành núi | Cảm biến đo xiên, robot vẫn dừng ở khoảng cách đo được; bóng có thể rơi cạnh núi. Người lái phải quay thẳng trước khi giữ R3. | Chưa |
+| Cảm biến thấy tường sân / robot khác thay vì núi | Macro không phân biệt được: vẫn chạy tới và nhả. Chỉ giữ R3 khi mặt trước nhìn thẳng vào núi. | Chưa |
+
 ## Trận đấu và tay cầm
 
 | Tình huống | Robot làm gì | Kiểm chứng |

@@ -9,6 +9,7 @@
 #include "../features/arm/arm.h"
 #include "../features/climb/climb.h"
 #include "../features/match/match.h"
+#include "../features/approach/approach.h"
 
 static Status   st;
 static uint16_t prevHeld;
@@ -31,6 +32,7 @@ static void updateStatus(uint32_t now) {
   st.profile = match::profile();
   st.hopper = intake::total(); st.nOrange = intake::nOrange(); st.nGreen = intake::nGreen();
   st.armDeg = arm::angle();
+  st.approachPhase = approach::phase();
   for (uint8_t i = 0; i < 4; i++) st.wheel[i] = drive::wheel(i);
 }
 
@@ -84,7 +86,9 @@ void robot_step(const Pad& pad, bool padOk, uint32_t now) {
       if (FEATURES[i].assist) FEATURES[i].assist(c, t);
     for (uint8_t i = 0; i < FEATURE_COUNT; i++) FEATURES[i].update(c, t);
   }
-  hal_rumble(match::rumble(now, intake::total() >= cfg::HOPPER_CAP && !intake::on()));
+  uint8_t buzz = match::rumble(now, intake::total() >= cfg::HOPPER_CAP && !intake::on());
+  uint8_t done = approach::rumble(now);                       // macro finished
+  hal_rumble(buzz > done ? buzz : done);
 
   updateStatus(now);
 }

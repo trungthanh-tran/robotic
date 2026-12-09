@@ -27,6 +27,20 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 | `match resumed after a restart, N s left` | Board khởi động lại giữa trận, đồng hồ đã khôi phục (kèm 3 nhịp rung) | Lái tiếp. Sau trận tìm nguyên nhân (thường là pin yếu). Nếu thấy log này trong Pit: giữ SELECT + START 2 s. |
 | `restart after the match end: outputs stopped` | Khởi động lại khi trận đã hết | — |
 | `profile N: tên` | Đã chọn profile | — |
+| `VL53L0X not found: approach macro off` | Không thấy cảm biến khoảng cách (`HAS_DISTANCE 1`) | Kiểm tra dây I²C, nguồn, thư viện VL53L0X. Nếu cảm biến màu cũng lỗi: hai cảm biến trùng địa chỉ 0x29 (xem [layout.md](layout.md)). Giữ R3 sẽ không làm gì. |
+| `approach: started` | Bắt đầu tự tới núi (giữ R3) | — |
+| `approach: at the mountain, releasing` | Đã tới khoảng cách nhả, bắt đầu nhả bóng đúng màu | — |
+| `approach: done` | Đã nhả xong (kèm rung ngắn) | Thả R3, lái tiếp |
+| `approach: release timeout` | Nhả quá `APPROACH_RELEASE_MS` mà chưa xong | Kiểm tra cổng phễu, bóng kẹt |
+| `approach: no distance sensor` | Giữ R3 nhưng không có số đo (chưa lắp, `HAS_DISTANCE 0`, hoặc cảm biến lỗi) | Căn và nhả bằng tay (R2) |
+| `approach: nothing in range` | Không thấy gì gần hơn `APPROACH_RANGE_MM` | Lái gần núi hơn, quay mặt trước thẳng vào núi |
+| `approach: blocked in climb mode` | Giữ R3 khi đang ở chế độ leo | Thoát chế độ leo trước |
+| `approach: blocked, arm is lowered` | Tay cờ đang hạ, sẽ chạm núi | Dựng tay cờ (△) rồi thử lại |
+| `approach: cancelled, climb mode or arm lowered` | Vào chế độ leo hoặc hạ tay cờ khi macro đang chạy | — |
+| `approach: cancelled, R3 released` | Thả R3 giữa chừng | — |
+| `approach: driver override` | Người lái đẩy cần mạnh khi macro đang chạy | — |
+| `approach: target lost` | Mất số đo hoặc vật ra khỏi tầm > `APPROACH_LOST_MS` khi đang tới | Robot đi lệch khỏi núi hoặc cảm biến lỗi. Căn lại, thử lại. |
+| `approach: timeout, target not reached` | Sau `APPROACH_TIMEOUT_MS` vẫn chưa tới | Robot bị chặn (bóng, robot khác) hoặc `APPROACH_MIN` quá nhỏ để nhích |
 | `reset` | Đã reset sau trận | — |
 
 ## Lỗi robot tự xử lý
@@ -42,6 +56,8 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 | Số đếm thiếu | Cảm biến thấy bóng chưa đếm | Tự cộng vào số đếm. |
 | Móc chưa chạm thanh | Công tắc móc mở | Không cho chạy tời. |
 | Hết giờ | Đồng hồ robot ≥ 3:00 | Dừng tất cả, bỏ qua mọi nút. |
+| Tự tới núi: mất số đo khoảng cách | Số đo −1 hoặc ngoài tầm > `APPROACH_LOST_MS` | Huỷ macro, đứng yên, log `approach: target lost`. Khi đang nhả thì chỉ ngừng chỉnh khoảng cách, vẫn nhả tiếp. |
+| Tự tới núi không tới được | Quá `APPROACH_TIMEOUT_MS` | Huỷ macro, đứng yên cho đến khi thả R3. |
 | Board khởi động lại giữa trận | Có bản ghi đồng hồ trong EEPROM lúc khởi động | Chạy tiếp đồng hồ trận, vẫn dừng đúng 3:00. |
 | Giá trị điều khiển ngoài khoảng | Mọi lệnh | Giới hạn: động cơ −1..1, servo 0–180°. |
 
@@ -60,7 +76,7 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 ## Kiểm tra trước trận (2 phút)
 
 1. Pin ≥ 8.2 V.
-2. Log khởi động không có `RESET CAUSE: brown-out`, `PS2 not found`, `TCS34725 not found`.
+2. Log khởi động không có `RESET CAUSE: brown-out`, `PS2 not found`, `TCS34725 not found`, `VL53L0X not found` (nếu `HAS_DISTANCE 1`).
 3. Chạy tiến, lùi, ngang trái, ngang phải, xoay: đúng hướng.
 4. Hút 1 cam + 1 xanh với mục tiêu Cam: bóng xanh bị nhổ ra, log `hop=1(or1 gr0)`.
 5. Giữ R2: bóng cam ra.

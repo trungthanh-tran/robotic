@@ -31,6 +31,7 @@ struct Status {
   bool  padOk, failsafe, matchRunning, matchOver, resumed, climbMode, lifted, targetOrange, sortAtIntake;
   uint8_t hopper, nOrange, nGreen, profile;   // what the robot believes is in the hopper
   float armDeg, secondsLeft;
+  uint8_t approachPhase;                      // approach::Phase (0 = idle)
   float wheel[4];
 };
 

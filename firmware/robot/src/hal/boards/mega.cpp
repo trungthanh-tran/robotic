@@ -1,9 +1,11 @@
 // boards/mega.cpp - Arduino Mega 2560 + 2x TB6612FNG + PS2 receiver.
-// A pin-table board plus one extra: it reports why the board restarted.
+// A pin-table board plus extras: it reports why the board restarted, and reads
+// the front VL53L0X distance sensor (HAS_DISTANCE, I2C on SDA 20 / SCL 21).
 #include "../../../config.h"
 #if BOARD == BOARD_MEGA
 #include <Arduino.h>
 #include "pin_table_board.h"
+#include "../drivers/tof_vl53l0x.h"
 
 static const BoardPins PINS = {
   "Arduino Mega 2560",
@@ -25,7 +27,11 @@ static const BoardPins PINS = {
 class MegaBoard : public PinTableBoard {
 public:
   MegaBoard() : PinTableBoard(PINS) {}
+#if HAS_DISTANCE
+  int16_t distanceMm() override { return tof.read(); }
+#endif
 protected:
+  TofVl53l0x tof;
   void beginExtra() override {
     // Error handling: report why the board restarted (the Mega bootloader may
     // clear MCUSR first; then nothing prints). A brown-out means the battery
@@ -34,6 +40,10 @@ protected:
     if (why & (1 << BORF)) Serial.println(F("RESET CAUSE: brown-out (battery sag!)"));
     else if (why & (1 << WDRF)) Serial.println(F("RESET CAUSE: watchdog"));
     else if (why & (1 << EXTRF)) Serial.println(F("RESET CAUSE: reset button"));
+#if HAS_DISTANCE
+    // before the colour sensor starts: the VL53L0X must leave address 0x29 first
+    if (!tof.begin()) Serial.println(F("VL53L0X not found: approach macro off"));
+#endif
   }
 };
 

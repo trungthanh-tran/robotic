@@ -19,13 +19,30 @@ Có hai chế độ: **bình thường** và **leo** (bật/tắt bằng L2 + R2
 | D-pad ↑ ↓ | chỉnh góc tay cờ ±2° (chỉ khi ở vị trí cắm cờ) | ↑ = kéo tời |
 | D-pad ← | bật/tắt **lọc màu khi hút** (tắt = gom hết) | ← → = trượt dọc thanh |
 | □ (giữ) | nhổ bóng ra (roller quay ngược hết tốc) | như bình thường |
+| R3 (giữ, ấn cần phải xuống) | **tự tới núi và nhả bóng đúng màu** (cần cảm biến khoảng cách, xem mục 1b) | bị chặn |
 
 Rung tay cầm:
 - 1 lần rung dài lúc **còn 0:30**: đi leo ngay.
 - Rung ngắt quãng **5 giây cuối**.
 - Rung ngắn mỗi giây: phễu đầy, hút đã tự tắt.
 - Rung mạnh khi chọn profile trước trận: đã nhận profile.
+- Rung ngắn 0.3 s khi đang giữ R3: macro tự tới núi đã nhả xong.
 - **3 nhịp rung ngay sau khi robot khởi động lại**: board vừa khởi động lại giữa trận (sụt áp) và đồng hồ trận đã được khôi phục. Lái tiếp bình thường.
+
+## 1b. Tự tới núi và nhả bóng (giữ R3)
+
+Chỉ chạy khi robot có cảm biến khoảng cách phía trước (`HAS_DISTANCE 1`). Trình mô phỏng có sẵn cảm biến: phím <kbd>X</kbd> hoặc nút "Tự tới núi".
+
+1. Quay mặt trước robot **thẳng vào thành núi** (macro chỉ chạy tiến/lùi, không tự xoay, không tự trượt ngang). Đứng cách núi không quá 60 cm (`APPROACH_RANGE_MM`).
+2. Chọn đúng màu mục tiêu (SELECT) **trước** khi bấm.
+3. **Giữ R3**, thả cần. Robot tự chạy tới, chậm dần, dừng cách núi khoảng 5 cm (`APPROACH_TARGET_MM`), đứng yên 0.3 s rồi nhả bóng đúng màu như R2.
+4. Nhả xong: tay cầm rung ngắn, robot đứng yên. Thả R3 rồi lái tiếp. Muốn nhả lần nữa: thả R3 rồi giữ lại.
+
+Huỷ bất cứ lúc nào:
+- **Thả R3**: robot dừng macro ngay, cần trái điều khiển lại bình thường.
+- **Đẩy cần mạnh** (quá nửa hành trình) khi đang giữ R3: người lái giành quyền lái ngay. Macro không chạy lại cho đến khi thả R3.
+
+Macro không chạy (ghi log, robot đứng yên) khi: không có cảm biến hoặc cảm biến mất tín hiệu, không thấy gì trong 60 cm, đang ở chế độ leo, tay cờ đang hạ (dưới `ARM_LOWERED`), hoặc sau 4 s vẫn chưa tới (`APPROACH_TIMEOUT_MS`). Tốc độ tối đa của macro là 45 % (`APPROACH_MAX`) để không đâm mạnh vào núi.
 
 ## 2. Quy trình một trận
 

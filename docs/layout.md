@@ -40,6 +40,7 @@ Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện 
 | Bộ thu PS2 | Cao, xa động cơ, không bị kim loại che | Giảm mất tín hiệu. |
 | Pin 2×18650 | Thấp nhất, giữa, hộp pin chắc chắn | Trọng tâm thấp và ở giữa: chạy ổn, treo cân. |
 | Công tắc nguồn | Mép sau, dễ bấm | Luật bắt buộc có công tắc. Trọng tài phải tắt được nhanh. |
+| Cảm biến khoảng cách VL53L0X (tuỳ chọn, `HAS_DISTANCE`) | **Mặt trước, chính giữa**, mặt kính hướng thẳng ra trước, ngay trên roller hút. Độ cao: **trên đỉnh bóng** (> 45 mm từ sàn) nhưng **dưới mép bậc thấp nhất của núi**, để tia đo chạm thành núi chứ không chạm bóng trên sàn hay bóng trong slot. | Macro tự tới núi (giữ R3) đo từ mặt trước robot tới thành núi. Lệch tâm thì đo sai khi robot hơi xoay. Mặt kính ngang bằng mặt trước robot để số đo = khoảng cách mặt trước–núi. |
 
 ## 2. Nhìn từ bên cạnh
 
@@ -73,6 +74,7 @@ Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện 
 | Động cơ | Dây xoắn đôi, ngắn, buộc dọc khung. Đánh dấu FL/FR/RL/RR ở cả hai đầu. |
 | Servo | Dây nối dài có khoá. Dán nhãn S1–S5 đúng thứ tự trong code: ARM, INTAKE, GATE, WINCH, TRAVERSE. |
 | Cảm biến | Đi xa dây động cơ (nhiễu). I²C ngắn ≤ 30 cm. |
+| VL53L0X | SDA 20, SCL 21 (chung bus với TCS34725), VIN 5 V (module có ổn áp), GND. Chân XSHUT để trống. **Trùng địa chỉ 0x29 với TCS34725:** code đổi VL53L0X sang 0x30 lúc khởi động (trước khi bật cảm biến màu). Nếu một trong hai cảm biến báo "not found": nối XSHUT của VL53L0X vào một chân số, hoặc dùng mạch chia I²C TCA9548A. |
 | Nguồn | Dây đỏ/đen to hơn dây tín hiệu. Công tắc nằm trên dây dương, ngay sau pin. |
 
 ## 4. Góp ý thiết kế
@@ -85,4 +87,5 @@ Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện 
 6. **Dễ thay thế:** động cơ và servo bắt bằng vít, không dán keo, để thay trong Pit trong 5 phút.
 7. **Trọng tâm thấp:** pin và board thấp nhất có thể. Robot bị đẩy (luật cho phép va chạm) không bị lật.
 8. **Kiểm tra kích thước ở mọi tư thế:** tay cờ ở △, ✕, ○ và khi treo. Dùng khung đo 300 × 300 × 500 mm.
-9. Chừa chỗ cho **IMU** ở chính giữa thân (giữ hướng, lái theo sân) và **2 cảm biến IR** dưới đầu robot (nhận vạch Fire Zone). Code chưa dùng, nhưng sẽ cần.
+9. **Đo `APPROACH_TARGET_MM` trên robot thật:** đặt robot sát núi ở chỗ nhả bóng rơi đúng vào slot, đọc khoảng cách (log), ghi vào `config.h`.
+10. Chừa chỗ cho **IMU** ở chính giữa thân (giữ hướng, lái theo sân) và **2 cảm biến IR** dưới đầu robot (nhận vạch Fire Zone). Code chưa dùng, nhưng sẽ cần.

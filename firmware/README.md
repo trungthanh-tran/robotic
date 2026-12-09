@@ -15,6 +15,7 @@ firmware/
     src/features/arm/         tay cờ
     src/features/climb/       leo thanh
     src/features/match/       đồng hồ trận, profile, rung
+    src/features/approach/    giữ R3: tự tới núi bằng cảm biến khoảng cách rồi nhả bóng
     src/hal/hal.h             giao diện phần cứng chung (13 hàm, gồm lưu EEPROM)
     src/hal/hal_common.cpp    driver dùng chung: PS2, cầu H, servo, cảm biến màu
     src/hal/boards/           mỗi board một file: bảng chân, hoặc adapter
@@ -29,6 +30,7 @@ Code tính năng (`core/`, `features/`) **không bao giờ** gọi chân trực 
 2. Cài thư viện (Library Manager):
    - **PS2X_lib** (Bill Porter). Nếu không có trong danh sách: tải zip từ GitHub, *Sketch → Include Library → Add .ZIP Library*.
    - **Adafruit TCS34725** (chỉ khi `HAS_COLOUR_SENSOR 1`).
+   - **VL53L0X** của Pololu (chỉ khi `HAS_DISTANCE 1`, cảm biến khoảng cách phía trước, driver `src/hal/drivers/tof_vl53l0x.cpp`).
 3. Mở `firmware/robot/robot.ino`. Giữ nguyên cả thư mục: Arduino tự biên dịch mọi file trong `src/`.
 4. *Tools → Board → Arduino Mega or Mega 2560*, chọn cổng COM, bấm **Upload**.
 5. Mở Serial Monitor 115200: phải thấy `board: Arduino Mega 2560` và dòng trạng thái mỗi 0.5 s.
@@ -43,6 +45,7 @@ Code tính năng (`core/`, `features/`) **không bao giờ** gọi chân trực 
 | Servo ARM / INTAKE / GATE / WINCH / TRAVERSE | 9 / 10 / 11 / 12 / 13 |
 | Công tắc móc | 32 ↔ GND (dùng điện trở kéo lên trong board) |
 | Cảm biến màu TCS34725 | SDA 20, SCL 21, 5 V, GND |
+| Cảm biến khoảng cách VL53L0X (tuỳ chọn) | SDA 20, SCL 21 (chung bus), 5 V, GND. Code tự đổi địa chỉ sang 0x30 (xem [docs/layout.md](../docs/layout.md)). |
 | Đo pin (tuỳ chọn) | A0 qua cầu phân áp 20k/10k |
 
 Bảng chân nằm trong `src/hal/boards/mega.cpp`.

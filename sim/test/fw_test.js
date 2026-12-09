@@ -12,7 +12,7 @@ let heading = NaN, dist = -1;   // IMU yaw (NaN = none), front distance mm (-1 =
 let queue = [], mechOn = false, throatMs = 0, outOr = 0, outGr = 0;
 const names = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_hopperBeam','hal_batteryVolts','hal_headingDeg','hal_distanceMm','hal_log','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH','S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN'];
 const nv = new Uint8Array(64); let nvWrites = 0;      // fake EEPROM: survives a restart
-const boot = () => new Function(...names, '"use strict";\n' + fwSrc + '\nreturn {begin:robot_begin, step:robot_step, status:robot_status, cfg, FEATURES, drive, controls};')(
+const boot = () => new Function(...names, '"use strict";\n' + fwSrc + '\nreturn {begin:robot_begin, step:robot_step, status:robot_status, cfg, FEATURES, drive, controls, approach};')(
   () => now, (i, p) => { motor[i] = p; }, (s, d) => { sA[s] = d; }, (s, v) => { sS[s] = v; }, () => ball, () => hook, () => false, () => -1, () => heading, () => dist,
   m => logs.push(m), () => {}, (a, n) => Array.from(nv.slice(a, a + n)),
   (a, b) => b.forEach((v, i) => { if (nv[a + i] !== v) { nv[a + i] = v; nvWrites++; } }),
@@ -100,5 +100,76 @@ console.log('stick buttons');
 console.log('(separator)');
 
 // ---- approach feature tests (mountain release macro) go here ----
+{
+  console.log('approach feature');
+  restart(0); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);   // new match
+  check(fw.cfg.HAS_DISTANCE === true, 'simulator has the distance sensor');
+  check(fw.FEATURES.indexOf(fw.approach) >= 0 && fw.FEATURES.indexOf(fw.approach) < fw.FEATURES.indexOf(fw.drive), 'approach registered before drive');
+  // fake world: a wall `wall` mm in front of the sensor; the robot moves 680 mm/s at full power
+  let wall = -1, frozen = false;
+  const runD = (p, ms) => {
+    for (let t = 0; t < ms; t += 20) {
+      dist = wall < 0 ? -1 : Math.min(fw.cfg.DIST_MAX_MM, Math.floor(wall));
+      now += 20; fw.step(p, true, now); mech();
+      if (!frozen && wall >= 0) { wall -= (motor[0] + motor[1] + motor[2] + motor[3]) / 4 * 680 * 0.02; if (wall < 5) wall = 5; }
+    }
+  };
+  const r3 = pad(0, 0, 0, B.R3), A = fw.cfg, ph = () => st().approachPhase;
+  const logged = s => logs.some(m => m.indexOf(s) >= 0);
+  tap(B.LEFT); tap(B.R1);                          // collect all, intake on
+  for (const b of [1, 2, 1]) { ball = b; run(pad(), 60); ball = 0; run(pad(), 60); }
+  tap(B.R1); tap(B.LEFT);
+  check(st().nOrange === 2 && st().nGreen === 1, 'approach: hopper counted 2+1');
+  queue = [1, 2, 1]; mechOn = true; outOr = outGr = 0; logs = [];
+
+  wall = 500; runD(r3, 400);
+  check(ph() === 1 && motor.every(m => m > 0.2), 'approach: drives forward when far');
+  let maxP = 0, nearP = 1;
+  for (let i = 0; i < 150 && ph() === 1; i++) { runD(r3, 20); maxP = Math.max(maxP, motor[0]); if (wall < 110 && ph() === 1) nearP = motor[0]; }
+  check(maxP <= A.APPROACH_MAX + 0.01, 'approach: speed capped');
+  check(nearP < 0.3 && nearP > 0.05, 'approach: slows down near the target');
+  check(ph() === 2, 'approach: holds at the target');
+  runD(r3, 200); check(Math.abs(wall - A.APPROACH_TARGET_MM) <= A.APPROACH_TOL_MM + 10, 'approach: at the release distance');
+  runD(r3, 5000);
+  check(outOr === 2 && outGr === 0 && queue.length === 1, 'approach: releases the target colour only');
+  check(ph() === 4 && sA[2] === A.GATE_CLOSED && Math.abs(motor[0]) < 0.05, 'approach: done, gate closed, stopped');
+  check(logged('approach: done'), 'approach: done is logged');
+  runD(r3, 500); check(ph() === 4 && outGr === 0, 'approach: does not restart while R3 is still held');
+  runD(pad(), 100); check(ph() === 0, 'approach: idle after R3 is let go');
+  mechOn = false;
+
+  wall = 10; runD(r3, 200); check(motor[0] < 0, 'approach: too close backs off'); runD(pad(), 1000);
+
+  wall = 400; runD(r3, 300); check(ph() === 1 && motor[0] > 0.1, 'approach: running');
+  runD(pad(), 40); check(ph() === 0, 'approach: R3 let go aborts at once');
+  runD(pad(), 1000); check(Math.abs(motor[0]) < 0.02, 'approach: stopped after abort');
+
+  wall = 400; runD(r3, 300); runD(pad(1, 0, 0, B.R3), 1000);
+  check(ph() === 0 && motor[0] > 0.4 && motor[1] < -0.4, 'approach: hard stick move = driver override');
+  runD(r3, 1000); check(ph() === 0 && Math.abs(motor[0]) < 0.02, 'approach: no restart while R3 stays held');
+  runD(pad(), 100);
+
+  logs = [];
+  wall = -1; runD(r3, 500); check(ph() === 0 && Math.abs(motor[0]) < 0.02 && logged('no distance sensor'), 'approach: no sensor -> nothing'); runD(pad(), 100);
+  wall = 1500; runD(r3, 500); check(ph() === 0 && Math.abs(motor[0]) < 0.02 && logged('nothing in range'), 'approach: out of range -> nothing'); runD(pad(), 100);
+  wall = 5000; runD(r3, 500); check(ph() === 0 && Math.abs(motor[0]) < 0.02, 'approach: nothing seen -> nothing'); runD(pad(), 100);
+  fw.cfg.HAS_DISTANCE = false; wall = 300; runD(r3, 500);
+  check(ph() === 0 && Math.abs(motor[0]) < 0.02, 'approach: HAS_DISTANCE false -> nothing'); runD(pad(), 100); fw.cfg.HAS_DISTANCE = true;
+
+  wall = 400; runD(r3, 300); wall = -1; runD(r3, A.APPROACH_LOST_MS + 100);
+  check(ph() === 0 && logged('target lost'), 'approach: reading lost aborts'); runD(pad(), 100);
+
+  wall = 400; frozen = true; runD(r3, A.APPROACH_TIMEOUT_MS - 200); check(ph() === 1, 'approach: still trying before the timeout');
+  runD(r3, 500); check(ph() === 0 && logged('timeout'), 'approach: timeout');
+  runD(r3, 1000); check(Math.abs(motor[0]) < 0.02, 'approach: stopped after timeout'); frozen = false; runD(pad(), 100);
+
+  run(pad(0,0,0,B.L2|B.R2), 40); run(pad(), 40); check(st().climbMode, 'climb mode on');
+  wall = 400; runD(r3, 500); check(ph() === 0 && Math.abs(motor[0]) < 0.02 && logged('blocked in climb mode'), 'approach: blocked in climb mode');
+  runD(pad(), 100); tap(B.SELECT); check(!st().climbMode, 'climb mode off');
+  tap(B.CRO); run(pad(), 1500);
+  wall = 400; runD(r3, 500); check(ph() === 0 && Math.abs(motor[0]) < 0.02 && logged('arm is lowered'), 'approach: blocked with the arm lowered');
+  runD(pad(), 100); tap(B.TRI); run(pad(), 2000);
+  dist = -1;
+}
 
 console.log(fails ? fails + ' FAILED' : 'all checks passed'); process.exit(fails ? 1 : 0);

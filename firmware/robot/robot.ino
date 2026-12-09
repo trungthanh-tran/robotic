@@ -16,6 +16,7 @@
 // Libraries (Arduino Library Manager):
 //   - PS2X_lib (Bill Porter)        - install from GitHub zip if not listed
 //   - Adafruit TCS34725             - only if HAS_COLOUR_SENSOR = 1
+//   - VL53L0X (Pololu)              - only if HAS_DISTANCE = 1
 #include <stdio.h>
 #include "config.h"
 #include "src/hal/hal.h"

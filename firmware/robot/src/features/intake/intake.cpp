@@ -47,6 +47,7 @@ bool on() { return isOn; }
 uint8_t nOrange() { return nOr; }
 uint8_t nGreen() { return nGr; }
 bool beamOk() { return useBeam(); }
+bool releaseDone() { return relDone; }
 
 void reset(const cfg::Profile& pf) {
   isOn = false; tgtOrange = pf.targetOrange; sortIn = pf.sortAtIntake; releasingAll = false;

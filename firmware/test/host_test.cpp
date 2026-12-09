@@ -8,6 +8,7 @@
 #include "../robot/src/hal/board.h"
 #include "../robot/config.h"
 #include "../robot/src/core/feature.h"
+#include "../robot/src/features/approach/approach.h"
 
 // ---- fake HAL ----------------------------------------------------------
 static uint32_t now_ms;
@@ -290,6 +291,131 @@ int main() {
   run(pad(), 100);   // (separator: keeps the two feature test blocks apart for merging)
 
   // ---- approach feature tests (mountain release macro) go here ----
+  run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // new match
+#if HAS_DISTANCE
+  {
+    // fake world: a wall `wall` mm in front of the sensor; the robot moves 680 mm/s at full power
+    float wall = -1; bool frozen = false;
+    auto runD = [&](const Pad& p, int ms) {
+      for (int t = 0; t < ms; t += cfg::LOOP_MS) {
+        dist = wall < 0 ? -1 : (wall > cfg::DIST_MAX_MM ? cfg::DIST_MAX_MM : (int16_t)wall);
+        now_ms += cfg::LOOP_MS; robot_step(p, true, now_ms); mech();
+        if (!frozen && wall >= 0) {
+          wall -= (motor[0] + motor[1] + motor[2] + motor[3]) / 4 * 680 * cfg::LOOP_MS / 1000.0f;
+          if (wall < 5) wall = 5;                    // touching the mountain
+        }
+      }
+    };
+    const Pad r3 = pad(0, 0, 0, B_R3);
+    // three counted balls in the hopper: orange, green, orange (collect-all, target orange)
+    tap(B_LEFT); tap(B_R1);
+    for (int i = 0; i < 3; i++) { ball = i == 1 ? BALL_GREEN : BALL_ORANGE; run(pad(), 60); ball = BALL_NONE; run(pad(), 60); }
+    tap(B_R1); tap(B_LEFT);
+    CHECK(robot_status().nOrange == 2 && robot_status().nGreen == 1);
+    qn = 0; queue[qn++] = BALL_ORANGE; queue[qn++] = BALL_GREEN; queue[qn++] = BALL_ORANGE;
+    mechOn = true; outOr = outGr = 0;
+
+    puts("approach: drives forward when far, speed capped");
+    wall = 500;
+    runD(r3, 400);
+    CHECK(robot_status().approachPhase == approach::APPROACH);
+    CHECK(motor[M_FL] > 0.2f && motor[M_FR] > 0.2f && motor[M_RL] > 0.2f && motor[M_RR] > 0.2f);
+    float maxP = 0, nearP = 1;
+    for (int i = 0; i < 150 && robot_status().approachPhase == approach::APPROACH; i++) {
+      runD(r3, 20);
+      if (motor[M_FL] > maxP) maxP = motor[M_FL];
+      if (wall < 110 && robot_status().approachPhase == approach::APPROACH) nearP = motor[M_FL];
+    }
+    CHECK(maxP <= cfg::APPROACH_MAX + 0.01f);
+    puts("approach: slows down near the target and holds there");
+    CHECK(nearP < 0.3f && nearP > 0.05f);
+    CHECK(robot_status().approachPhase == approach::HOLD);
+    runD(r3, 200);
+    CHECK(fabsf(wall - cfg::APPROACH_TARGET_MM) <= cfg::APPROACH_TOL_MM + 10);
+    puts("approach: releases the target colour only, then stops");
+    runD(r3, 5000);
+    CHECK(outOr == 2 && outGr == 0 && qn == 1);
+    CHECK(robot_status().approachPhase == approach::DONE);
+    CHECK(servoA[S_GATE] == cfg::GATE_CLOSED && fabsf(motor[M_FL]) < 0.05f);
+    CHECK(fabsf(wall - cfg::APPROACH_TARGET_MM) <= cfg::APPROACH_TOL_MM + 10);
+    runD(r3, 500);                                   // still held: does not start again
+    CHECK(robot_status().approachPhase == approach::DONE && outGr == 0);
+    runD(pad(), 100);
+    CHECK(robot_status().approachPhase == approach::IDLE);
+    mechOn = false;
+
+    puts("approach: too close backs off");
+    wall = 10; runD(r3, 200);
+    CHECK(motor[M_FL] < 0);
+    runD(pad(), 1000);
+
+    puts("approach: letting go of R3 aborts at once");
+    wall = 400; runD(r3, 300);
+    CHECK(robot_status().approachPhase == approach::APPROACH && motor[M_FL] > 0.1f);
+    runD(pad(), 40);
+    CHECK(robot_status().approachPhase == approach::IDLE);
+    runD(pad(), 1000);
+    CHECK(fabsf(motor[M_FL]) < 0.02f);
+
+    puts("approach: a hard stick move gives control back to the driver");
+    wall = 400; runD(r3, 300);
+    runD(pad(1, 0, 0, B_R3), 1000);                  // strafe right while still holding R3
+    CHECK(robot_status().approachPhase == approach::IDLE);
+    CHECK(motor[M_FL] > 0.4f && motor[M_FR] < -0.4f);
+    runD(r3, 1000);                                  // stick back to centre, R3 still held
+    CHECK(robot_status().approachPhase == approach::IDLE && fabsf(motor[M_FL]) < 0.02f);
+    runD(pad(), 100);
+
+    puts("approach: no sensor reading, or nothing in range: does nothing");
+    wall = -1; runD(r3, 500);
+    CHECK(robot_status().approachPhase == approach::IDLE && fabsf(motor[M_FL]) < 0.02f);
+    runD(pad(), 100);
+    wall = 1500; runD(r3, 500);
+    CHECK(robot_status().approachPhase == approach::IDLE && fabsf(motor[M_FL]) < 0.02f);
+    runD(pad(), 100);
+    wall = 5000; runD(r3, 500);                      // nothing at all: DIST_MAX_MM
+    CHECK(robot_status().approachPhase == approach::IDLE && fabsf(motor[M_FL]) < 0.02f);
+    runD(pad(), 100);
+
+    puts("approach: reading lost on the way aborts");
+    wall = 400; runD(r3, 300);
+    wall = -1; runD(r3, cfg::APPROACH_LOST_MS + 100);
+    CHECK(robot_status().approachPhase == approach::IDLE);
+    runD(r3, 1000);
+    CHECK(fabsf(motor[M_FL]) < 0.02f);
+    runD(pad(), 100);
+
+    puts("approach: times out if the target is never reached");
+    wall = 400; frozen = true;                       // robot pushed against something
+    runD(r3, cfg::APPROACH_TIMEOUT_MS - 200);
+    CHECK(robot_status().approachPhase == approach::APPROACH);
+    runD(r3, 500);
+    CHECK(robot_status().approachPhase == approach::IDLE);
+    runD(r3, 1000);
+    CHECK(fabsf(motor[M_FL]) < 0.02f);
+    frozen = false; runD(pad(), 100);
+
+    puts("approach: blocked in climb mode and with the arm lowered");
+    run(pad(0, 0, 0, B_L2 | B_R2), 40); run(pad(), 40);
+    CHECK(robot_status().climbMode);
+    wall = 400; runD(r3, 500);
+    CHECK(robot_status().approachPhase == approach::IDLE && fabsf(motor[M_FL]) < 0.02f);
+    runD(pad(), 100); tap(B_SELECT);
+    CHECK(!robot_status().climbMode);
+    tap(B_CRO); run(pad(), 1500);                    // arm at PLANT
+    wall = 400; runD(r3, 500);
+    CHECK(robot_status().approachPhase == approach::IDLE && fabsf(motor[M_FL]) < 0.02f);
+    runD(pad(), 100); tap(B_TRI); run(pad(), 2000);
+    dist = -1;
+  }
+#else
+  puts("approach: without HAS_DISTANCE, R3 does nothing");
+  dist = 300;
+  run(pad(0, 0, 0, B_R3), 500);
+  CHECK(robot_status().approachPhase == 0 && fabsf(motor[M_FL]) < 0.02f);
+  run(pad(), 100);
+  dist = -1;
+#endif
 
   printf(fails ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", fails);
   return fails ? 1 : 0;

@@ -20,4 +20,5 @@ uint8_t nOrange();
 uint8_t nGreen();
 uint8_t total();
 bool    beamOk();          // hopper beam fitted and working
+bool    releaseDone();     // a release finished (nothing left to release); cleared when release stops
 }

@@ -3,6 +3,7 @@
 Facts and decisions that are not obvious from the code. Newest first inside each section. Update when something is decided or learned.
 
 ## Decisions
+- 2026-12-09: Approach macro (`features/approach`, R3 held): straight forward/back only, P-control on the front distance (min/max power, cap 0.45), HOLD 300 ms in +-20 mm of `APPROACH_TARGET_MM` (50), then sets `c.release` so the intake's selective release does the work; ends on `intake::releaseDone()`. Latched after done/abort until R3 is let go. Simulator: `HAS_DISTANCE` true (it models the sensor; release lands on the mountain when the front face is <= 85 mm away); `config.h` stays 0.
 - 2026-12-09: Feature interface: every feature is `reset(profile) / update(cmd, tick) / stop()`, optional `assist(cmd, tick)` (driver aids run first and may change the command). Registry `core/features.cpp`, order climb, arm, intake, drive; match stays in core. New sensors are optional `Board` methods with "not fitted" defaults: `hal_headingDeg()` NAN, `hal_distanceMm()` -1.
 - 2026-12-09: Board interface: `class Board` (`hal/board.h`); `hal_*` forward to `board()`. Pin-table boards subclass `PinTableBoard`; part drivers in `hal/drivers/`. Replaces `hal_common.cpp`.
 - 2026-12-09: Hopper break-beam (`HAS_HOPPER_BEAM`, off by default) gives the exact ball total; colour counts are reconciled to it. Falls back to colour counting if the beam misses 3 balls.
@@ -27,6 +28,7 @@ Facts and decisions that are not obvious from the code. Newest first inside each
 ## Known issues
 - Hopper ball count can drift from the real contents in collect-all mode (seen in the simulator: counted 1+1, held 2+5). Release and purge still end correctly because they rely on the sensor.
 - `boards/thingbot.cpp` has TODO pins and an `#error` on purpose.
+- VL53L0X and TCS34725 share I2C address 0x29. `drivers/tof_vl53l0x.cpp` moves the VL53L0X to 0x30 with one write at start-up (the TCS34725 also receives it, into an unused register). Untested on hardware; fallback: VL53L0X XSHUT on a pin, or a TCA9548A.
 - Never compiled in the real Arduino IDE or run on hardware; checked only with g++ against stub headers.
 - Not built yet: IR line sensors, settings on the ThingBot display. In progress: IMU field-oriented drive + heading hold, distance-based mountain release macro.
 

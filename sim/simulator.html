@@ -122,6 +122,7 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
           <li><kbd>Enter</kbd>+<kbd>I O K U</kbd> trước trận: chọn profile 0–3</li>
           <li><kbd>I</kbd> tay lên (△) <kbd>K</kbd> cắm cờ (✕) <kbd>O</kbd> thu tay (○)</li>
           <li><kbd>U</kbd> giữ: nhổ bóng (□)</li>
+          <li><kbd>X</kbd> giữ: tự tới núi và nhả bóng đúng màu (R3). Nhả phím hoặc đẩy cần để huỷ.</li>
           <li><kbd>T</kbd> chế độ leo (L2+R2)</li>
           <li><kbd>↑</kbd> chỉnh tay cờ / kéo tời khi leo</li>
           <li><kbd>← →</kbd> trượt dọc thanh khi leo</li>
@@ -163,6 +164,7 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
 //   drive    = src/features/drive       intake   = src/features/intake
 //   arm      = src/features/arm         climb    = src/features/climb
 //   match    = src/features/match       robot_*  = src/core/robot.cpp
+//   approach = src/features/approach
 // HAL: hal_millis(), hal_motor(M_FL..M_RR, -1..1), hal_servoAngle(S_ARM|S_GATE, deg),
 // hal_servoSpeed(S_INTAKE|S_WINCH|S_TRAVERSE, -1..1), hal_hopperBeam(), hal_ballColour() -> BALL_NONE|
 // BALL_ORANGE|BALL_GREEN|BALL_UNKNOWN, hal_hookSwitch(), hal_batteryVolts(),
@@ -191,8 +193,14 @@ const cfg = {
   RESUME_MATCH_AFTER_RESET: true, RESUME_GAP_MS: 1500, NV_MATCH_ADDR: 0,
   // fitted hardware
   HAS_HOOK_SWITCH: true, HAS_COLOUR_SENSOR: true, HAS_HOPPER_BEAM: false,   // beam: exact ball count (set true to try it)
-  HAS_IMU: false, HAS_DISTANCE: false,   // yaw sensor / front distance sensor (the simulator has both: set true to try)
+  HAS_IMU: false,                        // yaw sensor (the simulator has one: set true to try)
+  HAS_DISTANCE: true,                    // front distance sensor: the simulator has one (config.h default is 0 until it is fitted)
   DIST_MAX_MM: 2000,                     // distance readings above this are "nothing in range"
+  // approach: hold R3 = drive to the mountain, release the target colour (needs HAS_DISTANCE)
+  APPROACH_RANGE_MM: 600, APPROACH_TARGET_MM: 50, APPROACH_TOL_MM: 20,   // start range, release distance (simulator: <= 85), +-
+  APPROACH_KP: 0.002, APPROACH_MAX: 0.45, APPROACH_MIN: 0.15,            // power per mm of error, speed cap, least power
+  APPROACH_OVERRIDE: 0.5, APPROACH_SETTLE_MS: 300, APPROACH_TIMEOUT_MS: 4000,
+  APPROACH_LOST_MS: 200, APPROACH_RELEASE_MS: 8000,
   // quick-config profiles: before the match hold START + TRIANGLE/CIRCLE/CROSS/SQUARE
   PROFILES: [
     { name: 'balanced',       speed: 1.00, rampTau: 0.20, targetOrange: true,  sortAtIntake: true  },
@@ -436,6 +444,87 @@ const climb = {
   },
 };
 
+// ===== src/features/approach: mountain release macro (front distance sensor) =====
+// While R3 is held (dead-man) the robot drives straight at what the sensor sees,
+// slows down, stops at the release distance and releases the target colour through
+// the intake's selective release. APPROACH -> HOLD -> RELEASE -> DONE.
+// Cancel: let go of R3, or move a stick hard. Blocked in climb mode, with the arm
+// lowered, without a sensor or with nothing in range. Every phase is timed.
+const APPROACH_IDLE = 0, APPROACH_APPROACH = 1, APPROACH_HOLD = 2, APPROACH_RELEASE = 3, APPROACH_DONE = 4;
+const approach = {
+  phase: APPROACH_IDLE, latched: false, startMs: 0, phaseMs: 0, doneMs: 0, lostMs: 0,
+  reset(pf) { this.phase = APPROACH_IDLE; this.latched = false; this.startMs = this.phaseMs = this.doneMs = this.lostMs = 0; },
+  active() { return this.phase === APPROACH_APPROACH || this.phase === APPROACH_HOLD || this.phase === APPROACH_RELEASE; },
+  rumble(now) { return (this.phase === APPROACH_DONE && now - this.doneMs < 300) ? 200 : 0; },
+  // match over, failsafe, reset: forget the run; R3 must be let go before it starts again
+  stop() { if (this.active()) this.phase = APPROACH_IDLE; this.latched = true; },
+  update(c, t) {},                                  // everything happens in assist()
+  finish(next, why) { this.phase = next; this.latched = true; hal_log(why); },   // the driver's command passes through from now on
+  blocked() { return climb.mode || climb.lifted() || arm.now < cfg.ARM_LOWERED; },
+  speedFor(err) {                                   // proportional, at least MIN so it arrives, at most MAX
+    const a = clampf(Math.abs(cfg.APPROACH_KP * err), cfg.APPROACH_MIN, cfg.APPROACH_MAX);
+    return err > 0 ? a : -a;
+  },
+  assist(c, t) {
+    const now = t.now;
+    if (!c.approach) {                              // dead-man let go: driver has control
+      if (this.active()) hal_log('approach: cancelled, R3 released');
+      this.phase = APPROACH_IDLE; this.latched = false;
+      return;
+    }
+    if (this.latched) return;
+    if (this.phase === APPROACH_IDLE) {             // R3 just pressed: may we start?
+      const d = cfg.HAS_DISTANCE ? hal_distanceMm() : -1;
+      if (climb.mode || climb.lifted()) { this.finish(APPROACH_IDLE, 'approach: blocked in climb mode'); return; }
+      if (arm.now < cfg.ARM_LOWERED) { this.finish(APPROACH_IDLE, 'approach: blocked, arm is lowered'); return; }
+      if (d < 0) { this.finish(APPROACH_IDLE, 'approach: no distance sensor'); return; }
+      if (d > cfg.APPROACH_RANGE_MM) { this.finish(APPROACH_IDLE, 'approach: nothing in range'); return; }
+      this.phase = APPROACH_APPROACH; this.startMs = this.phaseMs = now; this.lostMs = 0;
+      hal_log('approach: started');
+    }
+    const stick = Math.max(Math.abs(c.vx), Math.abs(c.vy), Math.abs(c.w));
+    if (stick > cfg.APPROACH_OVERRIDE) { this.finish(APPROACH_IDLE, 'approach: driver override'); return; }
+    if (this.blocked()) { this.finish(APPROACH_IDLE, 'approach: cancelled, climb mode or arm lowered'); return; }
+    if (this.phase !== APPROACH_RELEASE && now - this.startMs > cfg.APPROACH_TIMEOUT_MS) { this.finish(APPROACH_IDLE, 'approach: timeout, target not reached'); return; }
+
+    if (this.phase === APPROACH_RELEASE) {
+      // intake says the release finished (no target balls left / hopper empty)
+      const empty = intake.relDone || (!cfg.HAS_COLOUR_SENSOR && intake.total() === 0);
+      if (empty || now - this.phaseMs > cfg.APPROACH_RELEASE_MS) {
+        this.finish(APPROACH_DONE, empty ? 'approach: done' : 'approach: release timeout');
+        this.doneMs = now;
+        return;
+      }
+    }
+
+    const d = hal_distanceMm();
+    let v = 0;
+    if (d < 0 || d > cfg.APPROACH_RANGE_MM) {       // bad reading: stand still
+      if (this.lostMs < 60000) this.lostMs += t.dtMs;
+      if (this.phase !== APPROACH_RELEASE && this.lostMs >= cfg.APPROACH_LOST_MS) { this.finish(APPROACH_IDLE, 'approach: target lost'); return; }
+    } else {
+      this.lostMs = 0;
+      const err = d - cfg.APPROACH_TARGET_MM;
+      const there = err <= cfg.APPROACH_TOL_MM && err >= -cfg.APPROACH_TOL_MM;
+      if (this.phase === APPROACH_APPROACH) {
+        if (there) { this.phase = APPROACH_HOLD; this.phaseMs = now; }
+        else v = this.speedFor(err);
+      }
+      if (this.phase === APPROACH_HOLD || this.phase === APPROACH_RELEASE) {   // small corrections only
+        if (!there) v = err > 0 ? cfg.APPROACH_MIN : -cfg.APPROACH_MIN;
+      }
+      if (this.phase === APPROACH_HOLD) {
+        if (!there) this.phaseMs = now;             // settle again
+        else if (now - this.phaseMs >= cfg.APPROACH_SETTLE_MS) { this.phase = APPROACH_RELEASE; this.phaseMs = now; hal_log('approach: at the mountain, releasing'); }
+      }
+    }
+    // take over the command: straight drive only, own speed (profile and L1 ignored)
+    const s = t.profile && t.profile.speed > 0.05 ? t.profile.speed : 1;
+    c.vx = clampf(v / s, -1, 1); c.vy = 0; c.w = 0; c.precision = false;
+    c.release = this.phase === APPROACH_RELEASE; c.purge = false; c.spit = false; c.releaseAll = false;
+  },
+};
+
 // ===== src/features/match: timer, quick config, rumble, resume after a restart =====
 // While the match runs, the elapsed seconds are saved to EEPROM once per second.
 // If the board restarts mid-match (brown-out), robot_begin() resumes the timer.
@@ -494,6 +583,7 @@ const match = {
 // change the command before any update runs (driver aids). t = {now, dtMs, dt, profile}.
 const FEATURES = [
   // assists (driver aids) go first
+  approach,                                        // distance-sensor mountain release macro (R3 held)
   climb, arm, intake, drive,
 ];
 
@@ -505,6 +595,7 @@ function updateStatus(now) {
     sortAtIntake: intake.sortAtIntake, profile: match.profile, hopper: intake.total(),
     nOrange: intake.nOr, nGreen: intake.nGr, armDeg: arm.now, matchState: match.state,
     resumed: match.resumed, secondsLeft: match.secondsLeft(now) });
+  st.approachPhase = approach.phase;
 }
 function robot_reset() {
   const pf = match.current();
@@ -540,7 +631,9 @@ function robot_step(pad, padOk, now) {
     for (const f of FEATURES) if (f.assist) f.assist(c, t);   // driver aids first
     for (const f of FEATURES) f.update(c, t);
   }
-  hal_rumble(match.rumble(now, intake.total() >= cfg.HOPPER_CAP && !intake.on));
+  const buzz = match.rumble(now, intake.total() >= cfg.HOPPER_CAP && !intake.on);
+  const done = approach.rumble(now);                // macro finished
+  hal_rumble(buzz > done ? buzz : done);
   updateStatus(now);
 }
 function robot_status() { return st; }
@@ -1014,7 +1107,8 @@ function hud() {
     (st.sortAtIntake === false ? ' · gom hết' : ' · lọc màu') + ' · P' + (st.profile ?? 0);
   $('arm').textContent = Math.round(S.r.armDeg) + '° · cờ ' + ({robot:'trên robot', planted:'đã cắm', dropped:'rơi'}[S.r.flag] || S.r.flag);
   $('clb').textContent = (st.resumed ? 'đồng hồ khôi phục · ' : '') + (st.climbMode ? 'BẬT' : 'tắt') + (S.r.onBar ? ' · trên thanh ' + Math.round(S.r.lift) + ' mm' : (hookContact() ? ' · móc chạm thanh' : ''));
-  $('pad').textContent = unplugged ? 'ĐÃ RÚT (failsafe)' : (st.failsafe ? 'failsafe' : padName) + (fwCrashed ? ' · chương trình lỗi' : '');
+  $('pad').textContent = unplugged ? 'ĐÃ RÚT (failsafe)' : (st.failsafe ? 'failsafe' : padName) + (fwCrashed ? ' · chương trình lỗi' : '') +
+    (st.approachPhase ? ' · tự tới núi: ' + (['', 'đang tới', 'căn khoảng cách', 'đang nhả', 'xong'][st.approachPhase] || st.approachPhase) : '');
   $('hp').textContent = S.hpStock.or + ' cam · ' + S.hpStock.gr + ' xanh';
 }
 
@@ -1104,7 +1198,7 @@ $('dlgClose').onclick = () => $('dlg').close();
 const FW_FILES = JSON.parse($('fw-files').textContent);            // path -> text, firmware/robot/
 const FW_VERSION = ((FW_FILES['config.h'] || '').match(/FW_VERSION "([^"]+)"/) || [, '?'])[1];
 const fwList = () => Object.keys(FW_FILES).sort().map(k => ['firmware/robot/' + k, FW_FILES[k]]);
-const SETUP_NOTE = 'Giữ nguyên cấu trúc thư mục firmware/robot/ (Arduino biên dịch cả thư mục src/), mở robot.ino trong Arduino IDE, chọn board Arduino Mega 2560 rồi Upload. Thư viện: PS2X_lib, Adafruit TCS34725.';
+const SETUP_NOTE = 'Giữ nguyên cấu trúc thư mục firmware/robot/ (Arduino biên dịch cả thư mục src/), mở robot.ino trong Arduino IDE, chọn board Arduino Mega 2560 rồi Upload. Thư viện: PS2X_lib, Adafruit TCS34725, VL53L0X của Pololu (khi HAS_DISTANCE 1).';
 $('btnExport').onclick = async () => {
   if (codeEl.value.trim() === DEFAULT_FW.trim()) {
     showFiles('Arduino C++ (chương trình gốc)', 'Chương trình trùng với firmware. ' + SETUP_NOTE, fwList());
@@ -1134,7 +1228,8 @@ $('btnExport').onclick = async () => {
 
 // test hook: advance the simulation without a browser frame loop
 window.__sim = { step(sec) { for (let i = 0; i < sec * 240; i++) simStep(1 / 240); render(); hud(); }, start: startMatch,
-  state: () => ({ phase: S.phase, robot: { x: Math.round(S.r.x), y: Math.round(S.r.y), hopper: S.r.hopper.slice(), throat: S.r.throat, lift: Math.round(S.r.lift), onBar: !!S.r.onBar },
+  feed(col) { if (!S.r.throat) { S.r.throat = col; S.r.throatT = 0; } },   // a ball arrives at the intake sensor
+  state: () => ({ phase: S.phase, robot: { x: Math.round(S.r.x), y: Math.round(S.r.y), hopper: S.r.hopper.slice(), throat: S.r.throat, lift: Math.round(S.r.lift), onBar: !!S.r.onBar, dist: frontDistance() },
     balls: S.balls.length, status: fw && fw.status(), score: scoreNow(), mountains: MTN.map(m => m.slots.map(x => x.length)) }) };
 
 // ===================== boot =====================
