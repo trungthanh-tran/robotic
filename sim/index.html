@@ -1850,6 +1850,10 @@ function stepMechanisms(dt) {
   }
 }
 
+// contact grid: 40 mm cells over the field plus a 2-cell margin (a ball pushed just past a wall keeps its own cell)
+const CG_O = 2, CG_W = F / 40 + 2 * CG_O, CG_N = CG_W * CG_W;
+const CG = { start: new Int32Array(CG_N + 1), fill: new Int32Array(CG_N + 1), idx: new Int32Array(1024) };
+const cgCell = (x, y) => Math.max(0, Math.min(CG_W - 1, Math.floor(x / 40) + CG_O)) * CG_W + Math.max(0, Math.min(CG_W - 1, Math.floor(y / 40) + CG_O));
 function stepBalls(dt) {
   const r = S.r, B = S.balls, f = fwd(r.h), q = rgt(r.h), decay = Math.exp(-dt * 1.4);
   const rvx = f[0]*r.vf + q[0]*r.vr, rvy = f[1]*r.vf + q[1]*r.vr;
@@ -1886,14 +1890,23 @@ function stepBalls(dt) {
       }
     }
   }
-  // ball-ball contacts on a 40 mm grid
-  const grid = new Map(), key = (x, y) => x * 100 + y;
-  B.forEach((b, i) => { const k = key(Math.floor(b.x / 40), Math.floor(b.y / 40)); (grid.get(k) || grid.set(k, []).get(k)).push(i); });
-  B.forEach((a, i) => {
-    const gx = Math.floor(a.x / 40), gy = Math.floor(a.y / 40);
+  // ball-ball contacts on a 40 mm grid: each ball listed in its cell, in ball order (cells as counting-sort
+  // runs in typed arrays: no allocation per step; the pair order, and so the result, is the same as a map of lists)
+  const n = B.length;
+  if (CG.idx.length < n) CG.idx = new Int32Array(n * 2);
+  CG.start.fill(0);
+  for (let i = 0; i < n; i++) CG.start[cgCell(B[i].x, B[i].y) + 1]++;
+  for (let c = 0; c < CG_N; c++) CG.start[c + 1] += CG.start[c];
+  CG.fill.set(CG.start);
+  for (let i = 0; i < n; i++) CG.idx[CG.fill[cgCell(B[i].x, B[i].y)]++] = i;
+  for (let i = 0; i < n; i++) {
+    const a = B[i], gx = Math.floor(a.x / 40), gy = Math.floor(a.y / 40);
     for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
-      const cell = grid.get(key(gx + ox, gy + oy)); if (!cell) continue;
-      for (const j of cell) {
+      const cx = gx + ox + CG_O, cy = gy + oy + CG_O;
+      if (cx < 0 || cy < 0 || cx >= CG_W || cy >= CG_W) continue;
+      const c = cx * CG_W + cy;
+      for (let q = CG.start[c], qe = CG.start[c + 1]; q < qe; q++) {
+        const j = CG.idx[q];
         if (j <= i) continue;
         const b = B[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
         if (d >= 2 * BR || d === 0) continue;
@@ -1903,7 +1916,7 @@ function stepBalls(dt) {
         if (rv < 0) { const j2 = -0.8 * rv; a.vx -= j2 * nx; a.vy -= j2 * ny; b.vx += j2 * nx; b.vy += j2 * ny; }
       }
     }
-  });
+  }
 }
 
 // ===================== scoring (rules B.4) =====================
@@ -2207,12 +2220,24 @@ $('btnUnplug').onclick = () => { unplugged = !unplugged; $('btnUnplug').setAttri
 // Plays the match for you, live, with the driver's controls only (sticks and buttons into the robot
 // program, like a person with a PS2 pad): intake on, collect the target colour, release it (orange:
 // R2 in the top-left Fire Zone; green: hold R3 at the north face of a top mountain, oranges purged with
-// L2), and at AUTO_CLIMB_AT s hook onto the red bar on the Land side and start auto-climb (START).
+// L2), and at climbAt (AUTO_TUNE_DEFAULT) s hook onto the red bar on the Land side and start auto-climb (START).
 // It follows the robot's own settings (profile, target colour, sorting): change them before the match.
 // A coroutine (generator) advanced once per robot tick (20 ms) from simStep; human input is ignored
 // while it drives. Page code, not robot code.
-const AUTO_ROUND_S = 35, AUTO_UNLOAD_S = 15, AUTO_LOAD = 10;   // longest collecting round; time kept to unload before the climb; balls per trip (hopper holds 12)
-const AUTO_CLIMB_AT = 135;                           // s into the 3:00: leave for the bar (about 0:45 left)
+// The plan's numbers, one set per kind of profile: 'sort' (oranges only, sorting at the intake: P0, P1, P3)
+// and 'all' (collect all: P2). Found with sim/test/tune/tune.js (24 ball layouts, 40 candidates, then checked
+// on 24 new layouts, 2026-12-10): P1 +26 +- 12 and P2 +128 +- 22 points per match over the first plan.
+// The search ended at climbAt 165 (its top) for both; 160 is used to leave the real robot 5 s more for the bar
+// (in the simulator every climb at 155-165 reached Water, the score changed little).
+//   climbAt: s into the 3:00: leave for the bar   unloadS: s kept before climbAt to unload the hopper
+//   roundS: longest collecting round, s            load: balls per trip (the hopper holds 12)
+//   flag: 1 = plant the flag when nothing is left to pick up, 0 = never
+const AUTO_TUNE_DEFAULT = {
+  sort: { climbAt: 160, unloadS: 6, roundS: 62, load: 11, flag: 1 },
+  all: { climbAt: 160, unloadS: 21, roundS: 20, load: 11, flag: 0 },
+};
+let AUTO_TUNE_SET = null;                           // numbers set by __sim.autoTune (tune.js), over the defaults
+const autoTuneOf = kind => Object.assign({}, AUTO_TUNE_DEFAULT[kind], AUTO_TUNE_SET || {});
 const AUTO = { on: false, gen: null, pad: { lx: 0, ly: 0, rx: 0, held: 0 }, what: '', avoidFire: false };
 const aT = () => S.phase === 'run' ? S.phaseT : (S.phase === 'settle' || S.phase === 'done' ? 999 : -1);
 const aSt = () => (fw && fw.status && fw.status()) || {};
@@ -2392,17 +2417,18 @@ function* aClimb() {                                 // red bar, Land side (300 
 function* autoPlan() {
   while (S.phase !== 'run') { aStick(0, 0, 0); AUTO.pad.held = 0; yield; }
   yield* aIntakeOn();                                // at once: the robot's 3:00 timer starts at its first input, like a driver's
-  while (aT() < AUTO_CLIMB_AT - AUTO_UNLOAD_S && S.phase === 'run') {
+  const T = autoTuneOf(aSt().sortAtIntake === false ? 'all' : 'sort');
+  while (aT() < T.climbAt - T.unloadS && S.phase === 'run') {
     if (!fw) { yield; continue; }                    // board restarting (brown-out)
     const s = aSt(), orange = s.targetOrange, colour = s.sortAtIntake ? (orange ? 'or' : 'gr') : 'any';
     aSay('gom bóng ' + (colour === 'or' ? 'cam' : colour === 'gr' ? 'xanh' : '(mọi màu)'));
-    const more = yield* aCollect(colour, AUTO_LOAD, Math.min(aT() + AUTO_ROUND_S, AUTO_CLIMB_AT - AUTO_UNLOAD_S));   // a part load is delivered too
+    const more = yield* aCollect(colour, T.load, Math.min(aT() + T.roundS, T.climbAt - T.unloadS));   // a part load is delivered too
     const s2 = aSt();
     if (orange && s2.nOrange > 0) yield* aFireZone(BTN.R2);
     if (!orange && s2.nGreen > 0) yield* aMountain();
-    if (!orange && aSt().nOrange > 0 && aT() < AUTO_CLIMB_AT) yield* aFireZone(BTN.L2);
+    if (!orange && aSt().nOrange > 0 && aT() < T.climbAt) yield* aFireZone(BTN.L2);
     if (!more && !aSt().hopper) {                    // nothing left to pick up here: the flag, then climb early
-      if (S.r.flag === 'robot') yield* aFlag(); else break;
+      if (S.r.flag === 'robot' && T.flag) yield* aFlag(); else break;
     }
     yield* aIntakeOn();
     yield;                                           // never a round without a tick: a stuck plan must not freeze the page
@@ -2580,7 +2606,7 @@ $('btnExport').onclick = async () => {
 };
 
 // test hook: advance the simulation without a browser frame loop
-window.__sim = { step(sec) { for (let i = 0; i < sec * 240; i++) simStep(1 / 240); render(); hud(); }, start: startMatch,
+window.__sim = { step(sec) { for (let i = 0; i < sec * 240; i++) simStep(1 / 240); if (!window.__noDraw) { render(); hud(); } }, start: startMatch,   // __noDraw: sim/test/tune (Node)
   feed(col) { if (!S.r.throat) { S.r.throat = col; S.r.throatT = 0; } },   // a ball arrives at the intake sensor
   // benchmarks (sim/test/bench): put the robot somewhere (heading in degrees, 0 = up), clear balls
   // around a point, empty a mountain's slots
@@ -2588,6 +2614,7 @@ window.__sim = { step(sec) { for (let i = 0; i < sec * 240; i++) simStep(1 / 240
   clearBalls(x, y, r) { S.balls = S.balls.filter(b => Math.hypot(b.x - x, b.y - y) > r); },
   emptyMountain(m) { MTN[m].slots = [[], [], []]; },
   auto(on) { if (on !== undefined) setAuto(!!on); return { on: AUTO.on, what: AUTO.what }; },   // "Tự chơi" autopilot
+  autoTune(t, kind = 'sort') { if (t !== undefined) AUTO_TUNE_SET = t && Object.assign({}, t); return autoTuneOf(kind); },   // its plan numbers (tune.js)
   ramp(d) { if (d) { setRamp(Object.assign({}, RAMP, d)); renderRamp(); } return Object.assign({ minDist: rampMin }, RAMP); },   // outlet design
   robotHalf: RH,
   state: () => ({ phase: S.phase, phaseT: S.phaseT, clockMs: Math.round(S.clockMs),

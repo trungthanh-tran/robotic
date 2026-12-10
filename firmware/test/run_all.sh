@@ -43,6 +43,12 @@ if node build.js > "$TMP/sim.log" 2>&1 && node test/fw_test.js >> "$TMP/sim.log"
 else
   printf 'FAIL  sim  %-28s %s\n' "fw_test.js" "$(tail -n 1 "$TMP/sim.log")"; grep "FAIL\|Error" "$TMP/sim.log" | sed 's/^/      /' | head -30; failed=1
 fi
+# the page in plain Node, one autopilot match (keeps sim/test/tune working)
+if node test/tune/smoke.js > "$TMP/tune.log" 2>&1; then
+  printf 'ok    sim  %-28s %s\n' "tune/smoke.js" "$(tail -n 1 "$TMP/tune.log")"
+else
+  printf 'FAIL  sim  %-28s %s\n' "tune/smoke.js" "$(tail -n 1 "$TMP/tune.log")"; grep "FAIL\|Error" "$TMP/tune.log" | sed 's/^/      /' | head -30; failed=1
+fi
 
 if [ "$1" = "--boards" ]; then
   bash "$TEST/compile_boards.sh" || failed=1

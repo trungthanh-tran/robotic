@@ -1385,7 +1385,7 @@ console.log('(separator)');
   console.log('autopilot button');
   check(/<button[^>]*id="btnAuto"/.test(html), 'auto: the page has the autopilot button');
   check(/AUTO\.on \? autoPad\(\) : readPad\(\)/.test(main), 'auto: while on, the autopilot gives the pad instead of keys/gamepad');
-  check(/function\* autoPlan\(\)[\s\S]*?yield\* aIntakeOn\(\);\s*(\/\/[^\n]*)?\n\s*while/.test(main), 'auto: first input at once, so the robot 3:00 timer matches the page clock');
+  check(/function\* autoPlan\(\)[\s\S]*?yield\* aIntakeOn\(\);\s*(\/\/[^\n]*)?\n(\s*const T = autoTuneOf\([^\n]*\n)?\s*while/.test(main), 'auto: first input at once, so the robot 3:00 timer matches the page clock');
   check(/function resetField[^{]*\{\s*if \(typeof AUTO !== 'undefined' && AUTO\.on\) setAuto\(false\)/.test(main), 'auto: a new field turns the autopilot off');
   check(!/autoPad|AUTO\./.test(fwSrc), 'auto: nothing of the autopilot is inside the robot program');
 }

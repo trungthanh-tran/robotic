@@ -35,7 +35,7 @@ cuối, kèm file JSON chi tiết từng trận) và không sửa gì trong repo
 | `balanced` | P0 balanced | Gom cam bên phải, START nhả hết, R2 các chuyến sau; cắm cờ núi phải trên; **rút tay cầm khi đang tự leo** (tự leo bị huỷ, START làm tiếp); **sụt áp khi đang treo** |
 | `manual` | P3 rookie, chương trình sửa thành **không có công tắc đỉnh** | Leo tay: giữ ↑ (giới hạn mềm dừng tời), bấm lại ↑ (một nhịp ngắn), giữ → tới công tắc cuối thanh |
 | `sensors` | P2, chương trình sửa thành **có 3 cảm biến đề xuất** (`HAS_DISTANCE2`, `HAS_POWER_MONITOR`, `HAS_BAR_MARK`), không công tắc đỉnh | R3 từ hướng lệch 8°: robot tự xoay về 180 ± 3° trước khi nhả, mọi bóng xanh vào Slot 3; giữ ↑ tới đỉnh: tời dừng vì kẹt (đo dòng) trong 0.45 s, không dùng giới hạn thời gian; tự leo dừng ở vạch trên thanh (vùng Nước), trước cuối thanh |
-| `auto` | P1 | Bấm nút **Tự chơi**: trang tự lái cả trận (gom cam, nhả R2 ở Fire Zone gần hơn, 2:15 đi tự leo); kiểm tra có điểm, ít nhất 15 bóng cam vào Fire Zone, leo vào vùng Nước, tắt sau 3:00 |
+| `auto` | P1 | Bấm nút **Tự chơi**: trang tự lái cả trận (gom cam, nhả R2 ở Fire Zone gần hơn, 2:40 đi tự leo); kiểm tra có điểm, ít nhất 15 bóng cam vào Fire Zone, leo vào vùng Nước, tắt sau 3:00 |
 | `autogreen` | P2 | **Tự chơi** với P2: gom hết, xanh nhả bằng R3 ở núi, cam xả L2 ở Fire Zone; không bóng cam nào lên núi; leo vào vùng Nước |
 | `dbg` | P1 | Kịch bản ngắn để thử bộ lái khi sửa `pilot.js` |
 
