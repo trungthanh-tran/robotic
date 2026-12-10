@@ -6,9 +6,18 @@
 bool Pcf8574::begin(uint8_t a) {
   addr = a;
   Wire.beginTransmission(addr);
-  Wire.write((uint8_t)0xFF);            // every pin high = input
+  out = 0xFF;
+  Wire.write(out);                      // every pin high = input
   found = Wire.endTransmission() == 0;
   return found;
+}
+
+bool Pcf8574::setPin(uint8_t pin, bool high) {
+  if (!found || pin > 7) return false;
+  out = high ? (uint8_t)(out | (1 << pin)) : (uint8_t)(out & ~(1 << pin));
+  Wire.beginTransmission(addr);
+  Wire.write(out);                      // the input pins stay 1
+  return Wire.endTransmission() == 0;
 }
 
 bool Pcf8574::read(uint8_t& bits) {

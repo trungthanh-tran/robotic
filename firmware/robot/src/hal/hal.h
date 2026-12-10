@@ -36,10 +36,13 @@ bool     hal_colourRaw(ColourRaw& out);   // raw values behind the last hal_ball
 bool     hal_colourOk();                  // colour sensor answering and giving live readings; true if the board cannot tell
 bool     hal_hookSwitch();                // true = hook seated on the bar
 bool     hal_hopperBeam();                // true = a ball is breaking the hopper-entrance beam
-float    hal_batteryVolts();              // < 0 if not measured
+float    hal_batteryVolts();              // < 0 if not measured (divider or power monitor)
 float    hal_headingDeg();                // IMU yaw: degrees, + = clockwise, -180..180; NAN if no IMU
 int16_t  hal_distanceMm();                // front distance sensor in mm; -1 if none, DIST_MAX_MM if nothing in range
 uint8_t  hal_lineSensors();               // front line sensors: bit0 = left sees the line, bit1 = right; 0 if not fitted
+int16_t  hal_distance2Mm();               // second front distance sensor (right of the first) in mm; -1 if none
+float    hal_currentA();                  // robot's total current in A (power monitor); NAN if not fitted
+bool     hal_barMark();                   // hook sensor sees the tape mark on the bar; false if not fitted
 void     hal_log(const char* msg);
 void     hal_display(uint8_t row, const char* text);   // status screen, row 0..3, up to 21 chars; no-op without one
 bool     hal_menuButton();                // on-board settings button held (ThingBot SW); false if the board has none

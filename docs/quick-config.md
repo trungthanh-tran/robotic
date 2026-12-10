@@ -38,6 +38,9 @@ File: `firmware/robot/config.h`. Sửa, lưu, nạp lại. Trình mô phỏng c�
 | `HAS_IMU` | 0 | Đặt 1 khi đã lắp IMU MPU6050 (GY-521) trên bus I²C: bật **lái theo sân** (L3) và **giữ hướng**. Robot phải đứng yên khoảng 0.5 s sau khi bật nguồn để đo sai số con quay. Xem mục "Lái theo sân và giữ hướng" bên dưới. |
 | `HAS_LINE_SENSORS` | 0 | Đặt **1** khi đã lắp 2 cảm biến vạch IR (module TCRT5000) dưới hai góc trước (xem [layout.md](layout.md)). Giữ R3: tự xoay vuông góc với vạch trước khi nhả; không có cảm biến khoảng cách thì bò tới vạch rồi nhả. Trình mô phỏng có sẵn cảm biến: đặt `HAS_LINE_SENSORS: true` trong tab "Mã robot" để thử. |
 | `HAS_DISPLAY` | 0 | Đặt **1** khi đã cắm màn OLED 128×64 I²C (SSD1306, bộ ThingBot có kèm) để xem trạng thái robot (mục "Màn hình trạng thái" bên dưới). Trình mô phỏng để sẵn `true`. |
+| `HAS_DISTANCE2` | 0 | **Đề xuất.** Đặt **1** khi đã lắp cảm biến khoảng cách **thứ hai** bên phải cảm biến thứ nhất (cần `HAS_DISTANCE 1`). Giữ R3: robot tự xoay vuông góc với mặt núi trước khi nhả. XSHUT: Mega chân 39, ThingBot chân P4 của PCF8574. Xem [sensors.md](sensors.md). |
+| `HAS_POWER_MONITOR` | 0 | **Đề xuất.** Đặt **1** khi đã lắp mạch đo INA219 (địa chỉ 0x41): đo pin (cả trên ThingBot) và dòng; tời kẹt ở đỉnh thì tự dừng. Hỏi BTC trước khi mắc nối tiếp với pin. Xem [sensors.md](sensors.md). |
+| `HAS_BAR_MARK` | 0 | **Đề xuất.** Đặt **1** khi đã lắp cảm biến IR trên móc và dán vạch trên thanh ngay trong vùng Nước: tự leo dừng ở vạch. Mega chân 40, ThingBot chân P5 của PCF8574. Xem [sensors.md](sensors.md). |
 | `HAS_BATTERY_SENSE` | 0 | Đặt 1 khi đã lắp cầu phân áp (và BTC cho phép). Rung cảnh báo khi pin < `BATT_WARN_V`, và màn hình trạng thái hiện điện áp pin (dòng 2, `!` khi yếu). |
 | `RESUME_MATCH_AFTER_RESET` | 1 | Không muốn robot nhớ đồng hồ trận qua lần khởi động lại (board không có EEPROM). Xem [edge-cases.md](edge-cases.md). |
 | `DEBUG_SERIAL` | 1 | In trạng thái mỗi 0.5 s ra Serial Monitor (115200). Để 1 khi tập, có thể để 1 cả khi thi. |
@@ -115,6 +118,30 @@ Khoảng cách tính từ cảm biến (mặt trước robot) tới thành núi.
 Đo trên núi thật: đặt robot vuông góc với núi, mở cổng, đẩy từng bóng ra ở nhiều khoảng cách, ghi lại bóng nằm ở slot nào. Lấy **giữa** dải của mỗi slot. Trình mô phỏng: Slot 3 khi robot cách núi ≤ 85 mm, Slot 2 từ 85 đến 120 mm, Slot 1 từ 120 đến 190 mm, xa hơn thì bóng rơi xuống sàn.
 
 Macro không dùng tốc độ của profile và L1: luôn chạy theo các giá trị trên.
+
+### Cảm biến khoảng cách thứ hai (`HAS_DISTANCE2`)
+
+| Cài đặt | Mặc định | Ý nghĩa |
+|---|---|---|
+| `DIST2_KP` | 0.01 | Lực xoay theo độ chênh hai khoảng cách (mỗi mm). Bài đo trong trình mô phỏng: 0.005–0.02 cho kết quả như nhau (100 % bóng đúng Slot), vì lực xoay nhỏ nhất là `APPROACH_MIN`. |
+| `DIST2_MAX_W` | 0.25 | Lực xoay tối đa |
+| `DIST2_TOL_MM` | 4 | Chênh không quá chừng này (mm) là đã vuông góc (≈ 2° khi hai cảm biến cách nhau 120 mm). 6 nhanh hơn 0.1 s nhưng kém chính xác hơn. |
+| `DIST2_MAX_SKEW_MM` | 60 | Chênh hơn chừng này: một cảm biến nhìn ra ngoài mép núi, robot không xoay, dùng số gần hơn |
+
+### Đo dòng và áp (`HAS_POWER_MONITOR`)
+
+| Cài đặt | Mặc định | Ý nghĩa |
+|---|---|---|
+| `POWER_MON_ADDR` | 0x41 | Địa chỉ I²C của INA219 (hàn cầu A0). Không dùng 0x40: trùng PCA9685 của ThingBot. |
+| `POWER_SHUNT_OHM` | 0.1 | Điện trở shunt trên module (R100 = 0.1 Ω) |
+| `WINCH_STALL_A` | 2.0 | Robot đã treo, tời đang kéo mà dòng tổng vượt mức này: coi là tời kẹt. Đo trên robot thật: dòng khi tời kéo bình thường phải thấp hơn rõ (trình mô phỏng: ≈ 1 A khi kéo, ≈ 3 A khi kẹt). |
+| `WINCH_STALL_MS` | 300 | ... liền chừng này (ms) thì dừng tời |
+
+### Vạch trên thanh (`HAS_BAR_MARK`)
+
+| Cài đặt | Mặc định | Ý nghĩa |
+|---|---|---|
+| `BAR_MARK_ACTIVE_LOW` | true | Module ra mức LOW khi thấy vạch (băng sáng trên thanh tối). Băng tối trên thanh sáng: đặt `false`. |
 
 ### Cảm biến vạch (`HAS_LINE_SENSORS`)
 

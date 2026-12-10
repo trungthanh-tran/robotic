@@ -41,6 +41,8 @@ button.go{background:var(--yel);color:#1a1300;border-color:var(--yel)}
 .chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .chip{background:#0e1640;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 .chip small{display:block;color:var(--dim);font-size:13px}
+.parts{display:grid;gap:6px;margin-top:6px}.parts label{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;align-items:start;cursor:pointer}
+.parts small{grid-column:2;color:var(--dim);font-size:12px}.parts b.sug{color:#ffde00;font-size:11px;margin-left:6px}
 .chip span{font-weight:700;font-variant-numeric:tabular-nums}
 .chip.oled pre{margin:4px 0 0;padding:6px 8px;background:#000;color:#7fd7ff;font:13px/1.35 ui-monospace,Consolas,monospace;border-radius:4px;white-space:pre}
 .dot{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-right:6px}
@@ -111,6 +113,10 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
         <div class="chip"><small>Bóng của Human Player</small><span id="hp">0 cam · 0 xanh</span></div>
         <div class="chip oled"><small>Màn hình robot (HAS_DISPLAY)</small><pre id="oled"></pre></div>
       </div>
+      <details id="parts"><summary>Linh kiện của robot (bật/tắt cảm biến)</summary>
+        <p class="msg">Bật hoặc tắt từng linh kiện tuỳ chọn trong chương trình robot (<code>cfg.HAS_…</code>, giống <code>config.h</code>); robot nạp lại chương trình ngay (như khởi động lại). Mục <b style="color:#ffde00">đề xuất</b> là cảm biến chưa có trên robot thật: thử ở đây trước khi mua. Chi tiết: <code>docs/sensors.md</code>.</p>
+        <div class="parts" id="partList"></div>
+      </details>
       <details open><summary>Điều khiển (bàn phím / PS2 / tay cầm USB)</summary>
         <ul class="keys">
           <li><kbd>W A S D</kbd> chạy (cần trái)</li>
@@ -240,6 +246,14 @@ const cfg = {
   // slot steps (R3 held + D-pad DOWN): one ball from SLOT1, one from SLOT2, the rest from APPROACH_TARGET_MM
   // (simulator landing: Slot 3 up to 85 mm, Slot 2 85-120 mm, Slot 1 120-190 mm)
   APPROACH_SLOT2_MM: 102, APPROACH_SLOT1_MM: 155, APPROACH_STEP_TOL_MM: 10,
+  // second front distance sensor (with HAS_DISTANCE): R3 turns square to the mountain face (the simulator has one: set true to try)
+  HAS_DISTANCE2: false,                  // config.h default is 0 until it is fitted
+  DIST2_KP: 0.01, DIST2_MAX_W: 0.25, DIST2_TOL_MM: 4, DIST2_MAX_SKEW_MM: 60,   // turn per mm of difference, cap, square +-, past-the-edge limit
+  // power monitor (INA219): battery volts + total current; a stalled winch stops (the simulator has one: set true to try)
+  HAS_POWER_MONITOR: false,              // config.h default is 0 (POWER_MON_ADDR / POWER_SHUNT_OHM are board-driver settings)
+  WINCH_STALL_A: 2.0, WINCH_STALL_MS: 300,   // hanging: over this current this long while winching = stalled
+  // bar mark: IR sensor on the hook over a tape mark just inside Water; auto-climb stops there (the simulator has one: set true to try)
+  HAS_BAR_MARK: false,                   // config.h default is 0 (BAR_MARK_ACTIVE_LOW is a board-driver setting)
   // line sensors: 2 IR sensors under the front corners (the simulator has them: set true to try)
   HAS_LINE_SENSORS: false,               // config.h default is 0 until they are fitted
   LINE_CREEP: 0.20, LINE_SQUARE_MS: 1500, LINE_SQUARE_RANGE_MM: 150,   // creep power, squaring time limit, square-up range
@@ -704,10 +718,15 @@ const climb = {
     this.top = false; this.topStuck = false; this.barEnd = false; this.endStuck = false;
     this.upHeld = false; this.burstOk = false; this.burstMs = 0; this.capLogged = false;   // manual soft cap
     this.winchOn = false; this.travOn = false;   // winch up / traverse towards the bar end last tick (the switch logs)
+    this.travBack = false;                       // traverse towards the Land end last tick
+    this.stallMs = 0; this.stall = false;        // power monitor (HAS_POWER_MONITOR): winch stalled
+    this.markOn = false; this.water = false; this.markMs = 0;   // bar mark (HAS_BAR_MARK): hook in Water
   },
   lifted() { return this.winchMs >= cfg.LIFT_LOCKOUT_MS; },
   atTop() { return this.top; },
   atEnd() { return this.barEnd; },
+  stalled() { return this.stall; },                // power monitor: winch stalled, stopped until UP is pressed again
+  inWater() { return this.water; },                // bar mark crossed towards the bar end: hook in Water
   capped() { return !cfg.HAS_LIFT_LIMIT && this.winchMs >= cfg.MANUAL_LIFT_CAP_MS; },   // no top switch: UP in bursts only
   // Manual soft cap, only without a top switch: past MANUAL_LIFT_CAP_MS of winch time D-pad UP stops
   // (surely at the top stop, where the MG996R would stall); each new press then gets one MANUAL_LIFT_BURST_MS burst.
@@ -739,6 +758,7 @@ const climb = {
   },
   running() { return this.phase !== CLIMB_IDLE && this.phase !== CLIMB_DONE; },
   rumble(now) {
+    if (this.markMs && now - this.markMs < 200) return 150;   // bar mark reached by hand: hook in Water
     if (!this.endMs) return 0;
     const since = now - this.endMs;
     if (this.aborted) return since < 600 ? 255 : 0;
@@ -746,7 +766,7 @@ const climb = {
   },
   stop() {
     hal_servoSpeed(S_WINCH, 0); hal_servoSpeed(S_TRAVERSE, 0);    // ratchet holds
-    this.winchOn = false; this.travOn = false;
+    this.winchOn = false; this.travOn = false; this.travBack = false;
     if (this.running()) { this.phase = CLIMB_IDLE; hal_log('auto-climb: stopped'); }   // failsafe / match over
   },
   go(next) { this.phase = next; this.phaseMs = 0; this.stillMs = 0; },
@@ -772,6 +792,7 @@ const climb = {
     }
     if (this.phase === CLIMB_LIFT) {
       if (this.top) { this.go(CLIMB_SETTLE); hal_log('auto-climb: top switch, lift done'); }
+      else if (this.stall) { this.go(CLIMB_SETTLE); hal_log('auto-climb: winch stalled, lift done'); }
       else if (this.winchMs < cfg.AUTO_LIFT_MS) { if (hook) out.winch = cfg.WINCH_UP; return out; }   // pauses while the switch is open
       else {                                                      // timer: fallback and limit
         this.go(CLIMB_SETTLE);
@@ -786,6 +807,7 @@ const climb = {
     }
     if (this.phase === CLIMB_TRAVERSE) {
       if (this.barEnd) { this.finish(true, 'auto-climb: done, end of the bar', t.now); return out; }   // as far as it goes: surely in Water
+      if (this.water) { this.finish(true, 'auto-climb: done, in Water (bar mark)', t.now); return out; }
       // twisting hard: wait, but never more than AUTO_SETTLE_MAX_MS of waiting in total
       const twisting = haveRate && Math.abs(rate) > cfg.TRAVERSE_PAUSE_DPS && this.phaseMs < this.travMs + cfg.AUTO_SETTLE_MAX_MS;
       if (hook && !twisting) { out.trav = cfg.TRAVERSE_SPEED; this.travMs += dtMs; }
@@ -817,12 +839,33 @@ const climb = {
     this.barEnd = !!cfg.HAS_TRAVERSE_END && this.mode &&
       this.limitClosed(hal_traverseEnd(), 'endStuck', 'climb: bar-end switch closed on the floor, ignored (check it)');
     if (this.barEnd && !wasEnd && this.travOn) hal_log('climb: end of the bar, traverse stopped');
-    if (c.winchUp && !this.upHeld) { this.burstOk = this.capped(); this.burstMs = 0; }   // a new UP press: one burst if past the cap
+    // winch stall (HAS_POWER_MONITOR): only once the robot hangs (drive locked), so the current
+    // is mostly the winch's. Stops the winch like the top switch; a new UP press tries again.
+    if (cfg.HAS_POWER_MONITOR) {
+      const amps = hal_currentA();
+      if (this.winchOn && this.lifted() && !isNaN(amps) && amps > cfg.WINCH_STALL_A) {
+        this.stallMs = Math.min(60000, this.stallMs + dtMs);
+        if (this.stallMs >= cfg.WINCH_STALL_MS && !this.stall) {
+          this.stall = true;
+          const da = Math.floor(amps * 10 + 0.5);
+          hal_log('climb: winch stalled (' + Math.floor(da / 10) + '.' + (da % 10) + ' A), stopped');
+        }
+      } else this.stallMs = 0;
+    }
+    // bar mark (HAS_BAR_MARK): reached while traversing towards the end = hook in Water;
+    // reached while backing off = back in Land
+    const mark = !!cfg.HAS_BAR_MARK && this.mode && this.lifted() && !!hal_barMark();
+    if (mark && !this.markOn) {
+      if (this.travOn) { this.water = true; this.markMs = t.now || 1; hal_log('climb: bar mark, hook in Water'); }
+      else if (this.travBack) { this.water = false; hal_log('climb: bar mark, hook back in Land'); }
+    }
+    this.markOn = mark;
+    if (c.winchUp && !this.upHeld) { this.burstOk = this.capped(); this.burstMs = 0; this.stall = false; this.stallMs = 0; }   // a new UP press: one burst if past the cap, stall retried
     this.upHeld = !!c.winchUp;
     let winch = 0, trav = 0;
     if (this.mode) {
       if (c.autoClimb) {
-        this.go(CLIMB_SEAT); this.travMs = 0; this.hookClosedMs = 0; this.hookOpenMs = 0; this.endMs = 0;
+        this.go(CLIMB_SEAT); this.travMs = 0; this.hookClosedMs = 0; this.hookOpenMs = 0; this.endMs = 0; this.stall = false; this.stallMs = 0;
         hal_log('auto-climb: started');
       }
       if ((c.winchUp || c.traverse) && this.running()) { this.phase = CLIMB_IDLE; hal_log('auto-climb: cancelled, manual input'); }
@@ -833,11 +876,11 @@ const climb = {
       }
     }
     if (winch > 0 && this.burstOk) this.burstMs = Math.min(60000, this.burstMs + dtMs);
-    if (this.top) winch = 0;                       // manual and auto: stop at the top
+    if (this.top || this.stall) winch = 0;         // manual and auto: stop at the top (or stalled)
     if (this.barEnd && trav > 0) trav = 0;         // ... and at the bar end (backing off is allowed)
     if (winch > 0) this.winchMs += dtMs;
     if (!this.savedHang && this.lifted()) this.saveHang();   // once per match: survives a brown-out
-    this.winchOn = winch > 0; this.travOn = trav > 0;
+    this.winchOn = winch > 0; this.travOn = trav > 0; this.travBack = trav < 0;
     hal_servoSpeed(S_WINCH, winch);
     hal_servoSpeed(S_TRAVERSE, trav);
   },
@@ -876,6 +919,25 @@ const approach = {
   update(c, t) {},                                  // everything happens in assist()
   finish(next, why) { this.phase = next; this.latched = true; hal_log(why); },   // the driver's command passes through from now on
   blocked() { return climb.mode || climb.lifted() || arm.now < cfg.ARM_LOWERED; },
+  // Front distance. With the second sensor (HAS_DISTANCE2): the mean of both and how askew the robot
+  // stands (skew = left - right, mm; + = turn clockwise). One reading bad, or the two too far apart
+  // (one sensor looks past the mountain's edge): the nearer good reading and no turning (pair false).
+  frontMm() {
+    const d = hal_distanceMm(), out = { d, skew: 0, pair: false };
+    if (!(cfg.HAS_DISTANCE && cfg.HAS_DISTANCE2)) return out;
+    const d2 = hal_distance2Mm();
+    const ok1 = d >= 0 && d <= cfg.APPROACH_RANGE_MM, ok2 = d2 >= 0 && d2 <= cfg.APPROACH_RANGE_MM;
+    if (ok1 && ok2) {
+      const k = d - d2;
+      if (k <= cfg.DIST2_MAX_SKEW_MM && k >= -cfg.DIST2_MAX_SKEW_MM) return { d: Math.trunc((d + d2) / 2), skew: k, pair: true };
+      out.d = Math.min(d, d2); return out;
+    }
+    out.d = ok1 ? d : (ok2 ? d2 : d); return out;
+  },
+  turnFor(skew) {                                   // towards square: at least APPROACH_MIN, at most DIST2_MAX_W
+    const a = clampf(Math.abs(cfg.DIST2_KP * skew), cfg.APPROACH_MIN, cfg.DIST2_MAX_W);
+    return skew > 0 ? a : -a;
+  },
   speedFor(err) {                                   // proportional, at least MIN so it arrives, at most MAX
     const a = clampf(Math.abs(cfg.APPROACH_KP * err), cfg.APPROACH_MIN, cfg.APPROACH_MAX);
     return err > 0 ? a : -a;
@@ -904,7 +966,7 @@ const approach = {
     }
     if (this.latched) return;
     if (this.phase === APPROACH_IDLE) {             // R3 just pressed: may we start?
-      const d = cfg.HAS_DISTANCE ? hal_distanceMm() : -1;
+      const d = cfg.HAS_DISTANCE ? this.frontMm().d : -1;
       if (climb.mode || climb.lifted()) { this.finish(APPROACH_IDLE, 'approach: blocked in climb mode'); return; }
       if (arm.now < cfg.ARM_LOWERED) { this.finish(APPROACH_IDLE, 'approach: blocked, arm is lowered'); return; }
       this.lineMode = d < 0 || d > cfg.APPROACH_RANGE_MM;   // nothing to measure: line sensors only
@@ -954,17 +1016,20 @@ const approach = {
       c.release = this.phase === APPROACH_RELEASE; c.purge = false; c.spit = false; c.releaseAll = false;
       return;
     }
-    const d = hal_distanceMm();
+    const { d, skew, pair } = this.frontMm();
     if (d < 0 || d > cfg.APPROACH_RANGE_MM) {       // bad reading: stand still
       if (this.lostMs < 60000) this.lostMs += t.dtMs;
       if (this.phase !== APPROACH_RELEASE && this.lostMs >= cfg.APPROACH_LOST_MS) { this.finish(APPROACH_IDLE, 'approach: target lost'); return; }
     } else {
       this.lostMs = 0;
       const err = d - this.targetMm(), tol = this.tolMm();
-      const there = err <= tol && err >= -tol;
+      const inDist = err <= tol && err >= -tol;
+      const square = !pair || (skew <= cfg.DIST2_TOL_MM && skew >= -cfg.DIST2_TOL_MM);   // HAS_DISTANCE2: facing the face
+      const there = inDist && square;
+      let squaring = false;
       if (this.phase === APPROACH_APPROACH) {
         // line sensors near the mountain: once one side has crossed the line, finish squaring up first
-        let squaring = false, nearLine = false;
+        let nearLine = false;
         if (cfg.HAS_LINE_SENSORS && !this.squared && d <= cfg.LINE_SQUARE_RANGE_MM) {
           this.lookAtLine(now);
           if (this.seenL && this.seenR) { this.squared = true; hal_log('approach: square on the line'); }
@@ -977,11 +1042,12 @@ const approach = {
         if (nearLine) { const cap = Math.max(cfg.LINE_CREEP, cfg.APPROACH_MIN); s = clampf(s, -cap, cap); }
         if (squaring) [v, w] = this.squareUp(Math.max(s, cfg.APPROACH_MIN));
         else if (there) { this.phase = APPROACH_HOLD; this.phaseMs = now; }
-        else v = s;
+        else if (!inDist) v = s;                    // (at the distance but askew: turn on the spot)
       }
       if (this.phase === APPROACH_HOLD || this.phase === APPROACH_RELEASE) {   // small corrections only
-        if (!there) v = err > 0 ? cfg.APPROACH_MIN : -cfg.APPROACH_MIN;
+        if (!inDist) v = err > 0 ? cfg.APPROACH_MIN : -cfg.APPROACH_MIN;
       }
+      if (!square && !squaring) w = this.turnFor(skew);   // second sensor: turn until both read the same
       if (this.phase === APPROACH_HOLD) {
         if (!there) this.phaseMs = now;             // settle again
         else if (now - this.phaseMs >= cfg.APPROACH_SETTLE_MS) { this.phase = APPROACH_RELEASE; this.phaseMs = now; hal_log('approach: at the mountain, releasing'); }
@@ -1109,6 +1175,9 @@ function updateStatus(now) {
   st.liftTop = climb.atTop();
   st.barEnd = climb.atEnd();
   st.liftCap = climb.capped();
+  st.winchStall = climb.stalled();
+  st.inWater = climb.inWater();
+  st.amps = cfg.HAS_POWER_MONITOR ? hal_currentA() : NaN;
   st.menuItem = menu.item;
 }
 // battery voltage, once per tick (also in the failsafe): low-passed (BATT_FILTER_MS), "low" with
@@ -1230,7 +1299,7 @@ function statusLine(s, row) {
     if (s.battVolts > 0) { const dv = Math.floor(s.battVolts * 10 + 0.5); t += ' ' + Math.floor(dv / 10) + '.' + (dv % 10) + 'V' + (s.battLow ? '!' : ''); }
     if (s.countOff) { const o = ' ' + (s.countOff > 0 ? '+' : '') + s.countOff; if (t.length + o.length <= 21) t += o; }   // count error last, only if it fits whole
   }
-  else if (row === 2) t = 'climb ' + (s.climbMode ? 'ON' : 'off') + ' ' + (CLIMB[s.climbPhase] || '?') + (s.barEnd ? ' end' : (s.liftTop ? ' top' : (s.liftCap ? ' cap' : (s.lifted ? ' hang' : ''))));
+  else if (row === 2) t = 'climb ' + (s.climbMode ? 'ON' : 'off') + ' ' + (CLIMB[s.climbPhase] || '?') + (s.barEnd ? ' end' : (s.liftTop ? ' top' : (s.winchStall ? ' stl' : (s.liftCap ? ' cap' : (s.lifted ? ' hang' : ''))))) + (s.inWater ? ' W' : '');
   else if (s.menuItem === MENU_PROFILE) t = '> P' + s.profile + ' ' + (cfg.PROFILES[s.profile] ? cfg.PROFILES[s.profile].name : '?');
   else if (s.menuItem === MENU_TARGET) t = '> target ' + (s.targetOrange ? 'OR' : 'GR');
   else if (s.menuItem === MENU_SORT) t = '> sort ' + (s.sortAtIntake ? 'ON' : 'off');
@@ -1337,10 +1406,11 @@ function seedBalls() {
 // ===================== firmware (flashed program) =====================
 const HAL_NAMES = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_hopperBeam',
   'hal_batteryVolts','hal_headingDeg','hal_distanceMm','hal_log','hal_display','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH',
-  'S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN', 'hal_lineSensors', 'hal_menuButton', 'hal_colourRaw', 'hal_liftLimit', 'hal_traverseEnd', 'hal_colourOk'];
+  'S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN', 'hal_lineSensors', 'hal_menuButton', 'hal_colourRaw', 'hal_liftLimit', 'hal_traverseEnd', 'hal_colourOk',
+  'hal_distance2Mm', 'hal_currentA', 'hal_barMark'];
 const BTN = {SELECT:1,START:2,UP:4,RIGHT:8,DOWN:16,LEFT:32,L2:64,R2:128,L1:256,R1:512,TRI:1024,CIR:2048,CRO:4096,SQU:8192,L3:16384,R3:32768};
 const nvMem = new Uint8Array(64);     // the board's EEPROM: survives restarts and flashing
-let fw = null, fwCrashed = false, fwPrev = null, flashing = null;
+let fw = null, fwCrashed = false, fwPrev = null, flashing = null, fwCfg = null;
 const hal = {
   hal_millis: () => S.clockMs,
   hal_motor: (i, p) => { S.r.motors[i] = Math.max(-1, Math.min(1, +p || 0)); },
@@ -1351,9 +1421,13 @@ const hal = {
   hal_colourOk: () => !colourBroken,                         // "Hỏng cảm biến màu" button: the sensor stops answering
   hal_hookSwitch: () => hookContact() !== null,
   hal_hopperBeam: () => S.r.beamT > 0 || S.r.ejectT > 0.09,   // blocked while a ball crosses into or out of the hopper
-  hal_batteryVolts: () => batteryVolts(),   // the simulator board has a divider (like HAS_BATTERY_SENSE 1)
+  hal_batteryVolts: () => batteryVolts(),   // the simulator board has a divider (like HAS_BATTERY_SENSE 1) / power monitor
   hal_headingDeg: () => { const d = ((S.r.h + S.r.swing) * 180 / Math.PI) % 360; return d > 180 ? d - 360 : (d < -180 ? d + 360 : d); },   // yaw, + = clockwise
-  hal_distanceMm: () => frontDistance(),
+  // front distance: one sensor in the middle, or (the program's cfg.HAS_DISTANCE2) two, DIST2_HALF mm either side
+  hal_distanceMm: () => frontDistance(fwCfg && fwCfg.HAS_DISTANCE2 ? -DIST2_HALF : 0),
+  hal_distance2Mm: () => frontDistance(DIST2_HALF),
+  hal_currentA: () => currentNow(),                         // power monitor: the robot's total current
+  hal_barMark: () => barMarkSeen(),                         // IR sensor on the hook over the tape mark on the bar
   hal_lineSensors: () => lineSensors(),
   hal_menuButton: () => keys.has('m') || menuHeld,          // the board's SW button: key M or the "Nút SW" button
   hal_liftLimit: () => liftAtTop(),                         // top-of-lift microswitch
@@ -1366,7 +1440,8 @@ const hal = {
 };
 const HAL_VALUES = [hal.hal_millis, hal.hal_motor, hal.hal_servoAngle, hal.hal_servoSpeed, hal.hal_ballColour,
   hal.hal_hookSwitch, hal.hal_hopperBeam, hal.hal_batteryVolts, hal.hal_headingDeg, hal.hal_distanceMm, hal.hal_log, hal.hal_display, hal.hal_rumble, hal.hal_nvRead, hal.hal_nvWrite, BTN, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3,
-  hal.hal_lineSensors, hal.hal_menuButton, hal.hal_colourRaw, hal.hal_liftLimit, hal.hal_traverseEnd, hal.hal_colourOk];
+  hal.hal_lineSensors, hal.hal_menuButton, hal.hal_colourRaw, hal.hal_liftLimit, hal.hal_traverseEnd, hal.hal_colourOk,
+  hal.hal_distance2Mm, hal.hal_currentA, hal.hal_barMark];
 let colourBroken = false;            // debug: colour sensor lost (I2C unplugged)
 let rumble = 0;
 const oled = ['', '', '', ''];       // status screen rows (hal_display)
@@ -1377,7 +1452,7 @@ function flash(src, quiet) {
   window.addEventListener('error', onErr);
   const el = document.createElement('script');
   el.textContent = 'window.__fwLoad(function(' + HAL_NAMES.join(',') + '){"use strict";\n' + src +
-    '\n;return {begin:robot_begin, step:robot_step, status:robot_status};});';
+    '\n;return {begin:robot_begin, step:robot_step, status:robot_status, cfg: typeof cfg === "object" ? cfg : null};});';
   document.body.appendChild(el); el.remove();
   window.removeEventListener('error', onErr);
   if (synErr || !flashing) {
@@ -1387,12 +1462,14 @@ function flash(src, quiet) {
   }
   try {
     const next = flashing.apply(null, HAL_VALUES);
+    fwCfg = next.cfg;                                // which parts the program has (sensor geometry, parts panel)
     S.r.motors = [0,0,0,0]; S.r.roller = 0; S.r.winch = 0; S.r.trav = 0;
     next.begin();
     fw = next; fwCrashed = false;
   } catch (e) { setMsg('flashMsg', 'Nạp thất bại: ' + e.message, 'err'); return false; }
   if (!quiet) { setMsg('flashMsg', 'Đã nạp lúc ' + new Date().toLocaleTimeString('vi-VN') + '. Robot đã khởi động lại với chương trình mới.', 'ok'); log('--- flashed new program ---'); }
   store.set('robot.fw', src);
+  if ($('partList')) renderParts();               // parts panel follows the program's cfg.HAS_*
   return true;
 }
 function fwStep(pad, ok) {
@@ -1468,8 +1545,9 @@ function colourRaw() {
   return { r: Math.round(v[0] * k), g: Math.round(v[1] * (2 - k)), b: Math.round(v[2] * k), c: Math.round(v[3] * k) };
 }
 // front distance sensor (VL53L0X-like) on the robot's front face: ray to the nearest wall or mountain
-function frontDistance() {
-  const r = S.r, [x0, y0] = world(r, RH, 0), [dx, dy] = fwd(r.h);
+const DIST2_HALF = 60;    // mm: with two front distance sensors, each sits this far left / right of the centre
+function frontDistance(lat = 0) {
+  const r = S.r, [x0, y0] = world(r, RH, lat), [dx, dy] = fwd(r.h);
   for (let d = 0; d < DIST_MAX; d += 5) {
     const x = x0 + dx * d, y = y0 + dy * d;
     if (x <= 0 || y <= 0 || x >= F || y >= F || mountainAt(x, y, 0)) return Math.round(d);
@@ -1724,13 +1802,22 @@ function simStep(dt) {
   stepRobot(dt); stepMechanisms(dt); stepBalls(dt); stepBattery(dt);
 }
 // battery: 2S pack, 8.3 V charged; drains with use and sags under load (smoothed over 0.5 s)
-function stepBattery(dt) {
-  const r = S.r, load = (Math.abs(r.motors[0]) + Math.abs(r.motors[1]) + Math.abs(r.motors[2]) + Math.abs(r.motors[3])) / 4 +
+function loadNow() {      // amps above idle, roughly: motors, servos, stalls
+  const r = S.r;
+  return (Math.abs(r.motors[0]) + Math.abs(r.motors[1]) + Math.abs(r.motors[2]) + Math.abs(r.motors[3])) / 4 +
     0.3 * Math.abs(r.roller) + 0.8 * Math.abs(r.winch) + 0.5 * Math.abs(r.trav) +
     (r.winch > 0 && r.onBar && r.lift >= LIFT_TOP ? 2 : 0) +   // winch stalled against the top stop: about 2.5 A
     (r.trav > 0 && r.onBar && r.onBar.s >= r.onBar.B.L - BAR_STOP ? 2 : 0);   // traverse stalled at the bar end
+}
+function stepBattery(dt) {
+  const load = loadNow();
   S.battUsed += load * dt; S.battLoad += (load - S.battLoad) * Math.min(1, dt / 0.5);
 }
+// the robot's total current (A) for the power monitor: idle electronics + the same loads as the battery model
+function currentNow() { return Math.round((0.15 + loadNow()) * 100) / 100; }
+// bar mark: a 20 mm tape mark on each bar, BAR_MARK_S from the Land end (just inside Water); the hook sensor sees it while hanging
+const BAR_MARK_S = TAPE + 50;
+function barMarkSeen() { const r = S.r; return !!r.onBar && r.lift > LIFT_OFF && Math.abs(r.onBar.s - BAR_MARK_S) < 10; }
 function batteryVolts() { return Math.round((8.3 - 0.0035 * S.battUsed - 0.4 * S.battLoad) * 100) / 100; }
 
 // ===================== drawing =====================
@@ -1803,6 +1890,11 @@ function render() {
     cx.strokeStyle = B.c === 'red' ? '#e53935' : '#3b7bff'; cx.lineWidth = 30; cx.beginPath();
     cx.moveTo(t[0] - B.u[0] * 22, t[1] - B.u[1] * 22); cx.lineTo(t[0] + B.u[0] * 22, t[1] + B.u[1] * 22); cx.stroke();
     [B.a, B.b].forEach(p => { cx.fillStyle = '#9aa0ad'; cx.beginPath(); cx.arc(p[0], p[1], 30, 0, 7); cx.fill(); });
+    if (fwCfg && fwCfg.HAS_BAR_MARK) {                         // the tape mark the hook sensor looks for (HAS_BAR_MARK)
+      const m = [B.a[0] + B.u[0] * BAR_MARK_S, B.a[1] + B.u[1] * BAR_MARK_S];
+      cx.strokeStyle = '#ffffff'; cx.lineWidth = 30; cx.beginPath();
+      cx.moveTo(m[0] - B.u[0] * 10, m[1] - B.u[1] * 10); cx.lineTo(m[0] + B.u[0] * 10, m[1] + B.u[1] * 10); cx.stroke();
+    }
   });
   if (r.onBar) { cx.fillStyle = '#ffde00'; cx.beginPath(); cx.arc(r.x, r.y, 26, 0, 7); cx.fill(); }
   if (S.phase === 'ready' || S.paused) {
@@ -1842,7 +1934,9 @@ function hud() {
   $('tgt').innerHTML = (st.targetOrange === false ? '<i class="dot" style="background:var(--gr)"></i>Xanh' : '<i class="dot" style="background:var(--or)"></i>Cam') +
     (st.sortAtIntake === false ? ' · gom hết' : ' · lọc màu') + ' · P' + (st.profile ?? 0);
   $('arm').textContent = Math.round(S.r.armDeg) + '° · cờ ' + ({robot:'trên robot', planted:'đã cắm', dropped:'rơi'}[S.r.flag] || S.r.flag);
-  $('clb').textContent = (st.resumed ? 'đồng hồ khôi phục · ' : '') + (st.climbMode ? 'BẬT' : 'tắt') + (S.r.onBar ? ' · trên thanh ' + Math.round(S.r.lift) + ' mm' + (liftAtTop() ? ' (đỉnh)' : '') + (atBarEnd() ? ' · cuối thanh' : '') : (hookContact() ? ' · móc chạm thanh' : '')) +
+  $('clb').textContent = (st.resumed ? 'đồng hồ khôi phục · ' : '') + (st.climbMode ? 'BẬT' : 'tắt') +
+    (st.winchStall ? ' · tời kẹt, đã dừng' : '') + (st.inWater ? ' · qua vạch: vùng Nước' : '') +
+    (fwCfg && fwCfg.HAS_POWER_MONITOR ? ' · ' + currentNow().toFixed(1) + ' A' : '') + (S.r.onBar ? ' · trên thanh ' + Math.round(S.r.lift) + ' mm' + (liftAtTop() ? ' (đỉnh)' : '') + (atBarEnd() ? ' · cuối thanh' : '') : (hookContact() ? ' · móc chạm thanh' : '')) +
     (st.climbPhase ? ' · tự leo: ' + (['', 'chờ móc', 'kéo tời', 'chờ hết đung đưa', 'trượt', 'xong'][st.climbPhase] || st.climbPhase) : '');
   $('pad').textContent = unplugged ? 'ĐÃ RÚT (failsafe)' : (st.failsafe ? 'failsafe' : padName) + (st.fieldOriented ? ' · lái theo sân' : '') + (fwCrashed ? ' · chương trình lỗi' : '') +
     (st.approachPhase ? ' · tự tới núi: ' + (['', 'đang tới', 'căn khoảng cách', 'đang nhả', 'xong'][st.approachPhase] || st.approachPhase) +
@@ -1869,6 +1963,39 @@ document.querySelectorAll('.tbtns button').forEach(b => {
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => b.addEventListener(ev, () => { touch.held &= ~bit; }));
 });
 
+// ===================== parts panel: optional parts (cfg.HAS_*) on / off =====================
+// The simulator board has every part; the robot program decides which ones it uses (cfg.HAS_*,
+// like config.h). Toggling one edits the program in the code tab and flashes it.
+const PARTS = [
+  ['HAS_COLOUR_SENSOR', 'Cảm biến màu ở cổ hút (TCS34725)', 'lọc màu khi hút, nhả đúng màu'],
+  ['HAS_HOOK_SWITCH', 'Công tắc trong móc leo', 'tời chỉ kéo khi móc đã vào thanh'],
+  ['HAS_HOPPER_BEAM', 'Cảm biến tia ở miệng phễu', 'đếm bóng chính xác'],
+  ['HAS_DISTANCE', 'Cảm biến khoảng cách phía trước (VL53L0X)', 'R3 tự tới núi và nhả bóng'],
+  ['HAS_DISTANCE2', 'Cảm biến khoảng cách thứ hai (VL53L0X)', 'R3 tự xoay vuông góc với mặt núi (cần cảm biến thứ nhất)', 1],
+  ['HAS_LINE_SENSORS', 'Hai cảm biến vạch dưới góc trước', 'R3 căn thẳng theo vạch trước núi'],
+  ['HAS_IMU', 'Con quay (MPU6050)', 'lái theo sân, giữ hướng, chờ hết đung đưa khi leo'],
+  ['HAS_LIFT_LIMIT', 'Công tắc đỉnh cột leo', 'tời dừng ở đỉnh'],
+  ['HAS_TRAVERSE_END', 'Công tắc cuối thanh', 'trượt dừng ở cuối thanh'],
+  ['HAS_POWER_MONITOR', 'Đo dòng và áp pin (INA219)', 'đo pin cả trên ThingBot; tời kẹt thì tự dừng', 1],
+  ['HAS_BAR_MARK', 'Cảm biến vạch trên móc + vạch dán trên thanh', 'tự leo dừng ngay khi móc vào vùng Nước', 1],
+  ['HAS_DISPLAY', 'Màn hình trạng thái (OLED)', '4 dòng trạng thái dưới sân'],
+];
+function partOn(src, k) { const m = new RegExp('\\b' + k + ': (true|false)').exec(src); return m ? m[1] === 'true' : null; }
+function renderParts() {
+  const src = codeEl.value;
+  $('partList').innerHTML = PARTS.map(([k, name, what, sug]) => {
+    const on = partOn(src, k);
+    return '<label><input type="checkbox" data-k="' + k + '"' + (on ? ' checked' : '') + (on === null ? ' disabled' : '') + '>' +
+      '<span>' + name + (sug ? '<b class="sug">đề xuất</b>' : '') + '</span><small><code>' + k + '</code>: ' + what + '</small></label>';
+  }).join('');
+}
+$('partList').addEventListener('change', e => {
+  const k = e.target.dataset && e.target.dataset.k;
+  if (!k) return;
+  codeEl.value = codeEl.value.replace(new RegExp('(\\b' + k + ': )(true|false)'), '$1' + (e.target.checked ? 'true' : 'false'));
+  doFlash(); renderParts();
+});
+
 // ===================== code panel: flash, undo, Claude, export =====================
 let undoSrc = null;
 function doFlash() { const prev = store.get('robot.fw') || DEFAULT_FW; if (flash(codeEl.value)) { undoSrc = prev; $('btnUndo').disabled = false; } }
@@ -1891,7 +2018,8 @@ const API = 'HAL (JavaScript names, identical to hal.h): hal_millis(), hal_motor
   'hal_colourRaw() returns {r, g, b, c} (raw TCS34725 counts behind hal_ballColour, for calibration) or null, ' +
   'hal_colourOk() (false = colour sensor lost: no sorting, timed release), hal_hookSwitch(), ' +
   'hal_batteryVolts(), hal_headingDeg() (yaw degrees, + = clockwise, NaN if no IMU), hal_distanceMm() (front distance, -1 if no sensor), hal_rumble(0..255), hal_log(text), ' +
-  'hal_menuButton() (the board button held: settings menu before the match), hal_liftLimit() (top-of-lift switch closed), hal_traverseEnd() (bar-end switch closed). ' +
+  'hal_menuButton() (the board button held: settings menu before the match), hal_liftLimit() (top-of-lift switch closed), hal_traverseEnd() (bar-end switch closed), ' +
+  'hal_distance2Mm() (second front distance sensor 120 mm right of the first, -1 if none), hal_currentA() (total current in A, NaN if no INA219), hal_barMark() (hook IR sensor over the Water mark on the bar). ' +
   'Buttons bitmask B.SELECT B.START B.UP B.RIGHT B.DOWN B.LEFT B.L2 B.R2 B.L1 B.R1 B.TRI B.CIR B.CRO B.SQU B.L3 B.R3. ' +
   'pad = {lx, ly, rx (-1..1, ly +1 = forward), held}. robot_step(pad, padOk, now) runs every 20 ms. ' +
   'Competition limits: 4 DC motors, 5 servos, PS2 control only (autonomous code allowed), robot must stop at 3:00.';

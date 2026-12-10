@@ -41,6 +41,9 @@ struct Status {
   bool  liftTop;                              // top-of-lift switch closed (HAS_LIFT_LIMIT)
   bool  barEnd;                               // bar-end switch closed (HAS_TRAVERSE_END)
   bool  liftCap;                              // no top switch: manual lift time cap reached (UP in bursts)
+  bool  winchStall;                           // power monitor: winch stalled, stopped (HAS_POWER_MONITOR)
+  bool  inWater;                              // bar mark crossed: hook in Water (HAS_BAR_MARK)
+  float amps;                                 // total current, A (power monitor); NAN if not fitted
   float wheel[4];
   bool  fieldOriented, headingHold;           // heading feature (IMU)
   bool  imuOk;                                // IMU fitted and giving readings

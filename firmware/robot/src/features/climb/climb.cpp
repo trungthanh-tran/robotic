@@ -1,6 +1,7 @@
 #include "climb.h"
 #include "../../../config.h"
 #include <math.h>
+#include <stdio.h>
 
 namespace climb {
 static bool     climbMode;
@@ -23,6 +24,14 @@ static bool     burstOk;                     // this press started after the cap
 static uint16_t burstMs;                     // winch time of this burst
 static bool     capLogged;                   // "lift time cap" logged (once per match)
 static bool     winchOn, travOn;             // winch up / traverse towards the bar end last tick (the switch logs)
+static bool     travBack;                    // traverse towards the Land end last tick
+// power monitor (HAS_POWER_MONITOR): winch stall = total current high while winching, robot hanging
+static uint16_t stallMs;                     // over WINCH_STALL_A, ms in a row
+static bool     stall;                       // stalled: winch stopped until UP is pressed again / auto-climb starts
+// bar mark (HAS_BAR_MARK): the hook sensor over the tape mark just inside Water
+static bool     markOn;                      // sees the mark (last tick)
+static bool     water;                       // crossed the mark towards the bar end (and not back)
+static uint32_t markMs;                      // when the mark was reached (buzz), 0 = not yet
 
 // Saved record, next to the match timer: {HANG_MAGIC, 1, check}. Written once,
 // when the robot first hangs; erased together with the timer (match::forget()).
@@ -36,7 +45,8 @@ void reset(const cfg::Profile&) {
   hookClosedMs = hookOpenMs = stillMs = 0; lastDeg = NAN; endMs = 0; aborted = false; savedHang = false;
   top = topStuck = false; barEnd = endStuck = false;
   upHeld = burstOk = capLogged = false; burstMs = 0;
-  winchOn = travOn = false;
+  winchOn = travOn = travBack = false;
+  stallMs = 0; stall = false; markOn = water = false; markMs = 0;
 }
 bool mode() { return climbMode; }
 bool capped() { return !HAS_LIFT_LIMIT && winchMs >= cfg::MANUAL_LIFT_CAP_MS; }
@@ -44,6 +54,8 @@ bool lifted() { return winchMs >= cfg::LIFT_LOCKOUT_MS; }
 uint8_t phase() { return ph; }
 bool atTop() { return top; }
 bool atEnd() { return barEnd; }
+bool stalled() { return stall; }
+bool inWater() { return water; }
 
 bool resume() {
   uint8_t rec[3];
@@ -70,6 +82,7 @@ static void saveHang() {
 bool running() { return ph != IDLE && ph != DONE; }
 
 uint8_t rumble(uint32_t now) {
+  if (markMs && now - markMs < 200) return 150;     // bar mark reached by hand: hook in Water
   if (endMs == 0) return 0;
   uint32_t since = now - endMs;
   if (aborted) return since < 600 ? 255 : 0;
@@ -79,7 +92,7 @@ uint8_t rumble(uint32_t now) {
 void stop() {
   hal_servoSpeed(S_WINCH, 0);       // ratchet keeps the robot on the bar
   hal_servoSpeed(S_TRAVERSE, 0);
-  winchOn = travOn = false;
+  winchOn = travOn = travBack = false;
   if (running()) { ph = IDLE; hal_log("auto-climb: stopped"); }   // failsafe / match over
 }
 
@@ -118,6 +131,7 @@ static void autoStep(bool hook, float rate, bool haveRate, const Tick& t, float&
   }
   if (ph == LIFT) {
     if (top) { go(SETTLE); hal_log("auto-climb: top switch, lift done"); }
+    else if (stall) { go(SETTLE); hal_log("auto-climb: winch stalled, lift done"); }
     else if (winchMs < cfg::AUTO_LIFT_MS) { if (hook) winch = cfg::WINCH_UP; return; }   // pauses while the switch is open
     else {                                                        // timer: fallback and limit
       go(SETTLE);
@@ -132,6 +146,7 @@ static void autoStep(bool hook, float rate, bool haveRate, const Tick& t, float&
   }
   if (ph == TRAVERSE) {
     if (barEnd) { finish(true, "auto-climb: done, end of the bar", t.now); return; }   // as far as it goes: surely in Water
+    if (water) { finish(true, "auto-climb: done, in Water (bar mark)", t.now); return; }
     // twisting hard: wait, but never more than AUTO_SETTLE_MAX_MS of waiting in total
     bool twisting = haveRate && fabsf(rate) > cfg::TRAVERSE_PAUSE_DPS && phaseMs < travMs + cfg::AUTO_SETTLE_MAX_MS;
     if (hook && !twisting) { trav = cfg::TRAVERSE_SPEED; travMs += dtMs; }
@@ -182,13 +197,37 @@ void update(const Cmd& c, const Tick& t) {
            limitClosed(hal_traverseEnd(), endStuck, "climb: bar-end switch closed on the floor, ignored (check it)");
   if (barEnd && !wasEnd && travOn) hal_log("climb: end of the bar, traverse stopped");
 
-  if (c.winchUp && !upHeld) { burstOk = capped(); burstMs = 0; }   // a new UP press: one burst if past the cap
+  // winch stall (HAS_POWER_MONITOR): only once the robot hangs (drive locked), so the current
+  // is mostly the winch's. Stops the winch like the top switch; a new UP press tries again.
+  if (HAS_POWER_MONITOR) {
+    float amps = hal_currentA();
+    if (winchOn && lifted() && !isnan(amps) && amps > cfg::WINCH_STALL_A) {
+      stallMs = addMs(stallMs, dtMs);
+      if (stallMs >= cfg::WINCH_STALL_MS && !stall) {
+        stall = true;
+        int da = (int)(amps * 10 + 0.5f);
+        char buf[48];
+        snprintf(buf, sizeof buf, "climb: winch stalled (%d.%d A), stopped", da / 10, da % 10);
+        hal_log(buf);
+      }
+    } else stallMs = 0;
+  }
+  // bar mark (HAS_BAR_MARK): reached while traversing towards the end = hook in Water;
+  // reached while backing off = back in Land
+  bool mark = HAS_BAR_MARK && climbMode && lifted() && hal_barMark();
+  if (mark && !markOn) {
+    if (travOn) { water = true; markMs = t.now ? t.now : 1; hal_log("climb: bar mark, hook in Water"); }
+    else if (travBack) { water = false; hal_log("climb: bar mark, hook back in Land"); }
+  }
+  markOn = mark;
+
+  if (c.winchUp && !upHeld) { burstOk = capped(); burstMs = 0; stall = false; stallMs = 0; }   // a new UP press: one burst if past the cap, stall retried
   upHeld = c.winchUp;
 
   float winch = 0, trav = 0;
   if (climbMode) {
     if (c.autoClimb) {
-      go(SEAT); travMs = 0; hookClosedMs = hookOpenMs = 0; endMs = 0;
+      go(SEAT); travMs = 0; hookClosedMs = hookOpenMs = 0; endMs = 0; stall = false; stallMs = 0;
       hal_log("auto-climb: started");
     }
     if ((c.winchUp || c.traverse) && running()) { ph = IDLE; hal_log("auto-climb: cancelled, manual input"); }
@@ -199,11 +238,11 @@ void update(const Cmd& c, const Tick& t) {
     }
   }
   if (winch > 0 && burstOk) burstMs = addMs(burstMs, dtMs);
-  if (top) winch = 0;                             // manual and auto: stop at the top
+  if (top || stall) winch = 0;                    // manual and auto: stop at the top (or stalled)
   if (barEnd && trav > 0) trav = 0;               // ... and at the bar end (backing off is allowed)
   if (winch > 0) winchMs += dtMs;
   if (!savedHang && lifted()) saveHang();         // once per match: survives a brown-out
-  winchOn = winch > 0; travOn = trav > 0;
+  winchOn = winch > 0; travOn = trav > 0; travBack = trav < 0;
   hal_servoSpeed(S_WINCH, winch);
   hal_servoSpeed(S_TRAVERSE, trav);
 }

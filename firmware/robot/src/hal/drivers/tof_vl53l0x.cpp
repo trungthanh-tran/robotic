@@ -1,17 +1,19 @@
 #ifdef ARDUINO
 #include "../../../config.h"
 #include "tof_vl53l0x.h"
-#if HAS_DISTANCE
+#if HAS_DISTANCE || HAS_DISTANCE2
 #include <Arduino.h>
 #include <Wire.h>
 #include <VL53L0X.h>
-static VL53L0X tof;
-static const uint8_t  TOF_ADDR     = 0x30;   // moved away from 0x29 (TCS34725)
+static VL53L0X tofs[2];                      // one per slot
+static const uint8_t  TOF_ADDR[2]  = {0x30, 0x31};   // moved away from 0x29 (TCS34725), one each
 static const uint16_t TOF_STALE_MS = 200;    // no new result this long = reading lost
 
 bool TofVl53l0x::begin() {
+  if (slot > 1) return false;
+  VL53L0X& tof = tofs[slot];
   Wire.begin();
-  tof.setAddress(TOF_ADDR);                  // first write on the bus, see the header
+  tof.setAddress(TOF_ADDR[slot]);            // first write to 0x29, see the header
   tof.setTimeout(50);
   ok = tof.init();
   if (!ok) return false;
@@ -23,6 +25,7 @@ bool TofVl53l0x::begin() {
 
 int16_t TofVl53l0x::read() {
   if (!ok) return -1;
+  VL53L0X& tof = tofs[slot];
   uint32_t now = millis();
   if (tof.readReg(VL53L0X::RESULT_INTERRUPT_STATUS) & 0x07) {   // a new result is ready
     uint16_t mm = tof.readReg16Bit(VL53L0X::RESULT_RANGE_STATUS + 10);

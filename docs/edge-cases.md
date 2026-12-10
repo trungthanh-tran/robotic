@@ -57,6 +57,12 @@ Cột "Kiểm chứng":
 | Đang treo mà công tắc móc mở (tự leo) | Dừng trượt. Mở quá 0.25 s: huỷ, log "auto-climb: hook switch open while hanging". Trượt tay (← →) vẫn chạy. | Test |
 | Robot đung đưa / xoay lắc trên móc sau khi kéo | Có IMU: chờ hết xoay lắc (tối đa 2 s) rồi mới trượt; xoay mạnh khi đang trượt thì tạm dừng trượt. Không IMU: chờ cố định 0.8 s. IMU chỉ đo xoay quanh trục đứng, không đo lắc trước/sau. | Test, mô phỏng |
 | Mất tay cầm khi đang tự leo | Tời và trượt dừng, tự leo bị huỷ (không tự chạy tiếp khi có lại tín hiệu). Bấm START để tiếp. | Test |
+| Tời kẹt ở đỉnh, có mạch đo dòng (`HAS_POWER_MONITOR`) | Đã treo, tời chạy mà dòng tổng > `WINCH_STALL_A` (2 A) liền 0.3 s: dừng tời, log "climb: winch stalled", màn hình `stl`. Giữ ↑ không kéo tiếp; nhả rồi bấm lại ↑ thì thử lại (còn kẹt thì lại dừng sau 0.3 s). Tự leo: coi như tới đỉnh, sang bước chờ. Có cả công tắc đỉnh: cái nào tới trước thì dừng. | Test, mô phỏng (e2e `sensors`: dừng trong 0.45 s sau khi tới đỉnh) |
+| Dòng cao khi bánh còn trên sàn (chạy nhanh, roller kẹt) | Không tính là tời kẹt: chỉ xét khi tời đang chạy **và** robot đã treo. | Test |
+| Mạch đo dòng hỏng / không lắp | Dòng = NAN: không bao giờ báo kẹt, tời dừng theo công tắc đỉnh hoặc giới hạn thời gian như trước. | Test |
+| Trượt qua vạch trên thanh (`HAS_BAR_MARK`) | Trượt →: lúc cảm biến trên móc thấy vạch, log "climb: bar mark, hook in Water", rung ngắn, màn hình thêm `W`; tự leo xong luôn. Trượt ← qua vạch: mất `W`. Chỉ tính lúc vạch **bắt đầu** được thấy (cạnh lên), nên đứng yên trên vạch không log lại. | Test, mô phỏng |
+| Cảm biến vạch trên thanh không thấy vạch (bẩn, lệch, rơi băng dính) | Tự leo trượt theo `AUTO_TRAVERSE_MS` hoặc tới công tắc cuối thanh như khi không lắp. Không có `W` trên màn hình: người lái nhìn bằng mắt. | Test |
+| Board khởi động lại sau khi đã qua vạch | Robot không nhớ đã qua vạch (không lưu EEPROM): `W` mất tới lần qua vạch sau. Móc vẫn ở vùng Nước; trượt thêm → tới công tắc cuối thanh (nếu có) là an toàn. | Chưa |
 | Board khởi động lại khi đang treo | Robot nhớ là đang treo (bản ghi EEPROM): chế độ leo bật lại, bánh vẫn khoá. Cóc giữ robot. Xem dòng "Board khởi động lại khi robot đang treo" ở mục Trận đấu. | Test |
 | Hết 3:00 khi đang treo | Tắt tời và động cơ trượt. Cóc cơ khí giữ robot. | Test (phần code) |
 
@@ -76,6 +82,9 @@ Cột "Kiểm chứng":
 | Đang ở chế độ leo / đã treo | Không chạy, log "approach: blocked in climb mode". | Test |
 | Tay cờ đang hạ (cắm cờ) | Không chạy (tay cờ sẽ chạm núi), log "approach: blocked, arm is lowered". | Test |
 | Hết 3:00 hoặc mất PS2 khi đang chạy | Dừng như mọi tính năng. Có tín hiệu lại mà vẫn giữ R3: không tự chạy tiếp, phải thả R3 rồi giữ lại. | Test (phần code) |
+| Robot không vuông góc với thành núi, có **hai** cảm biến khoảng cách (`HAS_DISTANCE2 1`) | Lấy độ chênh hai khoảng cách (trái − phải): vừa tiến vừa xoay cho tới khi chênh ≤ `DIST2_TOL_MM` (≈ 2°); tới đúng khoảng cách mà còn lệch thì xoay tại chỗ, chỉ nhả khi đã vuông góc. Khoảng cách dùng là trung bình hai số. Không cần vạch trên sân. | Test, mô phỏng (bench: 100 % bóng đúng Slot; e2e `sensors`: lệch 8° → 180 ± 3°, mọi bóng xanh vào Slot 3) |
+| Một trong hai cảm biến khoảng cách nhìn ra ngoài mép núi (robot đứng lệch ngang) | Chênh > `DIST2_MAX_SKEW_MM` (60 mm) hoặc một số đo hỏng: không xoay theo chênh, dùng số **gần hơn** (cảm biến đang nhìn vào núi), chạy như chỉ có một cảm biến. | Test |
+| Cảm biến khoảng cách thứ hai không tìm thấy / hỏng | Số đo -1: R3 chạy như chỉ có cảm biến thứ nhất, log lúc khởi động "second VL53L0X not found". | Test |
 | Robot không vuông góc với thành núi | Không có cảm biến vạch: cảm biến đo xiên, robot vẫn dừng ở khoảng cách đo được; bóng có thể rơi cạnh núi hoặc slot thấp hơn. Người lái phải quay thẳng trước khi giữ R3. Có cảm biến vạch (`HAS_LINE_SENSORS 1`): khi qua vạch quanh khu núi, robot xoay quanh góc đã thấy vạch cho tới khi góc kia cũng thấy, rồi mới tiến tiếp. | Test, mô phỏng (lệch 22° → còn < 1°, 4 bóng xanh vào Slot 3; không có cảm biến vạch: vào Slot 1) |
 | Giữ R3, không có cảm biến khoảng cách, có cảm biến vạch | Bò thẳng 20 %, dừng ở vạch đầu tiên cả hai cảm biến thấy, xoay vuông góc, đứng 0.3 s, nhả. | Test, mô phỏng |
 | Bò tới vạch nhưng vạch trước mặt không phải vạch khu núi (vạch khu xuất phát, khu nạp, Fire Zone) | Vẫn dừng và nhả ở vạch đó: robot không biết đó là vạch nào. Chỉ giữ R3 khi trước mặt là vạch mình muốn. | Chưa |

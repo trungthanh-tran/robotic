@@ -7,6 +7,7 @@
 #include "robot.h"
 #include "feature.h"
 #include "../../config.h"
+#include <math.h>
 #include "../features/drive/drive.h"
 #include "../features/intake/intake.h"
 #include "../features/arm/arm.h"
@@ -56,6 +57,9 @@ static void updateStatus(uint32_t now) {
   st.liftTop = climb::atTop();
   st.barEnd = climb::atEnd();
   st.liftCap = climb::capped();
+  st.winchStall = climb::stalled();
+  st.inWater = climb::inWater();
+  st.amps = HAS_POWER_MONITOR ? hal_currentA() : NAN;
   for (uint8_t i = 0; i < 4; i++) st.wheel[i] = drive::wheel(i);
   st.fieldOriented = heading::fieldOriented(); st.headingHold = heading::holding(); st.imuOk = heading::ok();
   st.menuItem = menu::item();
@@ -230,8 +234,9 @@ void statusLine(const Status& s, uint8_t row, char* out, uint8_t size) {
       if (k > 0 && m + k < size) memcpy(out + m, off, k + 1);
     }
   } else if (row == 2) {
-    snprintf(out, size, "climb %s %s%s", s.climbMode ? "ON" : "off", s.climbPhase < 6 ? CLIMB[s.climbPhase] : "?",
-             s.barEnd ? " end" : (s.liftTop ? " top" : (s.liftCap ? " cap" : (s.lifted ? " hang" : ""))));
+    snprintf(out, size, "climb %s %s%s%s", s.climbMode ? "ON" : "off", s.climbPhase < 6 ? CLIMB[s.climbPhase] : "?",
+             s.barEnd ? " end" : (s.liftTop ? " top" : (s.winchStall ? " stl" : (s.liftCap ? " cap" : (s.lifted ? " hang" : "")))),
+             s.inWater ? " W" : "");
   } else if (s.menuItem == menu::PROFILE) {
     snprintf(out, size, "> P%u %s", s.profile, s.profile < sizeof cfg::PROFILES / sizeof cfg::PROFILES[0] ? cfg::PROFILES[s.profile].name : "?");
   } else if (s.menuItem == menu::TARGET) {

@@ -30,6 +30,12 @@ int16_t  hal_distanceMm() {
   return (d < 0) ? -1 : (d > cfg::DIST_MAX_MM ? cfg::DIST_MAX_MM : d);
 }
 uint8_t  hal_lineSensors() { return board().lineSensors() & 3; }
+int16_t  hal_distance2Mm() {
+  int16_t d = board().distance2Mm();
+  return (d < 0) ? -1 : (d > cfg::DIST_MAX_MM ? cfg::DIST_MAX_MM : d);
+}
+float    hal_currentA() { return board().currentA(); }
+bool     hal_barMark() { return board().barMark(); }
 void     hal_log(const char* m) { board().log(m); }
 void     hal_display(uint8_t r, const char* t) { board().display(r, t); }
 bool     hal_menuButton() { return board().menuButton(); }

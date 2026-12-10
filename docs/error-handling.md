@@ -48,7 +48,9 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 | `PCA9685 not found: no motors, no servos` | ThingBot: không thấy chip PCA9685 trên bus I²C | Kiểm tra ThingBot Core cắm chặt vào Shield. Không dùng IO8/IO9 cho việc khác. Một cảm biến I²C chập có thể giữ cả bus: rút từng cảm biến ra thử. |
 | `PCA9685 write failed: I2C bus reset` | ThingBot: 3 lệnh ghi liền tới PCA9685 bị lỗi (bus I²C nhiễu, dây lỏng, cảm biến chập). Code khởi động lại bus và chip; động cơ/servo tắt một nhịp rồi chạy lại | Thấy một lần: bỏ qua. Thấy liên tục: kiểm tra dây cổng I²C, rút từng cảm biến I²C ra thử, đi dây động cơ xa dây I²C. |
 | `PCA9685 not found after bus reset: no motors, no servos` | ThingBot: sau khi khởi động lại bus vẫn không thấy chip. Code thử lại 5 lần mỗi giây | Tắt nguồn, kiểm tra ThingBot Core cắm chặt vào Shield. |
-| `PCF8574 not found: line sensors off` | ThingBot, `HAS_LINE_SENSORS 1`: không thấy module mở rộng ở `LINE_EXP_ADDR` | Kiểm tra dây I²C, địa chỉ (0x20 hoặc 0x38 với PCF8574A). Robot vẫn chạy, R3 dùng cảm biến khoảng cách như khi không có cảm biến vạch. |
+| `PCF8574 not found: line sensors / climb switches / second distance sensor / bar mark off` | ThingBot: không thấy module mở rộng ở `LINE_EXP_ADDR` (cần khi bật `HAS_LINE_SENSORS`, `HAS_LIFT_LIMIT`, `HAS_TRAVERSE_END`, `HAS_DISTANCE2` hoặc `HAS_BAR_MARK`) | Kiểm tra dây I²C, địa chỉ (0x20 hoặc 0x38 với PCF8574A). Robot vẫn chạy như khi không lắp các linh kiện đó: R3 không xoay vuông góc, tự leo theo thời gian. |
+| `second VL53L0X not found: R3 does not square up` | `HAS_DISTANCE2 1` nhưng không thấy cảm biến khoảng cách thứ hai (địa chỉ 0x31) | Kiểm tra dây XSHUT (Mega chân 39, ThingBot P4 của PCF8574), dây I²C, nguồn. R3 vẫn chạy như chỉ có một cảm biến: người lái phải quay thẳng trước. |
+| `INA219 not found: no current, no stall stop` (Mega) / `INA219 not found: no battery reading, no stall stop` (ThingBot) | `HAS_POWER_MONITOR 1` nhưng không thấy INA219 ở `POWER_MON_ADDR` | Kiểm tra dây I²C, cầu hàn A0 (0x41). Tời không tự dừng khi kẹt (công tắc đỉnh / giới hạn thời gian vẫn chạy). ThingBot: không có cảnh báo pin yếu. |
 | `ServoChannel: install the ESP32Servo library for servos on GPIO pins` | Board ESP32 dùng bảng chân (không phải ThingBot) nhưng chưa cài thư viện ESP32Servo: servo không chạy | Cài **ESP32Servo** trong Library Manager rồi nạp lại. ThingBot không cần (servo qua PCA9685). |
 | `RESET CAUSE: firmware crash (panic)` | ThingBot: board khởi động lại vì lỗi chương trình | Ghi lại thao tác vừa làm, cắm USB xem Serial Monitor, báo người viết code. |
 | `auto-climb: started` | Bấm START trong chế độ leo | — |
@@ -56,6 +58,11 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 | `auto-climb: hook seated, lifting` | Công tắc móc đóng đủ lâu, bắt đầu kéo tời | — |
 | `climb: top of the lift, winch stopped` | Công tắc đỉnh đóng (`HAS_LIFT_LIMIT`) **khi tời đang chạy**: tời dừng, kể cả khi đang giữ ↑. Công tắc đã đóng sẵn khi tời không chạy (ví dụ board khởi động lại lúc robot treo ở đỉnh) thì không log gì, màn hình vẫn hiện `top` | — |
 | `climb: lift time cap, winch stopped (no top switch); press UP again for a short burst` | Không có công tắc đỉnh: tời đã chạy đủ `MANUAL_LIFT_CAP_MS` trong trận, giữ ↑ không kéo nữa (log một lần mỗi trận) | Nhả ↑ rồi bấm lại: mỗi lần kéo thêm `MANUAL_LIFT_BURST_MS`. Nếu robot thật chưa tới đỉnh khi thấy log này: tăng `MANUAL_LIFT_CAP_MS`. |
+| `climb: winch stalled (2.6 A), stopped` | `HAS_POWER_MONITOR`: đã treo, tời đang chạy mà dòng > `WINCH_STALL_A` liền `WINCH_STALL_MS` (tời kẹt ở điểm chặn trên). Tời dừng, màn hình `stl` | Bấm ↑ lần nữa nếu robot tụt (thử lại một lần). Thấy log này khi tời chưa tới đỉnh: tăng `WINCH_STALL_A` (đo dòng thật khi tời kéo bình thường). |
+| `auto-climb: winch stalled, lift done` | Tự leo: tời kẹt (đo dòng), coi như đã tới đỉnh | — |
+| `climb: bar mark, hook in Water` | `HAS_BAR_MARK`: trượt → qua vạch trên thanh, móc đã ở vùng Nước (kèm rung ngắn). Màn hình thêm `W` | Có thể dừng trượt. |
+| `climb: bar mark, hook back in Land` | Trượt ← qua vạch: móc về lại vùng Đất, mất `W` | Trượt → lại qua vạch. |
+| `auto-climb: done, in Water (bar mark)` | Tự leo: dừng trượt ngay ở vạch (kèm rung ngắn) | — |
 | `auto-climb: top switch, lift done` | Tự leo: công tắc đỉnh đóng, xong bước kéo | — |
 | `auto-climb: top switch not reached, lift stopped by time` | Tự leo: kéo đủ `AUTO_LIFT_MS` mà công tắc đỉnh không đóng | Sau trận: kiểm tra công tắc đỉnh và dây (trên Mega chân 37; ThingBot chân P2 của PCF8574). Nếu robot thật sự chưa tới đỉnh: tăng `AUTO_LIFT_MS`. |
 | `climb: end of the bar, traverse stopped` | Công tắc cuối thanh đóng (`HAS_TRAVERSE_END`) **khi đang trượt về phía cuối**: trượt → dừng, ← vẫn chạy. Đã đóng sẵn khi không trượt (ví dụ sau khi khởi động lại ở cuối thanh): không log, màn hình hiện `end` | — |
@@ -133,7 +140,7 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 ## Kiểm tra trước trận (2 phút)
 
 1. Pin ≥ 8.2 V.
-2. Log khởi động không có `RESET CAUSE: brown-out`, `PS2 not found`, `TCS34725 not found`, `VL53L0X not found` (nếu `HAS_DISTANCE 1`), `MPU6050 not found` (nếu `HAS_IMU 1`).
+2. Log khởi động không có `RESET CAUSE: brown-out`, `PS2 not found`, `TCS34725 not found`, `VL53L0X not found` (nếu `HAS_DISTANCE 1`), `second VL53L0X not found` (nếu `HAS_DISTANCE2 1`), `INA219 not found` (nếu `HAS_POWER_MONITOR 1`), `MPU6050 not found` (nếu `HAS_IMU 1`).
 3. Chạy tiến, lùi, ngang trái, ngang phải, xoay: đúng hướng. Nếu có IMU: log khởi động không có `MPU6050 not found`; bấm L3, quay robot 90° rồi đẩy cần lên: robot phải chạy ra xa người lái; bấm L3 lần nữa để tắt.
 4. Hút 1 cam + 1 xanh với mục tiêu Cam: bóng xanh bị nhổ ra, log `hop=1(or1 gr0)`.
 5. Giữ R2: bóng cam ra.

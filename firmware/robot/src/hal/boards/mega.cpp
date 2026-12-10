@@ -4,6 +4,9 @@
 // (HAS_DISTANCE) and drives a status OLED (HAS_DISPLAY), all on I2C SDA 20 / SCL 21,
 // and reads two IR line sensors under the front corners (HAS_LINE_SENSORS) on LINE_PINS
 // and the top-of-lift / bar-end switches (HAS_LIFT_LIMIT / HAS_TRAVERSE_END).
+// Suggested extras: a second front VL53L0X (HAS_DISTANCE2, its XSHUT on DIST2_XSHUT_PIN),
+// an INA219 power monitor on I2C (HAS_POWER_MONITOR) and the bar-mark IR sensor on the
+// hook (HAS_BAR_MARK, BAR_MARK_PIN).
 #include "../../../config.h"
 #if BOARD == BOARD_MEGA
 #include <Arduino.h>
@@ -11,6 +14,7 @@
 #include "../drivers/tof_vl53l0x.h"
 #include "../drivers/imu_mpu6050.h"
 #include "../drivers/oled_ssd1306.h"
+#include "../drivers/power_ina219.h"
 #include <Wire.h>
 
 static const BoardPins PINS = {
@@ -38,12 +42,30 @@ static const uint8_t MENU_PIN = NO_PIN;
 static const uint8_t LIFT_LIMIT_PIN = 37;
 // Bar-end lever switch to GND (HAS_TRAVERSE_END): closed = the traverse is at the far end.
 static const uint8_t TRAVERSE_END_PIN = 38;
+// Second front VL53L0X (HAS_DISTANCE2): its XSHUT pin, held low while the first sensor
+// takes its address, then released (input: the module's own pull-up starts it; XSHUT is 2.8 V).
+static const uint8_t DIST2_XSHUT_PIN = 39;
+// Bar-mark IR sensor on the hook (HAS_BAR_MARK): module output.
+static const uint8_t BAR_MARK_PIN = 40;
 
 class MegaBoard : public PinTableBoard {
 public:
   MegaBoard() : PinTableBoard(PINS) {}
 #if HAS_DISTANCE
   int16_t distanceMm() override { return tof.read(); }
+#endif
+#if HAS_DISTANCE2
+  int16_t distance2Mm() override { return tof2.read(); }
+#endif
+#if HAS_POWER_MONITOR
+  float batteryVolts() override { return power.volts(); }    // instead of the A0 divider
+  float currentA() override { return power.amps(); }
+#endif
+#if HAS_BAR_MARK
+  bool barMark() override {
+    bool low = digitalRead(BAR_MARK_PIN) == LOW;
+    return cfg::BAR_MARK_ACTIVE_LOW ? low : !low;
+  }
 #endif
 #if HAS_LINE_SENSORS
   uint8_t lineSensors() override {
@@ -76,7 +98,9 @@ private:
 #endif
 protected:
   TofVl53l0x tof;
+  TofVl53l0x tof2{1};
   OledSsd1306 oled;
+  PowerIna219 power;
   void beginExtra() override {
     // Error handling: report why the board restarted (the Mega bootloader may
     // clear MCUSR first; then nothing prints). A brown-out means the battery
@@ -95,9 +119,23 @@ protected:
     if (why & (1 << BORF)) Serial.println(F("RESET CAUSE: brown-out (battery sag!)"));
     else if (why & (1 << WDRF)) Serial.println(F("RESET CAUSE: watchdog"));
     else if (why & (1 << EXTRF)) Serial.println(F("RESET CAUSE: reset button"));
+#if HAS_BAR_MARK
+    pinMode(BAR_MARK_PIN, INPUT);                // the module drives the pin itself
+#endif
+#if HAS_DISTANCE2
+    pinMode(DIST2_XSHUT_PIN, OUTPUT); digitalWrite(DIST2_XSHUT_PIN, LOW);   // second sensor off
+#endif
 #if HAS_DISTANCE
     // before the colour sensor starts: the VL53L0X must leave address 0x29 first
     if (!tof.begin()) Serial.println(F("VL53L0X not found: approach macro off"));
+#endif
+#if HAS_DISTANCE2
+    pinMode(DIST2_XSHUT_PIN, INPUT); delay(2);  // second sensor on, at 0x29: move it to 0x31
+    if (!tof2.begin()) Serial.println(F("second VL53L0X not found: R3 does not square up"));
+#endif
+#if HAS_POWER_MONITOR
+    Wire.begin();
+    if (!power.begin(cfg::POWER_MON_ADDR, cfg::POWER_SHUNT_OHM)) Serial.println(F("INA219 not found: no current, no stall stop"));
 #endif
 #if HAS_DISPLAY
     Wire.begin();

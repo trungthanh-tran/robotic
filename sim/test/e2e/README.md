@@ -34,6 +34,7 @@ cuối, kèm file JSON chi tiết từng trận) và không sửa gì trong repo
 | `sower` | P2 mountain sower | Gom hết; R3 + ↓ (nhả theo bậc) để có mầm xanh ở cả 3 Slot rồi cắm cờ (40 điểm); L2 xả cam vào Fire Zone; **sụt áp** khi đang chở bóng; nhả ở núi thứ hai; tự leo |
 | `balanced` | P0 balanced | Gom cam bên phải, START nhả hết, R2 các chuyến sau; cắm cờ núi phải trên; **rút tay cầm khi đang tự leo** (tự leo bị huỷ, START làm tiếp); **sụt áp khi đang treo** |
 | `manual` | P3 rookie, chương trình sửa thành **không có công tắc đỉnh** | Leo tay: giữ ↑ (giới hạn mềm dừng tời), bấm lại ↑ (một nhịp ngắn), giữ → tới công tắc cuối thanh |
+| `sensors` | P2, chương trình sửa thành **có 3 cảm biến đề xuất** (`HAS_DISTANCE2`, `HAS_POWER_MONITOR`, `HAS_BAR_MARK`), không công tắc đỉnh | R3 từ hướng lệch 8°: robot tự xoay về 180 ± 3° trước khi nhả, mọi bóng xanh vào Slot 3; giữ ↑ tới đỉnh: tời dừng vì kẹt (đo dòng) trong 0.45 s, không dùng giới hạn thời gian; tự leo dừng ở vạch trên thanh (vùng Nước), trước cuối thanh |
 | `dbg` | P1 | Kịch bản ngắn để thử bộ lái khi sửa `pilot.js` |
 
 Điểm in ra là điểm của **cả sân** theo cách trang mô phỏng tính (kể cả bóng do máy phát

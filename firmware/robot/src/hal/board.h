@@ -38,6 +38,9 @@ public:
   virtual float    headingDeg() { return NAN; }
   virtual int16_t  distanceMm() { return -1; }
   virtual uint8_t  lineSensors() { return 0; }       // bit0 = left sees the line, bit1 = right
+  virtual int16_t  distance2Mm() { return -1; }      // second front distance sensor, right of the first (HAS_DISTANCE2)
+  virtual float    currentA() { return NAN; }        // total current, A (power monitor, HAS_POWER_MONITOR)
+  virtual bool     barMark() { return false; }       // hook sensor over the tape mark on the bar (HAS_BAR_MARK)
   virtual void     display(uint8_t /*row 0..3*/, const char* /*text, up to 21 chars*/) {}   // status screen
   virtual bool     menuButton() { return false; }    // on-board push button for the settings menu, true = held
   virtual bool     liftLimit() { return false; }     // top-of-lift switch, true = closed (winch at the top)

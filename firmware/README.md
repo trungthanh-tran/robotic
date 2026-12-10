@@ -52,6 +52,9 @@ Mỗi hàm `hal_*` gọi sang hàm cùng tên của board đang chọn (`board()
 | `hal_batteryVolts()` | `batteryVolts()` | | `-1` (không đo) | điện áp pin (`HAS_BATTERY_SENSE`); robot làm mượt trong `core/robot.cpp` |
 | `hal_headingDeg()` | `headingDeg()` | | `NAN` | IMU, góc quay (`HAS_IMU`) |
 | `hal_distanceMm()` | `distanceMm()` | | `-1` | cảm biến khoảng cách phía trước (`HAS_DISTANCE`) |
+| `hal_distance2Mm()` | `distance2Mm()` | | `-1` | cảm biến khoảng cách thứ hai, 120 mm bên phải cảm biến thứ nhất (`HAS_DISTANCE2`): R3 tự xoay vuông góc |
+| `hal_currentA()` | `currentA()` | | `NAN` | dòng tổng (A) từ INA219 (`HAS_POWER_MONITOR`): dừng tời khi kẹt |
+| `hal_barMark()` | `barMark()` | | `false` | cảm biến IR trên móc thấy vạch trên thanh (`HAS_BAR_MARK`): móc đã ở vùng Nước |
 | `hal_lineSensors()` | `lineSensors()` | | `0` | 2 cảm biến vạch, bit0 trái, bit1 phải (`HAS_LINE_SENSORS`) |
 | `hal_display(row, text)` | `display(row, text)` | | không làm gì | màn OLED trạng thái (`HAS_DISPLAY`) |
 | `hal_menuButton()` | `menuButton()` | | `false` | nút trên board cho menu cài đặt (ThingBot SW, Mega `MENU_PIN`) |
@@ -87,6 +90,9 @@ Trình mô phỏng có cùng các hàm `hal_*` bằng JavaScript (`HAL_NAMES` tr
 | Công tắc cuối thanh (tuỳ chọn, `HAS_TRAVERSE_END 1`) | 38 ↔ GND (`TRAVERSE_END_PIN`) |
 | Cảm biến màu TCS34725 | SDA 20, SCL 21, 5 V, GND |
 | Cảm biến khoảng cách VL53L0X (tuỳ chọn) | SDA 20, SCL 21 (chung bus), 5 V, GND. Code tự đổi địa chỉ sang 0x30 (xem [docs/layout.md](../docs/layout.md)). |
+| VL53L0X thứ hai (đề xuất, `HAS_DISTANCE2 1`) | SDA 20, SCL 21, 5 V, GND; **XSHUT → 39** (`DIST2_XSHUT_PIN`). Địa chỉ 0x31. |
+| Mạch đo dòng INA219 (đề xuất, `HAS_POWER_MONITOR 1`) | SDA 20, SCL 21, 5 V, GND; cầu A0 → địa chỉ 0x41. VIN+/VIN− nối tiếp dây dương pin sau công tắc. Thay cho đo pin qua A0. |
+| Cảm biến vạch trên móc (đề xuất, `HAS_BAR_MARK 1`) | 40 (chân DO; `BAR_MARK_ACTIVE_LOW`) |
 | IMU MPU6050 / GY-521 (tuỳ chọn, `HAS_IMU 1`) | SDA 20, SCL 21 (chung bus I²C với cảm biến màu), 5 V, GND, chân AD0 để trống |
 | Màn OLED 128×64 SSD1306 (tuỳ chọn, `HAS_DISPLAY 1`) | SDA 20, SCL 21 (chung bus I²C), 5 V, GND. Không cần thư viện. |
 | Đo pin (tuỳ chọn) | A0 qua cầu phân áp 20k/10k |
@@ -104,7 +110,7 @@ ThingBot gồm **ThingBot Core** (chip ESP32-C3, logic 3.3 V, cổng USB-C) cắ
 
 1. Arduino IDE 2: *File → Preferences → Additional boards manager URLs*: thêm `https://espressif.github.io/arduino-esp32/package_esp32_index.json`, rồi *Boards Manager* cài **esp32** (Espressif).
 2. *Tools → Board → ESP32C3 Dev Module*, *USB CDC On Boot → Enabled* (để Serial Monitor chạy qua USB-C).
-3. Thư viện: **PS2X_lib bản chạy được trên ESP32** (bản gốc Bill Porter canh thời gian cho AVR; dùng bản đi kèm phần mềm lập trình khối của hãng, hoặc một bản fork cho ESP32). Adafruit TCS34725, VL53L0X như bản Mega. **Không** cần thư viện servo hay PCA9685.
+3. Thư viện: **PS2X_lib bản chạy được trên ESP32** (bản gốc Bill Porter canh thời gian cho AVR; dùng bản đi kèm phần mềm lập trình khối của hãng, hoặc một bản fork cho ESP32). Adafruit TCS34725, VL53L0X như bản Mega (cũng dùng cho `HAS_DISTANCE2`; INA219 không cần thư viện). **Không** cần thư viện servo hay PCA9685.
 4. `config.h`: `#define BOARD BOARD_THINGBOT`. Upload.
 5. Serial Monitor 115200: phải thấy `board: ThingBot`, **không** có `PCA9685 not found`.
 6. Kiểm tra trên bàn (bật công tắc nguồn: động cơ và servo chỉ có điện khi công tắc ON):
@@ -121,9 +127,12 @@ ThingBot gồm **ThingBot Core** (chip ESP32-C3, logic 3.3 V, cổng USB-C) cắ
 | Cảm biến phễu (tuỳ chọn) | cổng cảm biến có **IO0**. IO0 là chân khởi động: lúc bật nguồn không được có bóng chắn tia. |
 | Công tắc đỉnh cột leo (tuỳ chọn, `HAS_LIFT_LIMIT 1`) | Chân **P2** của module PCF8574 (cùng module với cảm biến vạch, địa chỉ `LINE_EXP_ADDR`) ↔ GND. Không dùng IO0: robot treo ở đỉnh mà board khởi động lại thì công tắc đang đóng kéo IO0 xuống thấp, board vào chế độ nạp code và không chạy. |
 | Công tắc cuối thanh (tuỳ chọn, `HAS_TRAVERSE_END 1`) | Chân **P3** của cùng module PCF8574 ↔ GND |
+| VL53L0X thứ hai (đề xuất, `HAS_DISTANCE2 1`) | cổng I²C; chân XSHUT vào **P4** của module PCF8574 |
+| Mạch đo dòng INA219 (đề xuất, `HAS_POWER_MONITOR 1`) | cổng I²C, địa chỉ 0x41 (hàn cầu A0; **không** để 0x40, trùng PCA9685). Cho ThingBot đo được pin. Hỏi BTC trước: luật yêu cầu pin nối trực tiếp vào ThingBot. |
+| Cảm biến vạch trên móc (đề xuất, `HAS_BAR_MARK 1`) | chân **P5** của module PCF8574 |
 | Cảm biến màu, IMU, VL53L0X, màn OLED | cổng I²C (SDA 8, SCL 9), chung bus với PCA9685. Chỉ dùng module chịu được logic 3.3 V. |
 | Cảm biến vạch (tuỳ chọn, `HAS_LINE_SENSORS 1`) | Hai cổng cảm biến đã dùng hết, nên qua **module mở rộng PCF8574** cắm vào cổng I²C: chân ra cảm biến trái vào **P0**, phải vào **P1**, VCC 3.3 V. Địa chỉ `LINE_EXP_ADDR` (0x20 khi A0–A2 nối GND; bản PCF8574A là 0x38). |
-| Đo pin | không có (chưa tìm thấy chân đo pin trên ThingBot) |
+| Đo pin | không có (chưa tìm thấy chân đo pin trên ThingBot), trừ khi lắp INA219 (`HAS_POWER_MONITOR 1`) |
 | Nút SW trên board | GPIO 3: menu cài đặt trên màn hình trước trận (profile, màu mục tiêu, lọc màu) |
 
 Khác với Mega: PCA9685 chạy 50 Hz cho servo nên động cơ cũng được băm xung 50 Hz (code mẫu của hãng cũng vậy). EEPROM là vùng flash giả lập (64 byte), đồng hồ trận vẫn được lưu. Không cần cài thư viện servo (ESP32Servo): ThingBot điều khiển servo qua PCA9685.

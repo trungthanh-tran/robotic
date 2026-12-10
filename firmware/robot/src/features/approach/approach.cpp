@@ -68,6 +68,29 @@ static void squareUp(float v, float& vx, float& w) {
 }
 static void startLine() { seenL = seenR = squared = false; sideMs = 0; }
 
+// Front distance. With the second sensor (HAS_DISTANCE2): the mean of both and how
+// askew the robot stands (skew = left - right, mm; + = turn clockwise). One reading
+// bad, or the two too far apart (one sensor looks past the mountain's edge): the
+// nearer good reading and no turning (pair = false).
+static int16_t frontMm(int16_t& skew, bool& pair) {
+  int16_t d = hal_distanceMm();
+  skew = 0; pair = false;
+  if (!(HAS_DISTANCE && HAS_DISTANCE2)) return d;
+  int16_t d2 = hal_distance2Mm();
+  bool ok1 = d >= 0 && d <= cfg::APPROACH_RANGE_MM, ok2 = d2 >= 0 && d2 <= cfg::APPROACH_RANGE_MM;
+  if (ok1 && ok2) {
+    int16_t k = d - d2;
+    if (k <= cfg::DIST2_MAX_SKEW_MM && k >= -cfg::DIST2_MAX_SKEW_MM) { skew = k; pair = true; return (int16_t)((d + d2) / 2); }
+    return d < d2 ? d : d2;
+  }
+  return ok1 ? d : (ok2 ? d2 : d);
+}
+// Turn towards square: proportional, at least APPROACH_MIN (TT motors), at most DIST2_MAX_W.
+static float turnFor(int16_t skew) {
+  float a = clampf(fabsf(cfg::DIST2_KP * skew), cfg::APPROACH_MIN, cfg::DIST2_MAX_W);
+  return skew > 0 ? a : -a;
+}
+
 void assist(Cmd& c, const Tick& t) {
   uint32_t now = t.now;
   if (!c.approach) {                                   // dead-man let go: driver has control
@@ -77,7 +100,8 @@ void assist(Cmd& c, const Tick& t) {
   }
   if (latched) return;
   if (ph == IDLE) {                                    // R3 just pressed: may we start?
-    int16_t d = HAS_DISTANCE ? hal_distanceMm() : -1;
+    int16_t skew0; bool pair0;
+    int16_t d = HAS_DISTANCE ? frontMm(skew0, pair0) : -1;
     if (climb::mode() || climb::lifted()) { finish(IDLE, "approach: blocked in climb mode"); return; }
     if (arm::angle() < cfg::ARM_LOWERED) { finish(IDLE, "approach: blocked, arm is lowered"); return; }
     lineMode = d < 0 || d > cfg::APPROACH_RANGE_MM;   // nothing to measure: line sensors only
@@ -128,17 +152,21 @@ void assist(Cmd& c, const Tick& t) {
     c.release = ph == RELEASE; c.purge = false; c.spit = false; c.releaseAll = false;
     return;
   }
-  int16_t d = hal_distanceMm();
+  int16_t skew; bool pair;
+  int16_t d = frontMm(skew, pair);
   if (d < 0 || d > cfg::APPROACH_RANGE_MM) {           // bad reading: stand still
     if (lostMs < 60000u) lostMs += (uint16_t)t.dtMs;
     if (ph != RELEASE && lostMs >= cfg::APPROACH_LOST_MS) { finish(IDLE, "approach: target lost"); return; }
   } else {
     lostMs = 0;
     int16_t err = d - targetMm(), tol = tolMm();
-    bool there = err <= tol && err >= -tol;
+    bool inDist = err <= tol && err >= -tol;
+    bool square = !pair || (skew <= cfg::DIST2_TOL_MM && skew >= -cfg::DIST2_TOL_MM);   // HAS_DISTANCE2: facing the face
+    bool there = inDist && square;
+    bool squaring = false;
     if (ph == APPROACH) {
       // line sensors near the mountain: once one side has crossed the line, finish squaring up first
-      bool squaring = false, nearLine = false;
+      bool nearLine = false;
       if (HAS_LINE_SENSORS && !squared && d <= cfg::LINE_SQUARE_RANGE_MM) {
         lookAtLine(now);
         if (seenL && seenR) { squared = true; hal_log("approach: square on the line"); }
@@ -151,11 +179,12 @@ void assist(Cmd& c, const Tick& t) {
       if (nearLine) { float cap = fmaxf(cfg::LINE_CREEP, cfg::APPROACH_MIN); s = s > cap ? cap : (s < -cap ? -cap : s); }
       if (squaring) { float vx = 0; squareUp(fmaxf(s, cfg::APPROACH_MIN), vx, w); v = vx; }
       else if (there) { ph = HOLD; phaseMs = now; }
-      else v = s;
+      else if (!inDist) v = s;                         // (at the distance but askew: turn on the spot)
     }
     if (ph == HOLD || ph == RELEASE) {                 // small corrections only
-      if (!there) v = err > 0 ? cfg::APPROACH_MIN : -cfg::APPROACH_MIN;
+      if (!inDist) v = err > 0 ? cfg::APPROACH_MIN : -cfg::APPROACH_MIN;
     }
+    if (!square && !squaring) w = turnFor(skew);       // second sensor: turn until both read the same
     if (ph == HOLD) {
       if (!there) phaseMs = now;                       // settle again
       else if (now - phaseMs >= cfg::APPROACH_SETTLE_MS) { ph = RELEASE; phaseMs = now; hal_log("approach: at the mountain, releasing"); }

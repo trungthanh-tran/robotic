@@ -28,6 +28,9 @@ static bool beam;                  // hopper-entrance beam blocked
 static float heading = NAN;        // IMU yaw, degrees (NAN = no IMU)
 static int16_t dist = -1;          // front distance, mm (-1 = no sensor)
 static uint8_t lineBits;           // front line sensors: bit0 left, bit1 right
+static int16_t dist2 = -1;         // second front distance sensor (right), mm (-1 = none)
+static float amps = NAN;           // power monitor current, A (NAN = not fitted)
+static bool markV;                 // bar-mark sensor sees the tape mark
 static ColourRaw raw;              // colour sensor raw counts (LOG_COLOUR_RAW)
 static bool rawOk;                 // false: the board gives no raw values
 static bool colourHealthy = true;  // colour sensor answering (false: lost at run time)
@@ -106,6 +109,9 @@ public:
   float    headingDeg() override { return heading; }
   int16_t  distanceMm() override { return dist; }
   uint8_t  lineSensors() override { return lineBits; }
+  int16_t  distance2Mm() override { return dist2; }
+  float    currentA() override { return amps; }
+  bool     barMark() override { return markV; }
   void     display(uint8_t r, const char* t) override { if (r < 4) { strncpy(screen[r], t, 21); screen[r][21] = 0; screenWrites++; } }
   bool     nvRead(uint16_t a, uint8_t* b, uint8_t n) override { memcpy(b, nv + a, n); return true; }
   void     nvWrite(uint16_t a, const uint8_t* b, uint8_t n) override { nvCalls[a]++; for (int i = 0; i < n; i++) if (nv[a + i] != b[i]) { nv[a + i] = b[i]; nvWrites++; } }
@@ -2002,6 +2008,165 @@ int main() {
     }
     run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
   }
+
+  // ---- winch stall tests (HAS_POWER_MONITOR) ----
+  {
+    puts("status screen: row 2 shows stl when the winch stalled, W once in Water");
+    Status s = {};
+    s.climbMode = true; s.climbPhase = climb::SETTLE; s.lifted = true; s.winchStall = true; s.inWater = true;
+    char l[22];
+    statusLine(s, 2, l, sizeof l); CHECK(strcmp(l, "climb ON SETTLE stl W") == 0);
+    s.winchStall = false; s.climbPhase = climb::TRAVERSE;
+    statusLine(s, 2, l, sizeof l); CHECK(strcmp(l, "climb ON TRAV hang W") == 0);
+    CHECK(isnan(hal_currentA()) && !hal_barMark() && hal_distance2Mm() == -1);   // test board: nothing fitted yet
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // fresh match
+    run(pad(0, 1), 500); tap(B_L2 | B_R2);
+    hook = true; heading = NAN; liftTop = false; barEndSw = false;
+#if HAS_POWER_MONITOR
+    puts("winch stall: high current while still on the floor is ignored (the wheels may pull)");
+    amps = 3.0f; logClear();
+    run(pad(0, 0, 0, B_UP), cfg::LIFT_LOCKOUT_MS - 60);
+    CHECK(servoS[S_WINCH] == cfg::WINCH_UP && !robot_status().lifted && !climb::stalled());
+    run(pad(0, 0, 0, B_UP), 60 + cfg::WINCH_STALL_MS / 2);
+    CHECK(servoS[S_WINCH] == cfg::WINCH_UP && robot_status().lifted && !climb::stalled());
+    puts("winch stall: hanging, over WINCH_STALL_A for WINCH_STALL_MS -> winch stops, logged once");
+    run(pad(0, 0, 0, B_UP), cfg::WINCH_STALL_MS);
+    CHECK(servoS[S_WINCH] == 0 && climb::stalled() && robot_status().winchStall && logHas("climb: winch stalled (3.0 A), stopped"));
+    run(pad(0, 0, 0, B_UP), 500);
+    CHECK(servoS[S_WINCH] == 0 && logCount("winch stalled") == 1);  // held: stays stopped
+    puts("winch stall: a new UP press tries again (and stops again while it is stalled)");
+    run(pad(), 40); run(pad(0, 0, 0, B_UP), 40);
+    CHECK(servoS[S_WINCH] == cfg::WINCH_UP && !climb::stalled());
+    run(pad(0, 0, 0, B_UP), cfg::WINCH_STALL_MS + 40);
+    CHECK(servoS[S_WINCH] == 0 && climb::stalled());
+    amps = 1.0f; run(pad(), 40); run(pad(0, 0, 0, B_UP), cfg::WINCH_STALL_MS * 2);
+    CHECK(servoS[S_WINCH] == cfg::WINCH_UP && !climb::stalled());   // normal current: keeps lifting
+    run(pad(), 40);
+    puts("winch stall: auto LIFT ends on a stall");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+    run(pad(0, 1), 500); tap(B_L2 | B_R2); amps = 0.6f; logClear();
+    tap(B_START); run(pad(), cfg::AUTO_SEAT_MS + 800);
+    CHECK(climb::phase() == climb::LIFT && servoS[S_WINCH] == cfg::WINCH_UP && robot_status().lifted);
+    amps = 3.0f; run(pad(), cfg::WINCH_STALL_MS + 60);
+    CHECK(climb::phase() == climb::SETTLE && servoS[S_WINCH] == 0 && logHas("auto-climb: winch stalled, lift done"));
+#else
+    puts("winch stall: no power monitor, the current is ignored");
+    amps = 3.0f;
+    run(pad(0, 0, 0, B_UP), cfg::LIFT_LOCKOUT_MS + cfg::WINCH_STALL_MS * 2);
+    CHECK(servoS[S_WINCH] == cfg::WINCH_UP && robot_status().lifted && !climb::stalled() && !robot_status().winchStall);
+#endif
+    amps = NAN; hook = false;
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  }
+
+  // ---- bar mark tests (HAS_BAR_MARK) ----
+  {
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // fresh match
+    run(pad(0, 1), 500); tap(B_L2 | B_R2);
+    hook = true; heading = NAN; liftTop = false; barEndSw = false; amps = NAN; markV = false;
+#if HAS_BAR_MARK
+    puts("bar mark: ignored while the robot is on the floor");
+    markV = true; run(pad(0, 0, 0, B_RIGHT), 100);
+    CHECK(!climb::inWater());
+    markV = false; run(pad(0, 0, 0, B_UP), cfg::LIFT_LOCKOUT_MS + 200); run(pad(), 40);
+    CHECK(robot_status().lifted);
+    puts("bar mark: reached traversing towards the end -> in Water, buzz, logged; by hand it keeps going");
+    logClear(); run(pad(0, 0, 0, B_RIGHT), 200);
+    markV = true; run(pad(0, 0, 0, B_RIGHT), 40);
+    CHECK(climb::inWater() && robot_status().inWater && logHas("climb: bar mark, hook in Water") && rumbleV > 0);
+    CHECK(servoS[S_TRAVERSE] == cfg::TRAVERSE_SPEED);
+    markV = false; run(pad(0, 0, 0, B_RIGHT), 300); run(pad(), 40);
+    CHECK(climb::inWater() && logCount("bar mark") == 1);
+    puts("bar mark: crossed again backing off -> back in Land");
+    run(pad(0, 0, 0, B_LEFT), 100); markV = true; run(pad(0, 0, 0, B_LEFT), 40);
+    CHECK(!climb::inWater() && logHas("climb: bar mark, hook back in Land"));
+    markV = false; run(pad(0, 0, 0, B_LEFT), 100); run(pad(), 40);
+    puts("bar mark: auto TRAVERSE ends at the mark, not on AUTO_TRAVERSE_MS");
+    logClear(); tap(B_START);
+    run(pad(), cfg::AUTO_LIFT_MS + cfg::AUTO_SETTLE_MAX_MS + 400);
+    CHECK(climb::phase() == climb::TRAVERSE && servoS[S_TRAVERSE] == cfg::TRAVERSE_SPEED);
+    markV = true; run(pad(), 40);
+    CHECK(climb::phase() == climb::DONE && servoS[S_TRAVERSE] == 0 && climb::inWater() && logHas("auto-climb: done, in Water (bar mark)"));
+#else
+    puts("bar mark: not fitted, the input is ignored");
+    run(pad(0, 0, 0, B_UP), cfg::LIFT_LOCKOUT_MS + 200); run(pad(), 40);
+    run(pad(0, 0, 0, B_RIGHT), 100); markV = true; run(pad(0, 0, 0, B_RIGHT), 100);
+    CHECK(robot_status().lifted && !climb::inWater() && servoS[S_TRAVERSE] == cfg::TRAVERSE_SPEED && !robot_status().inWater);
+#endif
+    markV = false; hook = false;
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  }
+
+  // ---- second distance sensor tests (HAS_DISTANCE2: square up to the mountain) ----
+#if HAS_DISTANCE && HAS_DISTANCE2 && HAS_COLOUR_SENSOR
+  {
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // fresh match
+    // fake world: dL / dR = left / right sensor to the mountain face, sensors 60 mm either
+    // side of the centre; mecanum kinematics as in the line tests
+    float dL = 0, dR = 0; bool rightDead = false;
+    auto runD = [&](const Pad& p, int ms) {
+      for (int t = 0; t < ms; t += cfg::LOOP_MS) {
+        dist = (int16_t)dL; dist2 = rightDead ? -1 : (int16_t)dR;
+        now_ms += cfg::LOOP_MS; robot_step(p, true, now_ms); mech();
+        float vf = (motor[M_FL] + motor[M_FR] + motor[M_RL] + motor[M_RR]) / 4 * 680;
+        float om = (motor[M_FL] - motor[M_FR] + motor[M_RL] - motor[M_RR]) / 4 * 680 / 198;   // rad/s clockwise
+        dL -= (vf + om * 60) * cfg::LOOP_MS / 1000.0f;
+        dR -= (vf - om * 60) * cfg::LOOP_MS / 1000.0f;
+      }
+    };
+    auto load2 = [&]() {                               // two oranges in the hopper (target orange)
+      mechOn = false; tap(B_R1);
+#if HAS_HOPPER_BEAM
+      ballIn(BALL_ORANGE); ballIn(BALL_ORANGE);
+#else
+      for (int i = 0; i < 2; i++) { ball = BALL_ORANGE; run(pad(), 60); ball = BALL_NONE; run(pad(), 60); }
+#endif
+      tap(B_R1);
+      qn = 0; queue[qn++] = BALL_ORANGE; queue[qn++] = BALL_ORANGE; mechOn = true; outOr = outGr = 0;
+    };
+    const Pad r3 = pad(0, 0, 0, B_R3);
+    puts("distance pair: askew robot turns square while it approaches, releases only when square");
+    load2(); dL = 300; dR = 270;                       // left side 30 mm further: turn clockwise
+    runD(r3, 200);
+    CHECK(robot_status().approachPhase == approach::APPROACH && motor[M_FL] > motor[M_FR] + 0.1f);
+    float skewAtRelease = 999;
+    for (int i = 0; i < 400 && robot_status().approachPhase != approach::RELEASE; i++) runD(r3, cfg::LOOP_MS);
+    skewAtRelease = dL - dR;
+    CHECK(robot_status().approachPhase == approach::RELEASE && fabsf(skewAtRelease) <= cfg::DIST2_TOL_MM + 1);
+    CHECK(fabsf((dL + dR) / 2 - cfg::APPROACH_TARGET_MM) <= cfg::APPROACH_TOL_MM + 5);
+    runD(r3, 5000);
+    CHECK(outOr == 2 && robot_status().approachPhase == approach::DONE);
+    runD(pad(), 100);
+    puts("distance pair: at the distance but askew -> turns on the spot, no release yet");
+    load2(); dL = 62; dR = 38;
+    runD(r3, 100);
+    CHECK(robot_status().approachPhase == approach::APPROACH && fabsf(motor[M_FL] + motor[M_FR]) < 0.02f && motor[M_FL] > 0.03f);   // (still ramping up)
+    runD(r3, 5000);
+    CHECK(outOr == 2 && fabsf(dL - dR) <= cfg::DIST2_TOL_MM + 1);
+    runD(pad(), 100);
+    puts("distance pair: one sensor looks past the mountain's edge -> no turning, nearer reading");
+    load2(); dL = 200; dR = 200 + cfg::DIST2_MAX_SKEW_MM + 100;
+    runD(r3, 300);
+    CHECK(robot_status().approachPhase == approach::APPROACH && fabsf(motor[M_FL] - motor[M_FR]) < 0.02f && motor[M_FL] > 0.1f);
+    runD(pad(), 100);
+    puts("distance pair: second sensor dead -> approaches on the first alone");
+    load2(); rightDead = true; dL = 250; dR = 300;
+    runD(r3, 5000);
+    CHECK(outOr == 2 && robot_status().approachPhase == approach::DONE && fabsf(dL - cfg::APPROACH_TARGET_MM) <= cfg::APPROACH_TOL_MM + 5);
+    runD(pad(), 100);
+    rightDead = false; dist = -1; dist2 = -1; mechOn = false; qn = 0;
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  }
+#else
+  {
+    puts("distance pair: second sensor not fitted (or no first sensor): its reading is ignored");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+    dist2 = 50; run(pad(0, 0, 0, B_R3), 200);
+    CHECK(NO_TARGET_OK());
+    run(pad(), 100); dist2 = -1;
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  }
+#endif
 
   printf(fails ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", fails);
   return fails ? 1 : 0;

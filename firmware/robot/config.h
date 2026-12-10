@@ -55,6 +55,15 @@
 #ifndef HAS_DISPLAY
 #define HAS_DISPLAY       0   // I2C OLED 128x64 (SSD1306, 0x3C): status screen (ThingBot kits ship one)
 #endif
+#ifndef HAS_DISTANCE2
+#define HAS_DISTANCE2     0   // second front VL53L0X beside the first: R3 turns square to the mountain (with HAS_DISTANCE)
+#endif
+#ifndef HAS_POWER_MONITOR
+#define HAS_POWER_MONITOR 0   // INA219 on I2C: battery volts (ThingBot too) and current; a stalled winch stops
+#endif
+#ifndef HAS_BAR_MARK
+#define HAS_BAR_MARK      0   // IR sensor on the hook over a tape mark on the bar: auto-climb stops in Water
+#endif
 #define DEBUG_SERIAL      1   // print status at 115200 baud
 #define RESUME_MATCH_AFTER_RESET 1  // a board restart mid-match (brown-out) resumes the match timer
 
@@ -180,6 +189,17 @@ constexpr int16_t  APPROACH_SLOT2_MM    = 102;   // release distance for Slot 2
 constexpr int16_t  APPROACH_SLOT1_MM    = 155;   // release distance for Slot 1
 constexpr int16_t  APPROACH_STEP_TOL_MM = 10;    // +- for the one-ball steps (the slot bands are narrow)
 
+// ---- Second front distance sensor (HAS_DISTANCE2, with HAS_DISTANCE) -----------
+// A second VL53L0X beside the first, both facing forward about 120 mm apart (first =
+// left, second = right). The difference of the two readings is how askew the robot
+// stands to the mountain face: R3 turns until they match, and releases only then (a
+// robot 5 degrees askew drops its balls one slot short). The distance used is the mean.
+// Mega: the second sensor's XSHUT on pin 39; ThingBot: expander pin P4 (see firmware/README).
+constexpr float    DIST2_KP          = 0.01f;    // turn power per mm of difference
+constexpr float    DIST2_MAX_W       = 0.25f;    // turn power cap
+constexpr int16_t  DIST2_TOL_MM      = 4;        // +- this difference counts as square (about 2 degrees at 120 mm)
+constexpr int16_t  DIST2_MAX_SKEW_MM = 60;       // larger: one sensor looks past the mountain's edge: no turning, nearer reading
+
 // ---- Line sensors (HAS_LINE_SENSORS) -----------------------------------------
 // Two digital IR reflective sensors (TCRT5000-type modules) under the front
 // corners, about 10 mm above the floor. "Sees the line" = over tape or a zone
@@ -213,7 +233,13 @@ constexpr uint16_t LIFT_LOCKOUT_MS = 250;    // winch time until the drive locks
 // the limit if the switch fails). MANUAL_LIFT_CAP_MS follows (+ 1000). Placeholder: 2500, the
 // same T_TOP as the simulator (150 mm at 60 mm/s).
 constexpr uint16_t AUTO_LIFT_MS    = 2500;   // auto-climb: winch time (with HAS_LIFT_LIMIT: the limit if the switch never closes)
-constexpr uint16_t AUTO_TRAVERSE_MS = 3000;  // auto-climb: traverse time (pauses are not counted; HAS_TRAVERSE_END may end it sooner)
+constexpr uint16_t AUTO_TRAVERSE_MS = 3000;  // auto-climb: traverse time (pauses are not counted; HAS_TRAVERSE_END / HAS_BAR_MARK may end it sooner)
+// Bar mark (HAS_BAR_MARK): an IR reflective sensor on the hook carriage looks at the bar,
+// over a tape mark stuck on the bar just inside Water (about 40 mm past the Land/Water
+// line). Traversing towards the bar end, the mark means "hook in Water": auto-climb stops
+// there; by hand the controller buzzes once. Tape at least 20 mm wide (one reading every 20 ms).
+// Mega: pin 40; ThingBot: expander pin P5.
+constexpr bool     BAR_MARK_ACTIVE_LOW = true;   // module output LOW = sees the mark (light tape on a dark bar)
 // Auto-climb sensors: SEAT -> LIFT -> SETTLE -> TRAVERSE (see features/climb/climb.h).
 // Hook switch (HAS_HOOK_SWITCH): confirms the hook is seated, aborts if it drops off.
 constexpr uint16_t AUTO_SEAT_MS         = 150;   // hook switch closed this long in a row = seated, lift starts
@@ -306,5 +332,19 @@ constexpr float BATT_WARN_V = 7.0f;
 // do not flicker; "low" clears only above BATT_WARN_V + BATT_HYST_V.
 constexpr uint16_t BATT_FILTER_MS = 3000;
 constexpr float    BATT_HYST_V    = 0.1f;
+
+// ---- Power monitor (HAS_POWER_MONITOR) -------------------------------------------
+// INA219 module on the I2C bus, VIN+ / VIN- in series with the battery + lead: battery
+// volts (the ThingBot has no battery input; on the Mega it replaces the A0 divider) and
+// the robot's total current. Voltage only (VIN- to battery +, nothing in series) also
+// works: the current then reads about 0 and the winch stall stop never trips.
+constexpr uint8_t  POWER_MON_ADDR  = 0x41;   // A0 bridged: 0x40 is the ThingBot's PCA9685
+constexpr float    POWER_SHUNT_OHM = 0.1f;   // R100 shunt on most modules: +-3.2 A
+// Winch stall: an MG996R stalled at the top stop draws about 2.5 A and can brown the board
+// out. Once the robot hangs (drive locked), total current above WINCH_STALL_A for
+// WINCH_STALL_MS while the winch runs = stalled: the winch stops like at the top switch,
+// until UP is pressed again (then it stops again if still stalled); auto-climb counts the lift as done.
+constexpr float    WINCH_STALL_A   = 2.0f;
+constexpr uint16_t WINCH_STALL_MS  = 300;
 
 } // namespace cfg

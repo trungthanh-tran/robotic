@@ -230,6 +230,78 @@ module.exports = {
     },
   },
 
+  // P2 mountain sower with the suggested sensors switched on in the program (HAS_DISTANCE2,
+  // HAS_POWER_MONITOR, HAS_BAR_MARK) and no top switch: R3 from a robot turned 8 degrees
+  // squares up before it releases; holding UP at the top stops on the winch stall (current),
+  // not on the time cap; auto-climb stops at the tape mark just inside Water.
+  sensors: {
+    seed: 23, profile: 2,
+    patch: [['HAS_DISTANCE2: false', 'HAS_DISTANCE2: true'], ['HAS_POWER_MONITOR: false', 'HAS_POWER_MONITOR: true'],
+      ['HAS_BAR_MARK: false', 'HAS_BAR_MARK: true'], ['HAS_LIFT_LIMIT: true', 'HAS_LIFT_LIMIT: false']],
+    run(E) {
+      const upper = { x0: 0, y0: 250, x1: 2400, y1: 1300 };
+      E.tap('R1');
+      E.path([[480, 2000], [480, 900]]);
+      E.collect({ colour: 'gr', count: 4, until: 60, area: upper });
+      let s = E.st();
+      // mountain 0, north side, robot turned 8 degrees off square
+      const [mx] = E.MTN[0];
+      E.toTopLane(); E.path([[mx, 480], [mx, 380, { h: 188, tol: 15, htol: 2 }]]);
+      E.turnTo(188);
+      s = E.st();                                       // (the intake may have picked up more on the way)
+      const greens = s.robot.hopper.filter(c => c === 'gr').length + (s.robot.throat === 'gr' ? 1 : 0), before = s.mountains[0].slice();
+      E.note('hopper before the approach: ' + s.robot.hopper.join('') + ', counted gr ' + s.status.nGreen);
+      const from = E.logs().length, h0 = E.st().robot.h;
+      E.press('R3');
+      let hRel = null;
+      const end = E.t() + 15;
+      while (E.t() < end) {
+        E.tick();
+        const st = E.st();
+        if (hRel === null && st.status.approachPhase === 3) hRel = st.robot.h;
+        if (E.logged('approach: done', from).length || E.logged('approach: release timeout', from).length || (st.status.approachPhase === 0 && E.logged('approach:', from).some(l => !/started/.test(l)))) break;
+      }
+      E.release('R3'); E.wait(0.2);
+      s = E.st();
+      const added = s.mountains[0].map((n, i) => n - before[i]);
+      E.note('approach: ' + E.logged('approach', from).join(' | ') + ' | heading ' + h0.toFixed(1) + ' -> ' + (hRel === null ? '?' : hRel.toFixed(1)) + ' at the release, slots +' + added.join('/'));
+      const wrap = a => { while (a > 180) a -= 360; while (a < -180) a += 360; return a; };
+      E.check('second distance sensor: the robot turned square before releasing', hRel !== null && Math.abs(wrap(hRel - 180)) <= 3, 'heading at release ' + hRel);
+      E.check('second distance sensor: every green landed in Slot 3', E.logged('approach: done', from).length === 1 && added[2] === greens && added[0] === 0 && added[1] === 0,
+        greens + ' greens, slots +' + added.join('/'));
+      // climb: hold UP past the top stop -> the power monitor sees the stall
+      E.waitUntil(130);
+      E.check('reached the bar', E.goToBar(300), JSON.stringify(E.st().robot));
+      E.tap('L2R2'); E.wait(0.2);
+      const fromC = E.logs().length;
+      E.press('UP');
+      let topAt = null, stopAt = null, maxA = 0;
+      const endC = E.t() + 6;
+      while (E.t() < endC) {
+        E.tick();
+        const st = E.st();
+        if (st.status.amps > maxA) maxA = st.status.amps;
+        if (topAt === null && st.robot.lift >= 150) topAt = E.t();
+        if (stopAt === null && topAt !== null && st.robot.out.winch === 0) stopAt = E.t();
+      }
+      E.release('UP'); E.wait(0.2);
+      s = E.st();
+      E.note('UP held: top at ' + (topAt && topAt.toFixed(2)) + ' s, winch stopped at ' + (stopAt && stopAt.toFixed(2)) + ' s, highest current ' + maxA.toFixed(2) + ' A; ' + E.logged('climb:', fromC).join(' | '));
+      E.check('power monitor: the winch stops on the stall within about WINCH_STALL_MS of the top stop', topAt !== null && stopAt !== null && stopAt - topAt <= 0.45 &&
+        E.logged('climb: winch stalled', fromC).length === 1 && !E.logged('lift time cap', fromC).length && s.status.winchStall,
+        'stall ' + (topAt && stopAt ? (stopAt - topAt).toFixed(2) : '?') + ' s, screen ' + s.oled[2]);
+      // auto-climb: traverse stops at the tape mark (inside Water, well before the bar end)
+      const fromA = E.logs().length;
+      E.tap('START');
+      E.waitFor(() => E.st().status.climbPhase === 5 || (E.st().status.climbPhase === 0 && E.logged('auto-climb:', fromA).length > 1), 12);
+      s = E.st();
+      E.note('auto-climb: ' + E.logged('auto-climb', fromA).join(' | ') + ' | bar ' + s.robot.barS + ' mm, screen ' + s.oled[2]);
+      E.check('bar mark: auto-climb stops at the mark, in Water, before the bar end', s.status.climbPhase === 5 && s.status.inWater &&
+        E.logged('auto-climb: done, in Water (bar mark)', fromA).length === 1 && s.score.climbTxt === 'vùng Nước' && !s.status.barEnd && s.robot.barS < 600,
+        'bar ' + s.robot.barS + ' mm, ' + s.score.climbTxt);
+      E.waitUntil(185);
+    },
+  },
   // P3 rookie driver on a robot WITHOUT the top switch (program patched in the page):
   // manual climb holding UP (soft cap), traverse by hand to the bar end.
   manual: {

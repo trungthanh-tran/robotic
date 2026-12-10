@@ -114,6 +114,9 @@ Các nút này giả lập sự cố để xem robot xử lý thế nào (so v�
 | **Hỏng cảm biến màu** | cảm biến màu ngừng trả lời | chuyển sang nhả hết theo thời gian, màn hình `hop ?` hoặc số không có màu |
 | **Nút SW (menu)** | nút trên board | trước trận: nhấn nhanh = mục tiếp theo, giữ 0.7 s = đổi giá trị |
 
+### Bật/tắt linh kiện (mục **Linh kiện của robot**)
+Trong tab **Trận đấu**, mở mục **Linh kiện của robot (bật/tắt cảm biến)**: mỗi ô là một cờ `HAS_*` của chương trình robot (giống `config.h`). Tích / bỏ tích là robot nạp lại chương trình ngay (như khởi động lại). Mục ghi **đề xuất** là cảm biến chưa có trên robot thật (cảm biến khoảng cách thứ hai, đo dòng INA219, vạch trên thanh): thử ở đây trước khi mua. Bật vạch trên thanh thì sân vẽ thêm vạch trên các thanh leo. Chi tiết từng cảm biến: [sensors.md](sensors.md).
+
 ### Sửa chương trình ngay trong trang (tab **Mã robot**)
 - Ô lớn là chương trình robot (JavaScript, cùng tên với firmware C++). Sửa rồi bấm **Nạp vào robot** (Ctrl+S): robot khởi động lại với mã mới. Lỗi cú pháp hiện ngay dưới nút.
 - Phần `cfg` ở đầu là các cài đặt như `config.h`. Ví dụ đổi `HAS_HOPPER_BEAM: true` hoặc `HAS_IMU: true` để thử linh kiện tuỳ chọn, rồi nạp lại.
@@ -132,6 +135,8 @@ node sim/test/e2e/run.js sower         # một kịch bản
 E2E_VERBOSE=1 node sim/test/e2e/run.js # in thêm ghi chú: điểm, số đếm, log tự leo
 ```
 
+Kịch bản `sensors` bật cả ba cảm biến đề xuất và kiểm tra: R3 tự xoay vuông góc, tời dừng khi kẹt, tự leo dừng ở vạch trên thanh.
+
 Mỗi kịch bản in `ok` hoặc `FAIL` kèm lý do; dòng cuối phải là `all scenarios passed`. Danh sách kịch bản và cách thêm kịch bản mới: [../sim/test/e2e/README.md](../sim/test/e2e/README.md).
 
 ## 8. Đo và chọn giá trị cài đặt bằng trình mô phỏng (benchmark)
@@ -149,7 +154,7 @@ Bảng kết quả xếp bộ tốt nhất lên đầu, dòng `<- current` là g
 
 **Giới hạn:** trình mô phỏng không có quán tính và bánh không có vùng chết, nên **không** chọn được `APPROACH_MIN` (lực nhỏ nhất làm động cơ TT quay) hay độ mạnh khi chạm núi (`APPROACH_MAX`). Giá trị chọn bằng benchmark là điểm khởi đầu; kiểm tra lại trên robot thật.
 
-Kết quả lần đo 2026-12-10 (đã áp dụng): `APPROACH_KP` 0.002 → 0.003 và `APPROACH_SETTLE_MS` 300 → 150, mỗi lần tới núi nhanh hơn khoảng 0.5 s (3.08 s → 2.59 s), vẫn 0 lần thất bại. Có cảm biến vạch: 98 % bóng rơi đúng Slot (không có: 84 %, các lần trượt đều do robot đứng lệch hướng 5°).
+Kết quả lần đo 2026-12-10 (đã áp dụng): `APPROACH_KP` 0.002 → 0.003 và `APPROACH_SETTLE_MS` 300 → 150, mỗi lần tới núi nhanh hơn khoảng 0.5 s (3.08 s → 2.59 s), vẫn 0 lần thất bại. Có cảm biến vạch: 98 % bóng rơi đúng Slot (không có: 84 %, các lần trượt đều do robot đứng lệch hướng 5°). Có hai cảm biến khoảng cách (`HAS_DISTANCE2=true`): 100 %, như nhau với `DIST2_KP` 0.005–0.02 và `DIST2_TOL_MM` 3–6, nên giữ mặc định. Bảng so sánh các cảm biến: [sensors.md](sensors.md).
 
 ## Tóm tắt: trước mỗi trận
 

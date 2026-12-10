@@ -8,8 +8,10 @@ class Pcf8574 {
 public:
   bool begin(uint8_t addr);       // false: no chip at addr; all pins set as inputs
   bool read(uint8_t& bits);       // false: read failed (bits unchanged)
+  bool setPin(uint8_t pin, bool high);   // output: LOW drives the pin low; HIGH = weak pull-up (also "input")
   bool ok() const { return found; }
 private:
   uint8_t addr = 0x20;
   bool    found = false;
+  uint8_t out = 0xFF;             // last written levels (1 = input / weak high)
 };

@@ -13,7 +13,7 @@
 //   SETTLE    let the swing die down. IMU: yaw rate below SETTLE_RATE_DPS for
 //             SETTLE_STILL_MS (at most AUTO_SETTLE_MAX_MS). No IMU: AUTO_SETTLE_MS.
 //   TRAVERSE  AUTO_TRAVERSE_MS of traverse time, or until the bar-end switch
-//             closes (HAS_TRAVERSE_END). Pauses while the hook switch is
+//             closes (HAS_TRAVERSE_END) or the bar mark is reached (HAS_BAR_MARK). Pauses while the hook switch is
 //             open or (IMU) the robot twists faster than TRAVERSE_PAUSE_DPS.
 //   DONE      short rumble. An abort gives a long rumble and a log line.
 // Without hook switch and IMU this is the plain timed sequence.
@@ -35,6 +35,15 @@
 // TRAVERSE, which then ends (done). Backing off (LEFT) still works. Same rules
 // as the top switch: climb mode only, ignored while stuck closed on the floor.
 //
+// Winch stall (HAS_POWER_MONITOR, hal_currentA()): once the robot hangs, total
+// current above WINCH_STALL_A for WINCH_STALL_MS while the winch runs = stalled at
+// the top stop: the winch stops like at the top switch (logged once), until UP is
+// pressed again or auto-climb starts; in auto LIFT it ends the lift.
+// Bar mark (HAS_BAR_MARK, hal_barMark()): an IR sensor on the hook carriage sees a
+// tape mark on the bar just inside Water. Reached while traversing towards the end:
+// inWater(), a short buzz, and auto TRAVERSE ends (done). Reached while backing
+// off: back in Land. Not saved: after a restart auto TRAVERSE runs on its timer.
+//
 // Hanging survives a board restart: the first time lifted() becomes true a
 // small record is saved next to the match timer (NV_CLIMB_ADDR). When the match
 // resumes after a restart, resume() turns climb mode on and counts the lift as
@@ -55,6 +64,8 @@ uint8_t phase();                // auto-climb Phase (IDLE when not running)
 bool atTop();                   // top-of-lift switch closed (HAS_LIFT_LIMIT), last tick
 bool atEnd();                   // bar-end switch closed (HAS_TRAVERSE_END), last tick
 bool capped();                  // no top switch: MANUAL_LIFT_CAP_MS of winch time reached (UP in bursts only)
+bool stalled();                 // power monitor: winch stalled, stopped until UP is pressed again (HAS_POWER_MONITOR)
+bool inWater();                 // bar mark crossed towards the bar end: hook in Water (HAS_BAR_MARK)
 bool running();                 // SEAT, LIFT, SETTLE or TRAVERSE
 uint8_t rumble(uint32_t now);   // short buzz when auto-climb is done, long one when it aborts
 bool resume();                  // at boot, match resumed: restore "hanging" if it was saved; true if so

@@ -67,6 +67,9 @@ public:
   // bool menuButton() override { ... }       // on-board push button held: settings menu before the match
   // bool liftLimit() override { ... }        // top-of-lift switch closed (HAS_LIFT_LIMIT)
   // bool traverseEnd() override { ... }      // bar-end switch closed (HAS_TRAVERSE_END)
+  // int16_t distance2Mm() override { ... }   // second front distance sensor, mm (HAS_DISTANCE2)
+  // float currentA() override { ... }        // total current, A (HAS_POWER_MONITOR); also batteryVolts()
+  // bool barMark() override { ... }          // hook sensor over the tape mark on the bar (HAS_BAR_MARK)
 
 private:
   Ps2Pad pad;

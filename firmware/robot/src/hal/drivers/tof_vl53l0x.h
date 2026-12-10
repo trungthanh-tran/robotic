@@ -9,11 +9,17 @@
 // the VL53L0X XSHUT pin or use an I2C multiplexer (TCA9548A).
 #pragma once
 #include <stdint.h>
+//
+// Two sensors (HAS_DISTANCE2): both start at 0x29 too. The board holds the second
+// one off with its XSHUT pin while the first moves to 0x30, then lets it start and
+// moves it to 0x31 (slot 1). Each object drives its own sensor.
 class TofVl53l0x {
 public:
+  explicit TofVl53l0x(uint8_t which = 0) : slot(which) {}   // 0: first sensor (0x30), 1: second (0x31)
   bool    begin();          // false: sensor not found
   int16_t read();           // mm; -1 = not found or no fresh reading; 0x7FFF = nothing in range
 private:
+  uint8_t  slot;
   bool     ok = false;
   int16_t  last = -1;
   uint32_t lastMs = 0;

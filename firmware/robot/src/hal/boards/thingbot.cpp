@@ -34,6 +34,11 @@
 //                 is a strapping pin, and a switch held closed at the top during a
 //                 brown-out would keep the board in its download mode, robot dead on the bar.
 //   bar-end switch (HAS_TRAVERSE_END): to GND on the expander, pin P3 (EXP_TRAVERSE_END).
+//   second VL53L0X (HAS_DISTANCE2): on the I2C port; its XSHUT to expander pin P4
+//                 (EXP_DIST2_XSHUT, an output: low = off while the first sensor moves to 0x30).
+//   bar-mark IR sensor on the hook (HAS_BAR_MARK): module output to expander pin P5.
+//   INA219 power monitor (HAS_POWER_MONITOR): I2C port, address POWER_MON_ADDR (0x41:
+//                 0x40 is the PCA9685), battery + through VIN+ -> VIN-: battery volts and current.
 //                 Use 3.3 V parts or modules with a regulator: the ESP32-C3 pins are not
 //                 5 V tolerant.
 //
@@ -58,6 +63,7 @@
 #include "../drivers/tof_vl53l0x.h"
 #include "../drivers/oled_ssd1306.h"
 #include "../drivers/pcf8574.h"
+#include "../drivers/power_ina219.h"
 #if defined(ARDUINO_ARCH_ESP32)
 #include <esp_system.h>
 #endif
@@ -74,7 +80,9 @@ const uint8_t  SW_PIN = 3;                  // on-board button SW, active LOW: s
 // PCF8574 expander (LINE_EXP_ADDR) pins: P0/P1 line sensors (LINE_EXP_PIN), switches to GND below
 const uint8_t  EXP_LIFT_LIMIT = 2;          // top-of-lift switch (HAS_LIFT_LIMIT)
 const uint8_t  EXP_TRAVERSE_END = 3;        // bar-end switch (HAS_TRAVERSE_END)
-const bool     USE_EXPANDER = HAS_LINE_SENSORS || HAS_LIFT_LIMIT || HAS_TRAVERSE_END;
+const uint8_t  EXP_DIST2_XSHUT = 4;         // output: XSHUT of the second VL53L0X (HAS_DISTANCE2)
+const uint8_t  EXP_BAR_MARK = 5;            // bar-mark IR sensor on the hook (HAS_BAR_MARK)
+const bool     USE_EXPANDER = HAS_LINE_SENSORS || HAS_LIFT_LIMIT || HAS_TRAVERSE_END || HAS_DISTANCE2 || HAS_BAR_MARK;
 // motor ports -> PCA channels {A, B}; order FL, FR, RL, RR = M1, M2, M3, M4
 const uint8_t  MOTOR_CH[4][2] = { {2, 3}, {4, 5}, {7, 6}, {1, 0} };
 // servo ports -> PCA channels; order ARM, INTAKE, GATE, WINCH, TRAVERSE = S1..S5
@@ -90,8 +98,17 @@ public:
     Serial.print(F("robot firmware " FW_VERSION ", board: ")); Serial.println(name());
     printResetCause();
     startI2c();
+    if (USE_EXPANDER && !lineExp.begin(cfg::LINE_EXP_ADDR))
+      Serial.println(F("PCF8574 not found: line sensors / climb switches / second distance sensor / bar mark off"));
+#if HAS_DISTANCE2
+    lineExp.setPin(EXP_DIST2_XSHUT, false); // second VL53L0X off while the first takes its address
+#endif
 #if HAS_DISTANCE
     if (!tof.begin()) Serial.println(F("VL53L0X not found: approach macro off"));   // before the colour sensor (0x29)
+#endif
+#if HAS_DISTANCE2
+    lineExp.setPin(EXP_DIST2_XSHUT, true); delay(2);   // on, at 0x29: move it to 0x31
+    if (!tof2.begin()) Serial.println(F("second VL53L0X not found: R3 does not square up"));
 #endif
     if (!pca.begin(PCA_ADDR, PCA_OSC_HZ, PCA_HZ)) Serial.println(F("PCA9685 not found: no motors, no servos"));
     store.begin();
@@ -113,8 +130,9 @@ public:
 #if HAS_IMU
     if (!imu.begin(cfg::IMU_CAL_MS)) Serial.println(F("MPU6050 not found: field-oriented drive and heading hold off"));
 #endif
-    if (USE_EXPANDER && !lineExp.begin(cfg::LINE_EXP_ADDR))
-      Serial.println(F("PCF8574 not found: line sensors / climb limit switches off"));
+#if HAS_POWER_MONITOR
+    if (!power.begin(cfg::POWER_MON_ADDR, cfg::POWER_SHUNT_OHM)) Serial.println(F("INA219 not found: no battery reading, no stall stop"));
+#endif
     pad.begin(PS2_CLK, PS2_CMD, PS2_ATT, PS2_DAT);
   }
 
@@ -146,7 +164,22 @@ public:
     return false;
 #endif
   }
-  // batteryVolts(): the default (-1, not measured): no battery input on the shield
+  // batteryVolts(): no battery input on the shield; only with the power monitor
+#if HAS_POWER_MONITOR
+  float batteryVolts() override { return power.volts(); }
+  float currentA() override { return power.amps(); }
+#endif
+#if HAS_DISTANCE2
+  int16_t distance2Mm() override { return tof2.read(); }
+#endif
+#if HAS_BAR_MARK
+  bool barMark() override {                 // bus error: "no mark" (the timer ends the traverse)
+    uint8_t raw;
+    if (!expRead(raw)) return false;
+    bool low = !(raw & (1 << EXP_BAR_MARK));
+    return cfg::BAR_MARK_ACTIVE_LOW ? low : !low;
+  }
+#endif
 #if HAS_IMU
   float headingDeg() override { return imu.headingDeg(); }
 #endif
@@ -234,7 +267,9 @@ private:
   EepromStore    store;
   ImuMpu6050     imu;
   TofVl53l0x     tof;
+  TofVl53l0x     tof2{1};
   OledSsd1306    oled;
+  PowerIna219    power;
   Pcf8574        lineExp;
   uint8_t        expBits = 0xFF;
   uint32_t       expMs = 0;

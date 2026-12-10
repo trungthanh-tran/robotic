@@ -17,15 +17,18 @@ let raw = null;                 // colour sensor raw counts {r, g, b, c} (null: 
 let liftTop = false;            // top-of-lift switch closed (HAS_LIFT_LIMIT)
 let barEndSw = false;           // bar-end switch closed (HAS_TRAVERSE_END)
 let colourOk = true;            // colour sensor healthy (false: lost at run time)
+let dist2 = -1;                 // second front distance sensor (right), mm (-1 = none)
+let amps = NaN;                 // power monitor current, A (NaN = not fitted)
+let markV = false;              // bar-mark sensor sees the tape mark
 let queue = [], mechOn = false, throatMs = 0, outOr = 0, outGr = 0;
-const names = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_hopperBeam','hal_batteryVolts','hal_headingDeg','hal_distanceMm','hal_log','hal_display','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH','S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN','hal_lineSensors','hal_menuButton','hal_colourRaw','hal_liftLimit','hal_traverseEnd','hal_colourOk'];
+const names = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_hopperBeam','hal_batteryVolts','hal_headingDeg','hal_distanceMm','hal_log','hal_display','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH','S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN','hal_lineSensors','hal_menuButton','hal_colourRaw','hal_liftLimit','hal_traverseEnd','hal_colourOk','hal_distance2Mm','hal_currentA','hal_barMark'];
 const nv = new Uint8Array(64); let nvWrites = 0;      // fake EEPROM: survives a restart
 const nvCalls = new Array(64).fill(0);                  // hal_nvWrite calls per start address
 const boot = () => new Function(...names, '"use strict";\n' + fwSrc + '\nreturn {begin:robot_begin, step:robot_step, status:robot_status, cfg, FEATURES, drive, controls, approach, climb, statusLine};')(
   () => now, (i, p) => { motor[i] = p; }, (s, d) => { sA[s] = d; }, (s, v) => { sS[s] = v; }, () => ball, () => hook, () => false, () => batt, () => heading, () => dist,
   m => logs.push(m), (r, t) => { if (r >= 0 && r < 4) { screen[r] = String(t); screenWrites++; } }, v => { rumbleV = v; }, (a, n) => Array.from(nv.slice(a, a + n)),
   (a, b) => { nvCalls[a]++; b.forEach((v, i) => { if (nv[a + i] !== v) { nv[a + i] = v; nvWrites++; } }); },
-  B, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3, () => lineBits, () => menuBtn, () => raw, () => liftTop, () => barEndSw, () => colourOk);
+  B, 0, 1, 2, 3, 0, 1, 2, 3, 4, 0, 1, 2, 3, () => lineBits, () => menuBtn, () => raw, () => liftTop, () => barEndSw, () => colourOk, () => dist2, () => amps, () => markV);
 let fw = boot();
 function mech() {
   if (!mechOn) return;
@@ -1119,6 +1122,124 @@ console.log('(separator)');
     check(st().matchState === 'over' && now - fieldStart <= 180000 && motor[0] === 0, 'resume gap: stops before the field 3:00 (' + frac + ' ms)');
   }
   run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+}
+
+// ---- winch stall tests (HAS_POWER_MONITOR) ----
+{
+  console.log('winch stall (power monitor)');
+  const C = fw.cfg, ph = () => fw.climb.phase, none = pad();
+  const logged = s => logs.some(m => m.indexOf(s) >= 0), count = s => logs.filter(m => m.indexOf(s) >= 0).length;
+  check(C.HAS_POWER_MONITOR === false && C.HAS_BAR_MARK === false && C.HAS_DISTANCE2 === false, 'new sensors: off by default (as config.h)');
+  check(fw.statusLine({ climbMode: true, climbPhase: 3, lifted: true, winchStall: true, inWater: true }, 2) === 'climb ON SETTLE stl W', 'stall: screen row 2');
+  check(fw.statusLine({ climbMode: true, climbPhase: 4, lifted: true, inWater: true }, 2) === 'climb ON TRAV hang W', 'bar mark: screen row 2');
+  const fresh = () => { restart(0); run(pad(), 400); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400); run(pad(0, 1), 500); tap(B.L2|B.R2); };
+  fresh(); fw.cfg.HAS_POWER_MONITOR = true; hook = true; heading = NaN; liftTop = false; barEndSw = false;
+  amps = 3.0; logs = [];
+  run(pad(0,0,0,B.UP), C.LIFT_LOCKOUT_MS - 60);
+  check(sS[3] === C.WINCH_UP && !st().lifted && !fw.climb.stalled(), 'stall: high current on the floor ignored');
+  run(pad(0,0,0,B.UP), 60 + C.WINCH_STALL_MS / 2);
+  check(sS[3] === C.WINCH_UP && st().lifted && !fw.climb.stalled(), 'stall: not yet WINCH_STALL_MS');
+  run(pad(0,0,0,B.UP), C.WINCH_STALL_MS);
+  check(sS[3] === 0 && fw.climb.stalled() && st().winchStall && logged('climb: winch stalled (3.0 A), stopped'), 'stall: winch stops, logged');
+  run(pad(0,0,0,B.UP), 500); check(sS[3] === 0 && count('winch stalled') === 1, 'stall: held, stays stopped, logged once');
+  run(pad(), 40); run(pad(0,0,0,B.UP), 40); check(sS[3] === C.WINCH_UP && !fw.climb.stalled(), 'stall: new UP press tries again');
+  run(pad(0,0,0,B.UP), C.WINCH_STALL_MS + 40); check(sS[3] === 0 && fw.climb.stalled(), 'stall: stops again while stalled');
+  amps = 1.0; run(pad(), 40); run(pad(0,0,0,B.UP), C.WINCH_STALL_MS * 2);
+  check(sS[3] === C.WINCH_UP && !fw.climb.stalled(), 'stall: normal current keeps lifting'); run(pad(), 40);
+  fresh(); fw.cfg.HAS_POWER_MONITOR = true; fw.cfg.HAS_LIFT_LIMIT = false; amps = 0.6; logs = [];
+  tap(B.START); run(none, C.AUTO_SEAT_MS + 800);
+  check(ph() === 2 && sS[3] === C.WINCH_UP && st().lifted, 'stall: auto LIFT running');
+  amps = 3.0; run(none, C.WINCH_STALL_MS + 60);
+  check(ph() === 3 && sS[3] === 0 && logged('auto-climb: winch stalled, lift done'), 'stall: auto LIFT ends on a stall');
+  fresh(); amps = 3.0;                               // not fitted: current ignored
+  run(pad(0,0,0,B.UP), C.LIFT_LOCKOUT_MS + C.WINCH_STALL_MS * 2);
+  check(sS[3] === C.WINCH_UP && st().lifted && !fw.climb.stalled() && !st().winchStall, 'stall: no power monitor, current ignored');
+  amps = NaN; hook = false;
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+}
+
+// ---- bar mark tests (HAS_BAR_MARK) ----
+{
+  console.log('bar mark');
+  const C = fw.cfg, ph = () => fw.climb.phase, none = pad();
+  const logged = s => logs.some(m => m.indexOf(s) >= 0), count = s => logs.filter(m => m.indexOf(s) >= 0).length;
+  const fresh = () => { restart(0); run(pad(), 400); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400); run(pad(0, 1), 500); tap(B.L2|B.R2); };
+  fresh(); fw.cfg.HAS_BAR_MARK = true; hook = true; heading = NaN; liftTop = false; barEndSw = false; amps = NaN; markV = false;
+  markV = true; run(pad(0,0,0,B.RIGHT), 100); check(!fw.climb.inWater(), 'mark: ignored on the floor');
+  markV = false; run(pad(0,0,0,B.UP), C.LIFT_LOCKOUT_MS + 200); run(pad(), 40);
+  logs = []; run(pad(0,0,0,B.RIGHT), 200); markV = true; run(pad(0,0,0,B.RIGHT), 40);
+  check(fw.climb.inWater() && st().inWater && logged('climb: bar mark, hook in Water') && rumbleV > 0, 'mark: traversing to the end -> in Water, buzz');
+  check(sS[4] === C.TRAVERSE_SPEED, 'mark: by hand it keeps going');
+  markV = false; run(pad(0,0,0,B.RIGHT), 300); run(pad(), 40);
+  check(fw.climb.inWater() && count('bar mark') === 1, 'mark: logged once');
+  run(pad(0,0,0,B.LEFT), 100); markV = true; run(pad(0,0,0,B.LEFT), 40);
+  check(!fw.climb.inWater() && logged('climb: bar mark, hook back in Land'), 'mark: backing off over it -> back in Land');
+  markV = false; run(pad(0,0,0,B.LEFT), 100); run(pad(), 40);
+  logs = []; tap(B.START); run(none, C.AUTO_LIFT_MS + C.AUTO_SETTLE_MAX_MS + 400);
+  check(ph() === 4 && sS[4] === C.TRAVERSE_SPEED, 'mark: auto TRAVERSE running');
+  markV = true; run(none, 40);
+  check(ph() === 5 && sS[4] === 0 && fw.climb.inWater() && logged('auto-climb: done, in Water (bar mark)'), 'mark: auto TRAVERSE ends at the mark');
+  fresh(); markV = false;                            // not fitted: input ignored
+  run(pad(0,0,0,B.UP), C.LIFT_LOCKOUT_MS + 200); run(pad(), 40);
+  run(pad(0,0,0,B.RIGHT), 100); markV = true; run(pad(0,0,0,B.RIGHT), 100);
+  check(st().lifted && !fw.climb.inWater() && sS[4] === C.TRAVERSE_SPEED && !st().inWater, 'mark: not fitted, input ignored');
+  markV = false; hook = false;
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+}
+
+// ---- second distance sensor tests (HAS_DISTANCE2: square up to the mountain) ----
+{
+  console.log('second distance sensor');
+  const ph = () => st().approachPhase;
+  restart(0); run(pad(), 400); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+  const C = fw.cfg;
+  // fake world: dL / dR = left / right sensor to the mountain face, 60 mm either side of the centre
+  let dL = 0, dR = 0, rightDead = false;
+  const runD = (p, ms) => {
+    for (let t = 0; t < ms; t += 20) {
+      dist = Math.trunc(dL); dist2 = rightDead ? -1 : Math.trunc(dR);
+      now += 20; fw.step(p, true, now); mech();
+      const vf = (motor[0] + motor[1] + motor[2] + motor[3]) / 4 * 680, om = (motor[0] - motor[1] + motor[2] - motor[3]) / 4 * 680 / 198;
+      dL -= (vf + om * 60) * 0.02;
+      dR -= (vf - om * 60) * 0.02;
+    }
+  };
+  const load2 = () => {                             // two oranges in the hopper (target orange)
+    mechOn = false; tap(B.R1);
+    for (let i = 0; i < 2; i++) { ball = 1; run(pad(), 60); ball = 0; run(pad(), 60); }
+    tap(B.R1); queue = [1, 1]; mechOn = true; outOr = outGr = 0;
+  };
+  const r3 = pad(0, 0, 0, B.R3);
+  dist2 = 50; dist = -1; run(r3, 200);
+  check(ph() === 0 && Math.abs(motor[0]) < 0.02, 'pair: not fitted, the second reading is ignored'); run(pad(), 100);
+  C.HAS_DISTANCE = true; C.HAS_DISTANCE2 = true;
+  load2(); dL = 300; dR = 270;
+  runD(r3, 200);
+  check(ph() === 1 && motor[0] > motor[1] + 0.1, 'pair: askew robot turns while it approaches');
+  for (let i = 0; i < 400 && ph() !== 3; i++) runD(r3, 20);
+  check(ph() === 3 && Math.abs(dL - dR) <= C.DIST2_TOL_MM + 1, 'pair: releases only when square');
+  check(Math.abs((dL + dR) / 2 - C.APPROACH_TARGET_MM) <= C.APPROACH_TOL_MM + 5, 'pair: at the release distance');
+  runD(r3, 5000); check(outOr === 2 && ph() === 4, 'pair: released'); runD(pad(), 100);
+  load2(); dL = 62; dR = 38; runD(r3, 100);
+  check(ph() === 1 && Math.abs(motor[0] + motor[1]) < 0.02 && motor[0] > 0.03, 'pair: at the distance but askew -> turns on the spot');
+  runD(r3, 5000); check(outOr === 2 && Math.abs(dL - dR) <= C.DIST2_TOL_MM + 1, 'pair: then releases square'); runD(pad(), 100);
+  load2(); dL = 200; dR = 200 + C.DIST2_MAX_SKEW_MM + 100; runD(r3, 300);
+  check(ph() === 1 && Math.abs(motor[0] - motor[1]) < 0.02 && motor[0] > 0.1, 'pair: past the edge -> no turning'); runD(pad(), 100);
+  load2(); rightDead = true; dL = 250; dR = 300; runD(r3, 5000);
+  check(outOr === 2 && ph() === 4 && Math.abs(dL - C.APPROACH_TARGET_MM) <= C.APPROACH_TOL_MM + 5, 'pair: second sensor dead -> first alone'); runD(pad(), 100);
+  dist = -1; dist2 = -1; mechOn = false; queue = [];
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+}
+
+// ---- suggested sensors: page models (sim/simulator.html) ----
+{
+  console.log('suggested sensors: simulator models');
+  const C = fw.cfg, num = n => +main.match(new RegExp('const ' + n + ' = ([0-9.]+)'))[1];
+  const tape = num('TAPE'), markOff = +main.match(/const BAR_MARK_S = TAPE \+ ([0-9.]+)/)[1];
+  check(markOff > 20 + 10, 'bar mark: the simulated mark is inside Water (counts past TAPE + 20 mm), ' + (tape + markOff) + ' mm');
+  check(num('DIST2_HALF') * 2 >= 80, 'pair: simulated sensors far enough apart to see a few degrees');
+  // simulated current: free winch + roller well under WINCH_STALL_A; winch against the top stop over it
+  check(0.15 + 0.8 + 0.3 < C.WINCH_STALL_A && 0.15 + 0.8 + 2 > C.WINCH_STALL_A, 'stall: simulated currents straddle WINCH_STALL_A');
 }
 
 console.log(fails ? fails + ' FAILED' : 'all checks passed'); process.exit(fails ? 1 : 0);
