@@ -39,6 +39,10 @@ button.b:hover{background:#2b3c86}
 button.b:focus-visible,.tabs button:focus-visible,textarea:focus-visible{outline:2px solid var(--yel);outline-offset:2px}
 button.go{background:var(--yel);color:#1a1300;border-color:var(--yel)}
 .chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ramp>*{flex-shrink:0}.ramp canvas{width:100%;background:#0b1238;border:1px solid var(--line);border-radius:8px}
+.ramp label{display:grid;grid-template-columns:150px 1fr 70px;gap:8px;align-items:center;font-size:14px}.ramp output{text-align:right;font-variant-numeric:tabular-nums}
+.ramp table{border-collapse:collapse;font-size:14px}.ramp td:first-child,.ramp td:nth-child(2){white-space:nowrap}.ramp td,.ramp th{border-bottom:1px solid var(--line);padding:4px 8px;text-align:left}
+.ramp .bad{color:#ff7b72}.ramp .ok{color:#7ee787}
 .chip{background:#0e1640;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 .chip small{display:block;color:var(--dim);font-size:13px}
 .parts{display:grid;gap:6px;margin-top:6px}.parts label{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;align-items:start;cursor:pointer}
@@ -90,6 +94,7 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
     <div class="tabs" role="tablist">
       <button role="tab" id="t-match" aria-selected="true">Trận đấu</button>
       <button role="tab" id="t-code" aria-selected="false">Mã robot</button>
+      <button role="tab" id="t-ramp" aria-selected="false">Máng nhả</button>
     </div>
     <section class="tab on" id="p-match">
       <div class="clock"><b id="clock">3:00</b><span class="phase" id="phase">Bấm Bắt đầu</span></div>
@@ -143,6 +148,15 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
         </ul>
       </details>
       <p class="msg">Bạn chơi một mình bên Đỏ: thanh leo của bạn có vạch đỏ (bên trái), Khu nạp bóng ở góc dưới bên trái. Human Player nhặt bóng bạn thả trong Khu xuất phát đỏ và nạp lại cho bạn bóng đúng màu mục tiêu. Sân theo Hình 1 của luật; vị trí chỉ gần đúng.</p>
+    </section>
+    <section class="tab ramp" id="p-ramp">
+      <p class="msg"><b>Thiết kế máng nhả trên cao.</b> Muốn bóng vào Slot 2/3 thì cửa nhả phải cao hơn Slot 3 (130 mm) và vươn qua mép núi. Robot đã dùng hết 5 servo và 4 động cơ, nên máng phải <b>cố định</b>: roller hút đưa bóng lên phễu đặt cao; khi cổng phễu mở để nhả, một tấm gạt gắn cùng servo cổng chặn đường xuống sàn và mở đường ra máng. Firmware không đổi: mở cổng + roller quay ngược = bóng ra máng. Kéo các thanh trượt: hình bên dưới vẽ đường bay của bóng, bảng cho biết đứng cách núi bao xa thì bóng vào Slot nào. Trình mô phỏng dùng ngay thiết kế này khi nhả bóng. Chi tiết: <code>docs/layout.md</code> mục 5.</p>
+      <canvas id="rampCv" width="640" height="340" aria-label="Hình nhìn ngang: robot, máng nhả và núi"></canvas>
+      <label>Robot cách núi (xem thử) <input type="range" id="rampDist" min="0" max="260" step="1" value="50"><output id="rampDistV"></output></label>
+      <div id="rampSliders"></div>
+      <div class="row"><button class="b" id="rampApply">Áp dụng khoảng cách nhả vào chương trình</button><button class="b" id="rampDefault">Thiết kế mặc định</button></div>
+      <div id="rampTable"></div>
+      <p class="msg">Giả định của mô hình (chưa đo trên núi thật): bậc núi Slot 1 / trang trí / Slot 2 / Slot 3 / đỉnh cao 15 / 50 / 95 / 130 / 165 mm, mỗi bậc rộng 35 mm (đỉnh từ 140 mm vào trong); bóng nhựa rỗng Ø40 lăn không trượt trên máng; bóng nằm ở bậc chạm đầu tiên (bậc trang trí lăn ra Slot 1, đỉnh lăn về Slot 3). Thiết kế lưu trong trình duyệt này, không vào repo.</p>
     </section>
     <section class="tab" id="p-code">
       <p class="msg">Đây là chương trình của robot: cùng logic và cùng tên tính năng như firmware Arduino (<code>src/features/…</code>), viết bằng JavaScript. Sửa rồi bấm <b>Nạp</b> (<kbd>Ctrl</kbd>+<kbd>S</kbd>): robot khởi động lại với mã mới ngay. Cài đặt robot (<code>cfg</code>) giữ tiếng Anh như trong <code>config.h</code>.</p>
@@ -245,12 +259,12 @@ const cfg = {
   MENU_DIST_STEP_MM: 5, MENU_DIST_MAX_MM: 25, MENU_LIFT_STEP_MS: 250, MENU_LIFT_MAX_MS: 1500,
   DIST_MAX_MM: 2000,                     // distance readings above this are "nothing in range"
   // approach: hold R3 = drive to the mountain, release the target colour (needs HAS_DISTANCE)
-  APPROACH_RANGE_MM: 600, APPROACH_TARGET_MM: 50, APPROACH_TOL_MM: 20,   // start range, release distance (simulator: <= 85), +-
+  APPROACH_RANGE_MM: 600, APPROACH_TARGET_MM: 50, APPROACH_TOL_MM: 20,   // start range, release distance (simulator default ramp: Slot 3 at 10-89), +-
   APPROACH_KP: 0.003, APPROACH_MAX: 0.45, APPROACH_MIN: 0.15,            // power per mm of error, speed cap, least power
   APPROACH_OVERRIDE: 0.5, APPROACH_SETTLE_MS: 150, APPROACH_TIMEOUT_MS: 4000,
   APPROACH_LOST_MS: 200, APPROACH_RELEASE_MS: 8000,
   // slot steps (R3 held + D-pad DOWN): one ball from SLOT1, one from SLOT2, the rest from APPROACH_TARGET_MM
-  // (simulator landing: Slot 3 up to 85 mm, Slot 2 85-120 mm, Slot 1 120-190 mm)
+  // (simulator default ramp, sim/ramp.js: Slot 3 10-89 mm, Slot 2 90-139 mm, Slot 1 140-234 mm; "Máng nhả" tab for other designs)
   APPROACH_SLOT2_MM: 102, APPROACH_SLOT1_MM: 155, APPROACH_STEP_TOL_MM: 10,
   // second front distance sensor (with HAS_DISTANCE): R3 turns square to the mountain face (the simulator has one: set true to try)
   HAS_DISTANCE2: false,                  // config.h default is 0 until it is fitted
@@ -1413,6 +1427,7 @@ function step(pad, padOk, now) {
 function robot_status() { return st; }
 </script>
 
+<script>{{FILE:ramp.js}}</script>
 <script>
 {
 // ===================== field geometry (mm, y down, dispenser at top) =====================
@@ -1435,7 +1450,11 @@ const SLOT_CAP = [22, 12, 8], SLOT_PTS = [5, 10, 15];
 const START = {red:{x:500,y:2100,w:700,h:300}, blue:{x:1200,y:2100,w:700,h:300}};
 const LOAD = {red:{x:0,y:2025,w:375,h:375}, blue:{x:2025,y:2025,w:375,h:375}};
 const VMAX = 680, LBASE = 198, FLAG_CAM = 25;              // mm/s, (base+track)/2, release angle
-const LAND_REACH = 190;   // a released ball lands this far in front of the front face (outlet over Slot 3 + throw)
+// Elevated outlet ramp (page model, sim/ramp.js): where a released ball lands is computed from the chute
+// design on the "Máng nhả" tab (lip height, overhang, slope, drop), not a fixed reach. Saved in this browser.
+let RAMP = (() => { try { return RampModel.clamp(JSON.parse(localStorage.getItem('robot.ramp') || 'null') || RampModel.DEFAULT); } catch (e) { return Object.assign({}, RampModel.DEFAULT); } })();
+let rampMin = RampModel.minDist(RAMP);             // closest the robot can stand before the chute touches the mountain
+function setRamp(d) { RAMP = RampModel.clamp(d); rampMin = RampModel.minDist(RAMP); store.set('robot.ramp', JSON.stringify(RAMP)); }
 
 // ===================== DOM =====================
 const $ = id => document.getElementById(id);
@@ -1632,15 +1651,18 @@ function liftAtTop() { return !!S.r.onBar && S.r.lift >= LIFT_TOP - 3; }
 const BAR_STOP = 30;      // mm: the traverse wheel stops this far from each bar end (support)
 function atBarEnd() { const r = S.r; return !!r.onBar && r.lift > LIFT_OFF && r.onBar.s >= r.onBar.B.L - BAR_STOP - 8; }
 function mountainAt(x, y, pad) { return MTN.find(m => Math.abs(x - m.x) <= 200 + pad && Math.abs(y - m.y) <= 200 + pad); }
-// Where a released ball ends up on the stepped mountain. The outlet sits above Slot 3
-// and throws the ball LAND_REACH mm in front of the robot's front face, so the slot
-// depends on how far the robot stands: depth = how far inside the mountain's edge it
-// lands. Slot rings at depth 18 / 88 / 123 mm (Slot 1 / 2 / 3). The summit and the
-// Slot 3 ring keep it in Slot 3; the 50 mm decorative tier rolls it down to Slot 1.
-// A full slot overflows outwards to the next lower one.
-function landingSlot(m, x, y) {
-  const depth = 200 - Math.max(Math.abs(x - m.x), Math.abs(y - m.y));
-  return depth < 0 ? -1 : depth >= 105 ? 2 : depth >= 70 ? 1 : 0;
+// Where a released ball ends up: along the robot's heading from the front face, the first mountain wall
+// it meets (distance along the heading, the face it hits, how square the robot stands to it), then the
+// ramp model's trajectory over the stepped profile (sim/ramp.js). A full slot overflows outwards.
+function wallAhead(r) {
+  const f = fwd(r.h);
+  for (let sd = 0; sd <= 400; sd += 2) {
+    const [x, y] = world(r, RH + sd, 0), m = mountainAt(x, y, 0);
+    if (!m) continue;
+    const alongX = Math.abs(x - m.x) > Math.abs(y - m.y);           // hit an x face (left / right side) or a y face
+    return { m, dist: sd, cosA: Math.max(0.2, Math.abs(alongX ? f[0] : f[1])) };
+  }
+  return null;
 }
 function dropOnMountain(m, col, k = 2) {
   for (; k >= 0; k--) if (m.slots[k].length < SLOT_CAP[k]) { m.slots[k].push(col); return true; }
@@ -1687,6 +1709,10 @@ function stepRobot(dt) {
     const dx = r.x - px, dy = r.y - py, d = Math.hypot(dx, dy), R = RH + 10;
     if (d < R && d > 0) { r.x = px + dx / d * R; r.y = py + dy / d * R; }
   }
+  if (rampMin > 10) {                                         // a low chute rests on the mountain before the front touches
+    const w = wallAhead(r);
+    if (w && w.dist < rampMin) { r.x -= f[0] * (rampMin - w.dist); r.y -= f[1] * (rampMin - w.dist); }
+  }
   // flag release cam (mechanical): trips when the arm goes below FLAG_CAM degrees
   if (r.flag === 'robot' && r.armDeg <= FLAG_CAM) {
     const [tx, ty] = world(r, 60 + 300 * Math.cos(r.armDeg * Math.PI / 180), 0);
@@ -1700,12 +1726,15 @@ function stepRobot(dt) {
 }
 
 function outlet(col) {
-  // a ball leaving the front: onto a mountain if the robot is against one, else onto the floor
-  const r = S.r, [x, y] = world(r, RH + 25, 0), f = fwd(r.h), [lx, ly] = world(r, RH + LAND_REACH, 0);
-  const mt = r.lift < LIFT_OFF && r.gate > 35 && mountainAt(lx, ly, 0);
-  if (mt && dropOnMountain(mt, col, landingSlot(mt, lx, ly))) return;
-  const sp = r.gate > 35 ? 150 : 500;
-  addFloorBall(x + f[0] * 15, y + f[1] * 15, f[0] * sp, f[1] * sp, col);
+  // gate closed (spitting out a wrong colour while collecting): out of the intake mouth at the floor, fast;
+  // gate open (release): the gate's flap sends it up the chute: onto a mountain, or onto the floor ahead
+  const r = S.r, f = fwd(r.h);
+  if (r.gate <= 35) { const [x, y] = world(r, RH + 40, 0); addFloorBall(x, y, f[0] * 500, f[1] * 500, col); return; }
+  const w = r.lift < LIFT_OFF ? wallAhead(r) : null;
+  const res = RampModel.land(RAMP, w ? w.dist : Infinity, w ? w.cosA : 1);
+  if (w && res.slot && dropOnMountain(w.m, col, res.slot - 1)) return;
+  const [x, y] = world(r, RH + Math.min(res.x, 400), 0), sp = 0.5 * RampModel.exitSpeed(RAMP) * Math.cos(RAMP.slope * Math.PI / 180);
+  addFloorBall(x, y, f[0] * sp, f[1] * sp, col);
 }
 function stepMechanisms(dt) {
   const r = S.r;
@@ -1933,6 +1962,7 @@ function render() {
   if (r.lift > 0) { cx.fillStyle = '#0006'; roundRect(-RH + r.lift * .4, -RH + r.lift * .6, RH * 2, RH * 2, 24); cx.fill(); cx.translate(-r.lift * .1, -r.lift * .15); }
   cx.fillStyle = '#e53935'; roundRect(-RH, -RH, RH * 2, RH * 2, 24); cx.fill();
   cx.fillStyle = '#23262f'; roundRect(-RH + 22, -RH + 22, RH * 2 - 44, RH * 2 - 44, 14); cx.fill();
+  cx.fillStyle = r.gate > 35 ? '#b7c3e0' : '#7d869c'; cx.fillRect(-30, -RH - RAMP.over, 60, RAMP.over);   // elevated chute (lighter: gate open, flap up)
   cx.fillStyle = r.roller > 0.2 ? '#f6b81a' : (r.roller < -0.2 ? '#ff5252' : '#555a66'); cx.fillRect(-70, -RH - 6, 140, 26);   // intake
   for (let i = 0; i < r.hopper.length; i++) { cx.fillStyle = r.hopper[i] === 'or' ? '#ff7a1a' : '#3cc24f'; cx.beginPath(); cx.arc(-75 + (i % 4) * 50, -40 + Math.floor(i / 4) * 45, 18, 0, 7); cx.fill(); }
   if (r.throat) drawBall(0, -RH + 30, r.throat);
@@ -2076,8 +2106,9 @@ function doFlash() { const prev = store.get('robot.fw') || DEFAULT_FW; if (flash
 $('btnFlash').onclick = doFlash;
 $('btnUndo').onclick = () => { if (undoSrc == null) return; codeEl.value = undoSrc; flash(undoSrc); undoSrc = null; $('btnUndo').disabled = true; };
 $('btnDefault').onclick = () => { undoSrc = codeEl.value; $('btnUndo').disabled = false; codeEl.value = DEFAULT_FW; flash(DEFAULT_FW); };
-['match', 'code'].forEach(n => $('t-' + n).onclick = () => {
-  ['match', 'code'].forEach(o => { $('t-' + o).setAttribute('aria-selected', o === n); $('p-' + o).classList.toggle('on', o === n); });
+['match', 'code', 'ramp'].forEach(n => $('t-' + n).onclick = () => {
+  if (n === 'ramp') renderRamp();
+  ['match', 'code', 'ramp'].forEach(o => { $('t-' + o).setAttribute('aria-selected', o === n); $('p-' + o).classList.toggle('on', o === n); });
 });
 $('btnBrownout').onclick = brownout;
 { const mb = $('btnMenu');                              // hold to keep the board button pressed
@@ -2086,6 +2117,73 @@ $('btnBrownout').onclick = brownout;
 $('btnStart').onclick = startMatch; $('btnReset').onclick = resetField; $('btnPause').onclick = togglePause;
 $('btnColour').onclick = () => { colourBroken = !colourBroken; $('btnColour').setAttribute('aria-pressed', colourBroken); $('btnColour').textContent = colourBroken ? 'Sửa cảm biến màu' : 'Hỏng cảm biến màu'; };
 $('btnUnplug').onclick = () => { unplugged = !unplugged; $('btnUnplug').setAttribute('aria-pressed', unplugged); $('btnUnplug').textContent = unplugged ? 'Cắm lại tay PS2' : 'Rút tay PS2'; };
+
+// ===================== outlet ramp design tab =====================
+const RAMP_FIELDS = [['lipH', 'Độ cao mép máng', 'mm', 1], ['over', 'Máng thò ra trước', 'mm', 1], ['slope', 'Độ dốc máng', '°', 1], ['drop', 'Bóng lăn từ cao hơn mép', 'mm', 1]];
+$('rampSliders').innerHTML = RAMP_FIELDS.map(([k, name, unit, st]) => '<label>' + name + ' <input type="range" id="ramp_' + k + '" min="' + RampModel.LIMITS[k][0] +
+  '" max="' + RampModel.LIMITS[k][1] + '" step="' + st + '"><output id="ramp_' + k + 'V"></output></label>').join('');
+RAMP_FIELDS.forEach(([k]) => $('ramp_' + k).addEventListener('input', e => { setRamp(Object.assign({}, RAMP, { [k]: +e.target.value })); renderRamp(); }));
+$('rampDist').addEventListener('input', renderRamp);
+$('rampDefault').onclick = () => { setRamp(RampModel.DEFAULT); renderRamp(); };
+$('rampApply').onclick = () => {                     // the suggested release distances into the robot program (like config.h)
+  const sg = RampModel.suggest(RAMP);
+  let src = codeEl.value;
+  for (const k of ['APPROACH_TARGET_MM', 'APPROACH_SLOT2_MM', 'APPROACH_SLOT1_MM'])
+    if (sg[k] != null) src = src.replace(new RegExp('(\\b' + k + ': )-?\\d+'), '$1' + sg[k]);
+  codeEl.value = src; doFlash(); renderRamp();
+};
+const SLOT_COL = ['#8b93a7', '#ffb454', '#59c2ff', '#7ee787'];   // floor, Slot 1, 2, 3
+function renderRamp() {
+  const d = RAMP, dist = +$('rampDist').value, c = $('rampCv').getContext('2d'), W = 640, H = 340;
+  RAMP_FIELDS.forEach(([k, , unit]) => { $('ramp_' + k).value = d[k]; $('ramp_' + k + 'V').textContent = d[k] + ' ' + unit; });
+  $('rampDistV').textContent = dist + ' mm';
+  const K = 0.6, X0 = 220, Y0 = H - 20, px = x => X0 + x * K, py = y => Y0 - y * K;   // 1 mm = 0.6 px (500 mm fits); front face at X0
+  c.clearRect(0, 0, W, H);
+  c.strokeStyle = '#2b3566'; c.lineWidth = 1; c.beginPath(); c.moveTo(0, Y0); c.lineTo(W, Y0); c.stroke();   // floor
+  c.fillStyle = '#9aa0ad'; c.font = '18px "Be Vietnam Pro",sans-serif';
+  // the mountain cut, from its wall at `dist`
+  c.fillStyle = '#3a4a2a';
+  RampModel.TIERS.forEach(t => c.fillRect(px(dist + t[0]), py(t[2]), (t[1] - t[0]) * K, t[2] * K));
+  c.fillStyle = '#c9d1d9';
+  RampModel.TIERS.forEach((t, i) => c.fillText(['S1', 'tt', 'S2', 'S3', 'đỉnh'][i], px(dist + t[0]) + 3, py(t[2]) - 4));
+  // the robot body, raised hopper and gate (sizes for the picture only), the chute
+  const sz = RampModel.size(d), tan = Math.tan(d.slope * Math.PI / 180);
+  c.fillStyle = '#e53935'; c.fillRect(px(-RampModel.ROBOT_L), py(110), RampModel.ROBOT_L * K, 110 * K - 10);
+  c.fillStyle = '#23262f'; c.fillRect(px(-RampModel.ROBOT_L + 40), py(sz.gateH + 60), 200 * K, (sz.gateH + 60 - 110) * K);   // raised hopper
+  c.fillStyle = '#c9d1d9'; c.fillText('phễu cao', px(-RampModel.ROBOT_L + 50), py(sz.gateH + 40));
+  c.setLineDash([4, 4]); c.strokeStyle = '#f6b81a'; c.beginPath(); c.moveTo(px(0), py(20)); c.lineTo(px(-40), py(sz.gateH)); c.stroke(); c.setLineDash([]);   // intake lift (idea)
+  c.fillStyle = '#f6b81a'; c.fillText('nâng bóng', px(-38), py(60));
+  c.strokeStyle = '#b7c3e0'; c.lineWidth = 5; c.beginPath(); c.moveTo(px(Math.min(sz.gateX, -20)), py(d.lipH + (d.over - Math.min(sz.gateX, -20)) * tan)); c.lineTo(px(d.over), py(d.lipH)); c.stroke();
+  c.lineWidth = 1; c.strokeStyle = '#ffffff55'; c.beginPath(); c.moveTo(px(0), py(0)); c.lineTo(px(0), py(500)); c.stroke();   // front face
+  c.strokeStyle = '#ff7b7255'; c.beginPath(); c.moveTo(0, py(500)); c.lineTo(W, py(500)); c.stroke();
+  c.fillStyle = '#ff7b72'; c.fillText('500 mm', 4, py(500) + 20);
+  // trajectories: the program's three release distances (faint), the preview distance (bold)
+  const cfgD = fwCfg ? [['R3', fwCfg.APPROACH_TARGET_MM], ['Slot 2', fwCfg.APPROACH_SLOT2_MM], ['Slot 1', fwCfg.APPROACH_SLOT1_MM]] : [];
+  const draw = (res, bold) => {
+    c.strokeStyle = SLOT_COL[res.slot]; c.lineWidth = bold ? 2.5 : 1; c.globalAlpha = bold ? 1 : 0.45; c.beginPath();
+    res.path.forEach(([x, y], i) => i ? c.lineTo(px(x), py(y)) : c.moveTo(px(x), py(y))); c.stroke();
+    const [lx, ly] = res.path[res.path.length - 1]; c.fillStyle = SLOT_COL[res.slot]; c.beginPath(); c.arc(px(lx), py(ly), RampModel.BALL_R * K, 0, 7); c.fill();
+    c.globalAlpha = 1;
+  };
+  const prev = RampModel.land(d, Math.max(dist, rampMin));
+  draw(prev, true);
+  c.fillStyle = SLOT_COL[prev.slot]; c.font = '600 22px "Be Vietnam Pro",sans-serif';
+  c.fillText(dist < rampMin ? 'Máng chạm núi: robot chỉ tới được ' + rampMin + ' mm' : (prev.slot ? 'Bóng vào Slot ' + prev.slot : 'Bóng rơi xuống sàn'), 10, 26);
+  // table: slot ranges, suggested release distances vs the program, checks
+  const sg = RampModel.suggest(d), rg = sg.ranges, fmt = r => r ? r[0] + '–' + r[1] + ' mm' : '<span class="bad">không tới được</span>';
+  const now = k => fwCfg ? fwCfg[k] : '?', inR = (v, r) => r && v >= r[0] && v <= r[1];
+  const row = (slot, key) => '<tr><td>Slot ' + slot + '</td><td>' + fmt(rg[slot]) + '</td><td>' + (sg[key] ?? '—') + '</td><td class="' +
+    (inR(now(key), rg[slot]) ? 'ok' : 'bad') + '">' + now(key) + '<br><small><code>' + key + '</code></small></td></tr>';
+  const chk = (ok, text) => '<li class="' + (ok ? 'ok' : 'bad') + '">' + (ok ? '✓ ' : '✗ ') + text + '</li>';
+  $('rampTable').innerHTML = '<table><tr><th></th><th>Robot cách núi</th><th>Đề xuất</th><th>Chương trình</th></tr>' +
+    row(3, 'APPROACH_TARGET_MM') + row(2, 'APPROACH_SLOT2_MM') + row(1, 'APPROACH_SLOT1_MM') + '</table><ul>' +
+    chk(sz.lengthOk, 'Dài cả máng: ' + Math.round(sz.length) + ' mm (thân ' + RampModel.ROBOT_L + ' + máng ' + d.over + '; tối đa ' + RampModel.ROBOT_MAX + '). Tay cờ khi cắm cũng vươn ra trước: kiểm tra cả hai.') +
+    chk(sz.heightOk, 'Cổng nhả cao ' + Math.round(sz.gateH) + ' mm: bóng phải được nâng lên chừng đó (phễu đặt cao).') +
+    chk(rampMin <= 10, rampMin <= 10 ? 'Máng không chạm núi, robot áp sát được' : 'Máng chạm núi: robot đứng gần nhất ' + rampMin + ' mm') +
+    chk(rg[3] && rg[3][1] - rg[3][0] >= 40, 'Vùng Slot 3 rộng ' + (rg[3] ? rg[3][1] - rg[3][0] : 0) + ' mm (nên ≥ 40 để R3 dừng ± 20 mm vẫn trúng)') +
+    '<li>Bóng rời mép máng ' + (RampModel.exitSpeed(d) / 1000).toFixed(2) + ' m/s; trên sàn trống bóng chạm sàn cách mặt trước ' + Math.round(RampModel.land(d, Infinity).x) + ' mm.</li></ul>';
+}
+renderRamp();
 
 const API = 'HAL (JavaScript names, identical to hal.h): hal_millis(), hal_motor(M_FL|M_FR|M_RL|M_RR, -1..1), hal_servoAngle(S_ARM|S_GATE, deg), ' +
   'hal_servoSpeed(S_INTAKE|S_WINCH|S_TRAVERSE, -1..1), hal_ballColour() returns BALL_NONE|BALL_ORANGE|BALL_GREEN|BALL_UNKNOWN, ' +
@@ -2182,6 +2280,7 @@ window.__sim = { step(sec) { for (let i = 0; i < sec * 240; i++) simStep(1 / 240
   place(x, y, hDeg) { Object.assign(S.r, { x, y, h: hDeg * Math.PI / 180, vf: 0, vr: 0, w: 0 }); },
   clearBalls(x, y, r) { S.balls = S.balls.filter(b => Math.hypot(b.x - x, b.y - y) > r); },
   emptyMountain(m) { MTN[m].slots = [[], [], []]; },
+  ramp(d) { if (d) { setRamp(Object.assign({}, RAMP, d)); renderRamp(); } return Object.assign({ minDist: rampMin }, RAMP); },   // outlet design
   robotHalf: RH,
   state: () => ({ phase: S.phase, phaseT: S.phaseT, clockMs: Math.round(S.clockMs),
     robot: { x: Math.round(S.r.x), y: Math.round(S.r.y), h: S.r.h * 180 / Math.PI, hopper: S.r.hopper.slice(), throat: S.r.throat, lift: Math.round(S.r.lift), onBar: !!S.r.onBar,

@@ -32,7 +32,7 @@ Kết luận:
 
 **Bóng vào slot nào** chỉ phụ thuộc chỗ bóng rơi xuống: slot là các rãnh vòng quanh núi, Slot 3 (cao 130 mm) gần tâm nhất, Slot 1 (15 mm) ở mép ngoài. Robot chọn slot bằng **khoảng cách tới núi**: cửa nhả ở trên Slot 3, đứng càng xa thì bóng rơi càng xa tâm (Slot 2, rồi Slot 1). Macro R3 làm việc này: giữ R3 = mọi bóng vào Slot 3; giữ R3 + bấm D-pad ↓ = 1 bóng Slot 1, 1 bóng Slot 2, còn lại Slot 3 (đủ điều kiện cờ 40).
 
-**Điều kiện:** cửa nhả phải **cao hơn Slot 3 và vươn qua mép núi**. Nếu bóng ra ở roller hút sát sàn (như sơ đồ hiện tại trong [layout.md](layout.md)), bóng chỉ nằm ở sàn hoặc cùng lắm Slot 1, và bóng xanh chỉ còn đáng ≈ 2.4 đ/s: khi đó nên dồn sức cho bóng cam.
+**Điều kiện:** cửa nhả phải **cao hơn Slot 3 và vươn qua mép núi** (thiết kế đề xuất và cách thử: [layout.md](layout.md) mục 5, tab **Máng nhả** của trình mô phỏng). Nếu bóng ra ở roller hút sát sàn (như sơ đồ hiện tại trong [layout.md](layout.md)), bóng chỉ nằm ở sàn hoặc cùng lắm Slot 1, và bóng xanh chỉ còn đáng ≈ 2.4 đ/s: khi đó nên dồn sức cho bóng cam.
 
 **Cần thử trên núi thật:** bóng rơi trúng rãnh có nằm yên không, slot đầy thì bóng có lăn xuống slot thấp hơn không, và dải khoảng cách của từng slot.
 

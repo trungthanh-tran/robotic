@@ -32,17 +32,19 @@ Ba cảm biến **mới** (đề xuất) đã có đủ code (firmware, trình m
 
 Thứ tự theo số điểm mang lại, đo bằng bài đo trong trình mô phỏng (`sim/test/bench`, xem [build-deploy-test.md](build-deploy-test.md) mục 8). Bài đo: 18 lần giữ R3 trước núi, robot đứng lệch ngang và lệch hướng tới 5°.
 
-| Cảm biến ở mặt trước | Bóng rơi đúng Slot | Thời gian mỗi lần |
-|---|---|---|
-| Chỉ một cảm biến khoảng cách | 84 % | 2.59 s |
-| + hai cảm biến vạch | 98 % | 2.71 s |
-| + cảm biến khoảng cách thứ hai | **100 %** | 2.69 s |
+| Cảm biến ở mặt trước | Bóng đúng Slot: mô hình cũ (bóng luôn rơi cách mặt trước 190 mm) | Bóng đúng Slot: máng nhả mặc định (tính đường bay) | Thời gian mỗi lần |
+|---|---|---|---|
+| Chỉ một cảm biến khoảng cách | 84 % | 100 % | 2.59 s |
+| + hai cảm biến vạch | 98 % | 100 % | 2.71 s |
+| + cảm biến khoảng cách thứ hai | **100 %** | 100 % | 2.69 s |
 
-Lý do: robot lệch 5° so với mặt núi thì bóng rơi hụt xuống Slot dưới (mất 5 điểm mỗi bóng). Một cảm biến khoảng cách chỉ đo được khoảng cách, không biết robot đang lệch.
+**Kết quả phụ thuộc thiết kế máng nhả.** Với mô hình cũ, robot lệch 5° là bóng hụt xuống Slot dưới. Với máng nhả mặc định ([layout.md](layout.md) mục 5) dải Slot 3 rộng 79 mm, lệch tới 5° vẫn trúng, nên cảm biến căn thẳng không thêm điểm trong bài đo này. Máng thiết kế khác (dải hẹp hơn) hoặc robot lệch nhiều hơn thì cảm biến căn thẳng lại có ích. Khi đã có kích thước núi thật và máng thật: chạy lại `node sim/test/bench/run.js HAS_LINE_SENSORS=false,true HAS_DISTANCE2=false,true` trước khi mua.
+
+Lý do cảm biến căn thẳng có ích: một cảm biến khoảng cách chỉ đo được khoảng cách, không biết robot đang lệch.
 
 1. **Cảm biến khoảng cách** (`HAS_DISTANCE`): nền của macro R3. Không có nó thì R3 không tới núi được.
 2. **Cảm biến khoảng cách thứ hai** (`HAS_DISTANCE2`): sửa lỗi đứng lệch, **không cần vạch trên sân**. Nên chọn cái này nếu sân thật không có vạch rõ trước núi.
-3. **Hai cảm biến vạch** (`HAS_LINE_SENSORS`): cũng sửa lỗi đứng lệch (98 %), rẻ hơn, nhưng **chỉ dùng được nếu sân có vạch** trước núi, và phải chỉnh biến trở theo sân.
+3. **Hai cảm biến vạch** (`HAS_LINE_SENSORS`): cũng sửa lỗi đứng lệch (98 % với mô hình cũ), rẻ hơn, nhưng **chỉ dùng được nếu sân có vạch** trước núi, và phải chỉnh biến trở theo sân.
 4. **INA219** (`HAS_POWER_MONITOR`): an toàn khi leo (tời kẹt ở đỉnh kéo ~2.5 A, có thể làm board khởi động lại) và là cách duy nhất để ThingBot biết điện áp pin.
 5. **Cảm biến vạch trên móc** (`HAS_BAR_MARK`): tự leo dừng đúng vùng Nước thay vì trượt theo thời gian. Lắp khi đã có thanh và móc thật.
 

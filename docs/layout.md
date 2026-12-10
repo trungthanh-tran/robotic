@@ -102,5 +102,56 @@ Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện 
 7. **Trọng tâm thấp:** pin và board thấp nhất có thể. Robot bị đẩy (luật cho phép va chạm) không bị lật.
 8. **Kiểm tra kích thước ở mọi tư thế:** tay cờ ở △, ✕, ○ và khi treo. Dùng khung đo 300 × 300 × 500 mm.
 9. **Đo `APPROACH_TARGET_MM` trên robot thật:** đặt robot sát núi ở chỗ nhả bóng rơi đúng vào slot, đọc khoảng cách (log), ghi vào `config.h`. Làm tương tự cho `APPROACH_SLOT2_MM` và `APPROACH_SLOT1_MM` (nhả theo bậc).
-10. **Cửa nhả bóng lên núi phải cao hơn Slot 3 (130 mm) và vươn qua mép núi ≈ 120 mm.** Theo sơ đồ trên, bóng ra ở roller hút sát sàn, nên chỉ tới được sàn hoặc Slot 1. Muốn ghi Slot 2/3 (10/15 điểm) cần thêm đường ra trên cao (ví dụ máng nghiêng từ phễu lên, hoặc phễu đặt cao và cổng nhả ở mặt trước phía trên). Luật cho một chiều vươn tới 500 mm, nên máng thò ra trước ≈ 150 mm vẫn hợp lệ. Trình mô phỏng giả định đã có máng này (`LAND_REACH`: bóng rơi cách mặt trước 190 mm).
+10. **Cửa nhả bóng lên núi phải cao hơn Slot 3 (130 mm) và vươn qua mép núi.** Theo sơ đồ trên, bóng ra ở roller hút sát sàn, nên chỉ tới được sàn hoặc Slot 1. Muốn ghi Slot 2/3 (10/15 điểm) cần máng nhả trên cao: thiết kế đề xuất ở mục 5.
 11. Chừa chỗ cho **IMU** ở chính giữa thân (giữ hướng, lái theo sân: đã có code, bật bằng `HAS_IMU`) và **2 cảm biến IR** dưới đầu robot (đã có code: macro R3 xoay vuông góc với vạch và dừng ở vạch, bật bằng `HAS_LINE_SENSORS`; xem bảng trên).
+
+## 5. Máng nhả trên cao (thiết kế thử trong trình mô phỏng)
+
+**Vì sao:** bóng xanh ở Slot 3 / Slot 2 đáng 15 / 10 điểm, ở Slot 1 chỉ 5. Bóng ra ở roller hút sát sàn thì không lên được Slot 2/3.
+
+**Ràng buộc:** robot đã dùng hết 5 servo và 4 động cơ, nên máng **không có động cơ riêng**.
+
+**Ý tưởng đề xuất (chưa làm thử):**
+
+```
+         phễu đặt cao ─┐  cổng phễu (S3) + tấm gạt
+                       ▼  ┌─────────── máng cố định, dốc xuống phía trước
+   ┌──────────────┐   ═══╪══════════════○  ← mép máng: cao 175 mm, thò ra 140 mm
+   │  PHỄU (cao)   │   ║ │                   ↘ bóng bay lên núi
+   │               │   ║ ← đường nâng bóng   
+   ├───────────────┤   ║   (roller hút S2 kéo băng / dây)
+   │ thân, pin, bo │   ║
+   └──◯────────◯──┘  ◎ roller hút ở sàn
+```
+
+1. Roller hút (S2) đưa bóng từ sàn **lên phễu đặt cao** (ví dụ băng tải hoặc dây cao su do chính servo roller kéo). Cảm biến màu ở **cổ trên**, chỗ đường nâng gặp phễu.
+2. Cổng phễu (S3) có thêm một **tấm gạt** cùng trục. Cổng đóng (đang hút): tấm gạt nằm xuống, bóng sai màu bị roller quay ngược đẩy ra đường cũ xuống sàn. Cổng mở (đang nhả): tấm gạt chặn đường xuống sàn và mở đường ra **máng cố định** thò qua mặt trước.
+3. Firmware **không đổi**: mở cổng + roller quay ngược = bóng ra (giờ là ra máng); roller quay tới = kéo bóng sai màu vào lại phễu.
+
+**Kích thước mặc định** (tab **Máng nhả** của trình mô phỏng):
+
+| | Giá trị | Ghi chú |
+|---|---|---|
+| Độ cao mép máng | 175 mm | Cao hơn đỉnh núi (giả định 165 mm), nên robot áp sát núi được mà máng không chạm |
+| Máng thò ra trước mặt robot | 140 mm | Robot dài 280 + 140 = 420 mm ≤ 500. Tay cờ khi cắm cũng vươn ra trước: đo cả hai ở tư thế dài nhất |
+| Độ dốc máng | 20° | |
+| Bóng lăn từ cao hơn mép | 30 mm | Cổng nhả cao 205 mm. Bóng rời mép máng ≈ 0.6 m/s |
+| Dải khoảng cách | Slot 3: 10–89 mm, Slot 2: 90–139 mm, Slot 1: 140–234 mm | Khớp với `APPROACH_TARGET_MM` 50, `APPROACH_SLOT2_MM` 102, `APPROACH_SLOT1_MM` 155 đang dùng (kể cả ± dung sai) |
+
+**Dùng tab Máng nhả:**
+- Kéo 4 thanh trượt: hình nhìn ngang vẽ robot, phễu cao, máng, núi cắt ngang, đường bay của bóng ở khoảng cách đang xem (đậm) và ở ba khoảng cách nhả của chương trình (mờ). Màu đường bay = Slot bóng vào (xanh lá Slot 3, xanh dương Slot 2, cam Slot 1, xám sàn).
+- Bảng: dải khoảng cách của từng Slot, **giá trị đề xuất** (giữa dải) và giá trị chương trình đang dùng (đỏ nếu nằm ngoài dải).
+- Kiểm tra: chiều dài ≤ 500 mm, chiều cao cổng nhả, máng có chạm núi không, dải Slot 3 có đủ rộng (≥ 40 mm) cho R3 dừng ± 20 mm.
+- **Áp dụng khoảng cách nhả vào chương trình**: ghi ba giá trị đề xuất vào chương trình trong trang. Robot thật: ghi vào `config.h`.
+- Mọi lần nhả bóng trong trận mô phỏng dùng thiết kế đang chọn (tính đường bay, cả khi robot đứng lệch). Thiết kế lưu trong trình duyệt, không vào repo.
+
+**Giả định của mô hình (`sim/ramp.js`), phải đo trên núi thật:**
+- Độ cao các bậc: Slot 1 15 mm, bậc trang trí 50 mm, Slot 2 95 mm, Slot 3 130 mm, **đỉnh 165 mm (đoán)**. Mỗi bậc rộng 35 mm, đỉnh từ 140 mm vào trong.
+- Bóng nằm ở bậc chạm đầu tiên; đập vào thành bậc cao hơn thì nằm ở bậc dưới. Bậc trang trí lăn ra Slot 1, đỉnh lăn về Slot 3. Chưa kiểm chứng bóng có nảy ra khỏi rãnh không.
+- Bóng nhựa rỗng Ø40 lăn không trượt trên máng, không tính ma sát, không tính bóng va nhau trên máng.
+
+**Còn phải làm trên robot thật:**
+1. Đường nâng bóng lên ≈ 205 mm bằng servo roller SG90: chưa biết servo có đủ lực kéo băng tải không. Làm thử đường nâng trước tiên.
+2. Tấm gạt gắn cổng phễu: góc mở 70° (`GATE_OPEN`) phải vừa đủ chặn đường xuống sàn.
+3. Đo khoảng cách nhả thật cho từng Slot (cách đo ở [quick-config.md](quick-config.md), mục khoảng cách nhả) và so với tab Máng nhả. Tại sân: chỉnh bằng mục `dist` của menu trên board.
+

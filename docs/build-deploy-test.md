@@ -117,6 +117,9 @@ Các nút này giả lập sự cố để xem robot xử lý thế nào (so v�
 ### Bật/tắt linh kiện (mục **Linh kiện của robot**)
 Trong tab **Trận đấu**, mở mục **Linh kiện của robot (bật/tắt cảm biến)**: có **mọi** cờ `HAS_*` của `config.h`, mỗi ô một linh kiện. Tích / bỏ tích là robot nạp lại chương trình ngay (như khởi động lại). Nhãn **đã chọn** = `config.h` là 1; **chờ quyết định** = đội chưa quyết định lắp (quyết định sau khi thử ở đây và hỏi BTC); **mới** = cảm biến đề xuất chưa chạy trên phần cứng (cảm biến khoảng cách thứ hai, đo dòng INA219, vạch trên thanh). Nút nhanh: **Bật tất cả**, **Như config.h (robot thật)**, **Mặc định trình mô phỏng**. Bật vạch trên thanh thì sân vẽ thêm vạch trên các thanh leo. Chi tiết từng cảm biến: [sensors.md](sensors.md).
 
+### Thiết kế máng nhả (tab **Máng nhả**)
+Kéo các thanh trượt (độ cao mép máng, máng thò ra trước, độ dốc, bóng lăn từ cao bao nhiêu): hình nhìn ngang vẽ đường bay của bóng lên núi, bảng cho dải khoảng cách của từng Slot và đề xuất `APPROACH_TARGET_MM` / `APPROACH_SLOT2_MM` / `APPROACH_SLOT1_MM`. Nút **Áp dụng khoảng cách nhả vào chương trình** ghi ba số đó vào chương trình trong trang. Mọi lần nhả bóng trong trận đều dùng thiết kế đang chọn. Chi tiết: [layout.md](layout.md) mục 5.
+
 ### Sửa chương trình ngay trong trang (tab **Mã robot**)
 - Ô lớn là chương trình robot (JavaScript, cùng tên với firmware C++). Sửa rồi bấm **Nạp vào robot** (Ctrl+S): robot khởi động lại với mã mới. Lỗi cú pháp hiện ngay dưới nút.
 - Phần `cfg` ở đầu là các cài đặt như `config.h`. Ví dụ đổi `HAS_HOPPER_BEAM: true` hoặc `HAS_IMU: true` để thử linh kiện tuỳ chọn, rồi nạp lại.
@@ -154,7 +157,7 @@ Bảng kết quả xếp bộ tốt nhất lên đầu, dòng `<- current` là g
 
 **Giới hạn:** trình mô phỏng không có quán tính và bánh không có vùng chết, nên **không** chọn được `APPROACH_MIN` (lực nhỏ nhất làm động cơ TT quay) hay độ mạnh khi chạm núi (`APPROACH_MAX`). Giá trị chọn bằng benchmark là điểm khởi đầu; kiểm tra lại trên robot thật.
 
-Kết quả lần đo 2026-12-10 (đã áp dụng): `APPROACH_KP` 0.002 → 0.003 và `APPROACH_SETTLE_MS` 300 → 150, mỗi lần tới núi nhanh hơn khoảng 0.5 s (3.08 s → 2.59 s), vẫn 0 lần thất bại. Có cảm biến vạch: 98 % bóng rơi đúng Slot (không có: 84 %, các lần trượt đều do robot đứng lệch hướng 5°). Có hai cảm biến khoảng cách (`HAS_DISTANCE2=true`): 100 %, như nhau với `DIST2_KP` 0.005–0.02 và `DIST2_TOL_MM` 3–6, nên giữ mặc định. Bảng so sánh các cảm biến: [sensors.md](sensors.md).
+Kết quả lần đo 2026-12-10 (đã áp dụng): `APPROACH_KP` 0.002 → 0.003 và `APPROACH_SETTLE_MS` 300 → 150, mỗi lần tới núi nhanh hơn khoảng 0.5 s (3.08 s → 2.59 s), vẫn 0 lần thất bại. Có cảm biến vạch: 98 % bóng rơi đúng Slot (không có: 84 %, các lần trượt đều do robot đứng lệch hướng 5°). Lần đo sau khi có mô hình máng nhả (cùng ngày): mọi tổ hợp cảm biến đều 100 %, vì dải Slot 3 của máng mặc định rộng 79 mm (xem [sensors.md](sensors.md) mục 2). Số dưới đây là của mô hình cũ. Có hai cảm biến khoảng cách (`HAS_DISTANCE2=true`): 100 %, như nhau với `DIST2_KP` 0.005–0.02 và `DIST2_TOL_MM` 3–6, nên giữ mặc định. Bảng so sánh các cảm biến: [sensors.md](sensors.md).
 
 ## Tóm tắt: trước mỗi trận
 

@@ -115,7 +115,7 @@ Khoảng cách tính từ cảm biến (mặt trước robot) tới thành núi.
 | `APPROACH_SLOT1_MM` | 155 | Nhả theo bậc: khoảng cách nhả 1 bóng vào Slot 1 |
 | `APPROACH_STEP_TOL_MM` | 10 | ± cho hai bậc trên (dải của mỗi slot hẹp, ≈ 35 mm) |
 
-Đo trên núi thật: đặt robot vuông góc với núi, mở cổng, đẩy từng bóng ra ở nhiều khoảng cách, ghi lại bóng nằm ở slot nào. Lấy **giữa** dải của mỗi slot. Trình mô phỏng: Slot 3 khi robot cách núi ≤ 85 mm, Slot 2 từ 85 đến 120 mm, Slot 1 từ 120 đến 190 mm, xa hơn thì bóng rơi xuống sàn.
+Đo trên núi thật: đặt robot vuông góc với núi, mở cổng, đẩy từng bóng ra ở nhiều khoảng cách, ghi lại bóng nằm ở slot nào. Lấy **giữa** dải của mỗi slot. Trình mô phỏng (máng nhả mặc định): Slot 3 khi robot cách núi 10–89 mm, Slot 2 từ 90 đến 139 mm, Slot 1 từ 140 đến 234 mm, xa hơn thì bóng rơi xuống sàn. Thiết kế máng khác thì các dải này khác: tab **Máng nhả** của trình mô phỏng tính dải và đề xuất ba giá trị ([layout.md](layout.md) mục 5).
 
 Macro không dùng tốc độ của profile và L1: luôn chạy theo các giá trị trên.
 

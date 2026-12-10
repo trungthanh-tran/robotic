@@ -1326,6 +1326,33 @@ console.log('(separator)');
   check(0.15 + 0.8 + 0.3 < C.WINCH_STALL_A && 0.15 + 0.8 + 2 > C.WINCH_STALL_A, 'stall: simulated currents straddle WINCH_STALL_A');
 }
 
+// ---- elevated outlet ramp (sim/ramp.js, page model behind the "Máng nhả" tab and every release) ----
+{
+  console.log('outlet ramp model');
+  const R = require('../ramp.js'), C = fw.cfg, D = R.DEFAULT;
+  check(html.includes('<script>// ===== elevated outlet ramp') && !main.includes('LAND_REACH'), 'ramp: the page embeds sim/ramp.js and no longer uses a fixed reach');
+  const rg = R.ranges(D);
+  check(rg.minDist === 10 && rg[3][0] === 10 && rg[3][1] < rg[2][0] && rg[2][1] < rg[1][0], 'ramp: default design, Slot 3 nearest, then 2, then 1: ' + JSON.stringify(rg));
+  // the program's release distances (+- their tolerances) land in the slot they aim at, with the default design
+  const inSlot = (d, tol, slot) => [d - tol, d, d + tol].every(x => R.land(D, x).slot === slot);
+  check(inSlot(C.APPROACH_TARGET_MM, C.APPROACH_TOL_MM, 3), 'ramp: APPROACH_TARGET_MM +- tol lands in Slot 3');
+  check(inSlot(C.APPROACH_SLOT2_MM, C.APPROACH_STEP_TOL_MM, 2), 'ramp: APPROACH_SLOT2_MM +- tol lands in Slot 2');
+  check(inSlot(C.APPROACH_SLOT1_MM, C.APPROACH_STEP_TOL_MM, 1), 'ramp: APPROACH_SLOT1_MM +- tol lands in Slot 1');
+  check(R.land(D, 300).slot === 0 && R.land(D, Infinity).slot === 0, 'ramp: too far / open floor = floor');
+  check(R.land(D, 50, Math.cos(8 * Math.PI / 180)).slot === 3, 'ramp: 8 degrees askew at 50 mm still Slot 3');
+  const sz = R.size(D);
+  check(sz.lengthOk && sz.heightOk && sz.length === R.ROBOT_L + D.over, 'ramp: default design inside 500 mm (' + sz.length + ' long, gate ' + sz.gateH + ' high)');
+  // physics directions: more drop = faster = further; a longer chute reaches further; a low lip hits the summit
+  check(R.land({ ...D, drop: 60 }, 120).x > R.land(D, 120).x, 'ramp: a higher drop throws further');
+  check(R.ranges({ ...D, over: 180 })[3][1] > rg[3][1], 'ramp: a longer chute moves Slot 3 further out');
+  check(R.minDist({ ...D, lipH: 140, over: 190 }) > 10, 'ramp: a lip below the summit stops the robot before the wall');
+  check(R.ranges({ ...D, lipH: 100, over: 40, slope: 45, drop: 10 })[3] === null, 'ramp: a low, short chute cannot reach Slot 3');
+  const cl = R.clamp({ lipH: 9999, over: 'x', slope: -5, drop: 30 });
+  check(cl.lipH === R.LIMITS.lipH[1] && cl.over === D.over && cl.slope === R.LIMITS.slope[0] && cl.drop === 30, 'ramp: clamp keeps designs inside the limits');
+  const sg = R.suggest(D);
+  check(sg.APPROACH_TARGET_MM >= rg[3][0] && sg.APPROACH_TARGET_MM <= rg[3][1] && sg.APPROACH_SLOT1_MM >= rg[1][0], 'ramp: suggestions are inside their ranges');
+}
+
 // ---- parts panel (sim/simulator.html): every HAS_* part of config.h, chosen = config.h 1 ----
 {
   console.log('parts panel: every part of config.h');
