@@ -742,7 +742,7 @@ int main() {
     CHECK(!approach::onLine() && robot_status().approachPhase == approach::APPROACH);
     runL(r3, 6000);
     CHECK(outOr == 2 && robot_status().approachPhase == approach::DONE);
-    CHECK(fabsf(yL - yR) < 12);
+    CHECK(fabsf(yL - yR) < 12);                        // needs the LINE_CREEP cap near the line (askew ~15 mm without it)
     CHECK(fabsf((yL + yR) / 2 + 70 - cfg::APPROACH_TARGET_MM) <= cfg::APPROACH_TOL_MM + 10);
     runL(pad(), 100);
     useDist = false; mechOn = false; qn = 0;

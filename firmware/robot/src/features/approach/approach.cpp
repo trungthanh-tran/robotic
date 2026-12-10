@@ -138,16 +138,20 @@ void assist(Cmd& c, const Tick& t) {
     bool there = err <= tol && err >= -tol;
     if (ph == APPROACH) {
       // line sensors near the mountain: once one side has crossed the line, finish squaring up first
-      bool squaring = false;
+      bool squaring = false, nearLine = false;
       if (HAS_LINE_SENSORS && !squared && d <= cfg::LINE_SQUARE_RANGE_MM) {
         lookAtLine(now);
         if (seenL && seenR) { squared = true; hal_log("approach: square on the line"); }
         else if (sideMs && now - sideMs > cfg::LINE_SQUARE_MS) { squared = true; hal_log("approach: could not square on the line"); }
-        else squaring = seenL || seenR;
+        else { squaring = seenL || seenR; nearLine = true; }
       }
-      if (squaring) { float vx = 0; squareUp(fmaxf(speedFor(err), cfg::APPROACH_MIN), vx, w); v = vx; }
+      // near the line: no faster than LINE_CREEP (the drive ramps down slowly: arriving faster, the
+      // first sensor runs past the line before the robot stops, and it ends askew)
+      float s = speedFor(err);
+      if (nearLine) { float cap = fmaxf(cfg::LINE_CREEP, cfg::APPROACH_MIN); s = s > cap ? cap : (s < -cap ? -cap : s); }
+      if (squaring) { float vx = 0; squareUp(fmaxf(s, cfg::APPROACH_MIN), vx, w); v = vx; }
       else if (there) { ph = HOLD; phaseMs = now; }
-      else v = speedFor(err);
+      else v = s;
     }
     if (ph == HOLD || ph == RELEASE) {                 // small corrections only
       if (!there) v = err > 0 ? cfg::APPROACH_MIN : -cfg::APPROACH_MIN;

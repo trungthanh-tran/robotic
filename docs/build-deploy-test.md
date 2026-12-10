@@ -134,6 +134,23 @@ E2E_VERBOSE=1 node sim/test/e2e/run.js # in thêm ghi chú: điểm, số đếm
 
 Mỗi kịch bản in `ok` hoặc `FAIL` kèm lý do; dòng cuối phải là `all scenarios passed`. Danh sách kịch bản và cách thêm kịch bản mới: [../sim/test/e2e/README.md](../sim/test/e2e/README.md).
 
+## 8. Đo và chọn giá trị cài đặt bằng trình mô phỏng (benchmark)
+
+`sim/test/bench/run.js` chạy trình mô phỏng ẩn (như e2e) với nhiều bộ giá trị cài đặt, đo từng bộ rồi xếp hạng. Hiện có bài đo **tự tới núi (R3)**: 18 lần thử ở 6 mặt núi, 3 khoảng cách, lệch ngang và lệch hướng khác nhau, nửa số lần dùng R3 + ↓ (mỗi Slot một bóng). Đo: bóng rơi đúng Slot, số lần thất bại, thời gian tới điểm nhả, sai số khoảng cách, vượt đích.
+
+```sh
+node sim/test/bench/run.js                                        # bảng mặc định: APPROACH_KP x APPROACH_MAX x APPROACH_SETTLE_MS
+node sim/test/bench/run.js APPROACH_KP=0.002,0.003 APPROACH_SETTLE_MS=150,300   # tự chọn giá trị (mọi tổ hợp)
+node sim/test/bench/run.js HAS_LINE_SENSORS=false,true            # so sánh có / không có linh kiện
+BENCH_JOBS=2 node sim/test/bench/run.js                           # số trình duyệt chạy cùng lúc (mặc định 4)
+```
+
+Bảng kết quả xếp bộ tốt nhất lên đầu, dòng `<- current` là giá trị đang dùng. Chỉ trang tạm bị sửa, repo không đổi; muốn dùng giá trị mới thì sửa **cả** `config.h` và `cfg` trong `sim/simulator.html`, rồi chạy lại bước 2 và bước 7.
+
+**Giới hạn:** trình mô phỏng không có quán tính và bánh không có vùng chết, nên **không** chọn được `APPROACH_MIN` (lực nhỏ nhất làm động cơ TT quay) hay độ mạnh khi chạm núi (`APPROACH_MAX`). Giá trị chọn bằng benchmark là điểm khởi đầu; kiểm tra lại trên robot thật.
+
+Kết quả lần đo 2026-12-10 (đã áp dụng): `APPROACH_KP` 0.002 → 0.003 và `APPROACH_SETTLE_MS` 300 → 150, mỗi lần tới núi nhanh hơn khoảng 0.5 s (3.08 s → 2.59 s), vẫn 0 lần thất bại. Có cảm biến vạch: 98 % bóng rơi đúng Slot (không có: 84 %, các lần trượt đều do robot đứng lệch hướng 5°).
+
 ## Tóm tắt: trước mỗi trận
 
 1. `bash firmware/test/run_all.sh --boards` → `ALL PASSED`.

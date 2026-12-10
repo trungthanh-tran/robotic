@@ -164,11 +164,11 @@ constexpr bool     IMU_INVERT        = false;   // true if the IMU is mounted up
 constexpr int16_t  APPROACH_RANGE_MM   = 600;    // only start if something is nearer than this
 constexpr int16_t  APPROACH_TARGET_MM  = 50;     // release distance: outlet over Slot 3 (simulator: <= 85)
 constexpr int16_t  APPROACH_TOL_MM     = 20;     // +- this counts as "at the target"
-constexpr float    APPROACH_KP         = 0.002f; // drive power per mm of error
+constexpr float    APPROACH_KP         = 0.003f; // drive power per mm of error (simulator sweep: sim/test/bench)
 constexpr float    APPROACH_MAX        = 0.45f;  // speed cap: never hit the mountain hard (about 0.3 m/s)
 constexpr float    APPROACH_MIN        = 0.15f;  // least power that still moves the robot (TT motors)
 constexpr float    APPROACH_OVERRIDE   = 0.5f;   // a stick moved further than this cancels the macro
-constexpr uint16_t APPROACH_SETTLE_MS  = 300;    // stand at the target this long before releasing
+constexpr uint16_t APPROACH_SETTLE_MS  = 150;    // stand at the target this long before releasing (simulator sweep; check on the robot)
 constexpr uint16_t APPROACH_TIMEOUT_MS = 4000;   // must reach the target (and settle) in this time
 constexpr uint16_t APPROACH_LOST_MS    = 200;    // bad or out-of-range readings this long = target lost
 constexpr uint16_t APPROACH_RELEASE_MS = 8000;   // release phase limit (12 balls at about 0.5 s)

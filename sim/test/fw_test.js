@@ -369,7 +369,7 @@ console.log('(separator)');
   runL(r3, 200); check(!fw.approach.onLine() && ph() === 1, 'line: distance mode');
   runL(r3, 6000);
   check(outOr === 2 && ph() === 4, 'line: distance mode released');
-  check(Math.abs(yL - yR) < 12, 'line: distance mode squared up');
+  check(Math.abs(yL - yR) < 12, 'line: distance mode squared up');   // needs the LINE_CREEP cap near the line (askew ~15 mm without it)
   check(Math.abs((yL + yR) / 2 + 70 - C.APPROACH_TARGET_MM) <= C.APPROACH_TOL_MM + 10, 'line: then at the release distance');
   runL(pad(), 100);
   useDist = false; mechOn = false; queue = []; lineBits = 0; dist = -1; C.HAS_LINE_SENSORS = false;

@@ -100,11 +100,11 @@ Khoảng cách tính từ cảm biến (mặt trước robot) tới thành núi.
 | `APPROACH_RANGE_MM` | 600 | Chỉ bắt đầu khi thấy vật gần hơn mức này |
 | `APPROACH_TARGET_MM` | 50 | Khoảng cách nhả bóng. Trên mô phỏng phải ≤ 85 để bóng rơi lên núi. |
 | `APPROACH_TOL_MM` | 20 | ± bao nhiêu thì coi là đã tới |
-| `APPROACH_KP` | 0.002 | Lực chạy theo sai số (mỗi mm). 0.002: còn 225 mm trở lên thì chạy tối đa. |
+| `APPROACH_KP` | 0.003 | Lực chạy theo sai số (mỗi mm). 0.003: còn 150 mm trở lên thì chạy tối đa. Chọn bằng bài đo trong trình mô phỏng (`sim/test/bench`): cùng với `APPROACH_SETTLE_MS` 150, mỗi lần tới núi nhanh hơn khoảng 0.5 s mà không vượt đích. 0.004 nhanh hơn chút nữa nhưng khi có cảm biến vạch robot dừng lệch trên vạch. Robot thật vượt đích hoặc rung khi tới gần: giảm về 0.002. |
 | `APPROACH_MAX` | 0.45 | Lực tối đa (≈ 0.3 m/s), không đâm mạnh vào núi |
 | `APPROACH_MIN` | 0.15 | Lực nhỏ nhất mà robot vẫn nhích được (động cơ TT) |
 | `APPROACH_OVERRIDE` | 0.5 | Đẩy cần quá mức này là huỷ macro |
-| `APPROACH_SETTLE_MS` | 300 | Đứng yên ở đích bao lâu rồi mới nhả |
+| `APPROACH_SETTLE_MS` | 150 | Đứng yên ở đích bao lâu rồi mới nhả. Trình mô phỏng không có quán tính nên chưa đo được giá trị thật: robot còn trôi khi bắt đầu nhả thì tăng lên 300. |
 | `APPROACH_TIMEOUT_MS` | 4000 | Phải tới đích trong thời gian này |
 | `APPROACH_LOST_MS` | 200 | Mất số đo liên tục bao lâu thì coi là mất mục tiêu |
 | `APPROACH_RELEASE_MS` | 8000 | Giới hạn thời gian nhả |
@@ -123,7 +123,7 @@ Macro không dùng tốc độ của profile và L1: luôn chạy theo các giá
 | `LINE_ACTIVE_LOW` | true | Chân ra của module ở mức LOW khi thấy vạch (vạch sáng trên sàn tối). Sân có vạch tối trên sàn sáng: đặt `false`. Chỉnh biến trở trên module ngay tại sân cho đèn báo chỉ sáng trên vạch. |
 | `LINE_EXP_ADDR` | 0x20 | ThingBot: địa chỉ I²C của module mở rộng PCF8574 nối 2 cảm biến vạch (PCF8574A: 0x38). Mega không dùng. |
 | `LINE_EXP_PIN` | {0, 1} | ThingBot: chân của module mở rộng cho cảm biến trái, phải |
-| `LINE_CREEP` | 0.20 | Lực bò tới vạch khi không có cảm biến khoảng cách. Nhỏ thì dừng chính xác hơn. |
+| `LINE_CREEP` | 0.20 | Lực bò tới vạch khi không có cảm biến khoảng cách. Có cảm biến khoảng cách thì đây cũng là tốc độ tối đa khi còn cách núi `LINE_SQUARE_RANGE_MM` mà chưa căn xong vạch (tới nhanh hơn thì robot dừng lệch trên vạch). Nhỏ thì dừng chính xác hơn. |
 | `LINE_SQUARE_MS` | 1500 | Một cảm biến thấy vạch, cảm biến kia phải thấy trong thời gian này, nếu không thì huỷ |
 | `LINE_SQUARE_RANGE_MM` | 150 | Có cảm biến khoảng cách: chỉ xoay vuông góc khi cách núi dưới mức này (để không bám nhầm vạch khác trên đường đi) |
 | `LINE_PIVOT` | 2.0 | (nửa chiều dài cơ sở + nửa chiều rộng vệt bánh) / (nửa khoảng cách hai cảm biến). Robot xoay quanh cảm biến đã thấy vạch. Sau khi xoay, góc đã thấy vạch bị lùi ra sau vạch: giảm. Góc đó vẫn trượt qua vạch: tăng. |

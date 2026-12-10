@@ -234,8 +234,8 @@ const cfg = {
   DIST_MAX_MM: 2000,                     // distance readings above this are "nothing in range"
   // approach: hold R3 = drive to the mountain, release the target colour (needs HAS_DISTANCE)
   APPROACH_RANGE_MM: 600, APPROACH_TARGET_MM: 50, APPROACH_TOL_MM: 20,   // start range, release distance (simulator: <= 85), +-
-  APPROACH_KP: 0.002, APPROACH_MAX: 0.45, APPROACH_MIN: 0.15,            // power per mm of error, speed cap, least power
-  APPROACH_OVERRIDE: 0.5, APPROACH_SETTLE_MS: 300, APPROACH_TIMEOUT_MS: 4000,
+  APPROACH_KP: 0.003, APPROACH_MAX: 0.45, APPROACH_MIN: 0.15,            // power per mm of error, speed cap, least power
+  APPROACH_OVERRIDE: 0.5, APPROACH_SETTLE_MS: 150, APPROACH_TIMEOUT_MS: 4000,
   APPROACH_LOST_MS: 200, APPROACH_RELEASE_MS: 8000,
   // slot steps (R3 held + D-pad DOWN): one ball from SLOT1, one from SLOT2, the rest from APPROACH_TARGET_MM
   // (simulator landing: Slot 3 up to 85 mm, Slot 2 85-120 mm, Slot 1 120-190 mm)
@@ -964,16 +964,20 @@ const approach = {
       const there = err <= tol && err >= -tol;
       if (this.phase === APPROACH_APPROACH) {
         // line sensors near the mountain: once one side has crossed the line, finish squaring up first
-        let squaring = false;
+        let squaring = false, nearLine = false;
         if (cfg.HAS_LINE_SENSORS && !this.squared && d <= cfg.LINE_SQUARE_RANGE_MM) {
           this.lookAtLine(now);
           if (this.seenL && this.seenR) { this.squared = true; hal_log('approach: square on the line'); }
           else if (this.sideMs && now - this.sideMs > cfg.LINE_SQUARE_MS) { this.squared = true; hal_log('approach: could not square on the line'); }
-          else squaring = this.seenL || this.seenR;
+          else { squaring = this.seenL || this.seenR; nearLine = true; }
         }
-        if (squaring) [v, w] = this.squareUp(Math.max(this.speedFor(err), cfg.APPROACH_MIN));
+        // near the line: no faster than LINE_CREEP (the drive ramps down slowly: arriving faster, the
+        // first sensor runs past the line before the robot stops, and it ends askew)
+        let s = this.speedFor(err);
+        if (nearLine) { const cap = Math.max(cfg.LINE_CREEP, cfg.APPROACH_MIN); s = clampf(s, -cap, cap); }
+        if (squaring) [v, w] = this.squareUp(Math.max(s, cfg.APPROACH_MIN));
         else if (there) { this.phase = APPROACH_HOLD; this.phaseMs = now; }
-        else v = this.speedFor(err);
+        else v = s;
       }
       if (this.phase === APPROACH_HOLD || this.phase === APPROACH_RELEASE) {   // small corrections only
         if (!there) v = err > 0 ? cfg.APPROACH_MIN : -cfg.APPROACH_MIN;
@@ -1971,6 +1975,12 @@ $('btnExport').onclick = async () => {
 // test hook: advance the simulation without a browser frame loop
 window.__sim = { step(sec) { for (let i = 0; i < sec * 240; i++) simStep(1 / 240); render(); hud(); }, start: startMatch,
   feed(col) { if (!S.r.throat) { S.r.throat = col; S.r.throatT = 0; } },   // a ball arrives at the intake sensor
+  // benchmarks (sim/test/bench): put the robot somewhere (heading in degrees, 0 = up), clear balls
+  // around a point, empty a mountain's slots
+  place(x, y, hDeg) { Object.assign(S.r, { x, y, h: hDeg * Math.PI / 180, vf: 0, vr: 0, w: 0 }); },
+  clearBalls(x, y, r) { S.balls = S.balls.filter(b => Math.hypot(b.x - x, b.y - y) > r); },
+  emptyMountain(m) { MTN[m].slots = [[], [], []]; },
+  robotHalf: RH,
   state: () => ({ phase: S.phase, phaseT: S.phaseT, clockMs: Math.round(S.clockMs),
     robot: { x: Math.round(S.r.x), y: Math.round(S.r.y), h: S.r.h * 180 / Math.PI, hopper: S.r.hopper.slice(), throat: S.r.throat, lift: Math.round(S.r.lift), onBar: !!S.r.onBar,
       barS: S.r.onBar ? Math.round(S.r.onBar.s) : null, dist: frontDistance(), armDeg: S.r.armDeg, flag: S.r.flag,
