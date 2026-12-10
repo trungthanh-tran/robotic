@@ -115,7 +115,7 @@ Các nút này giả lập sự cố để xem robot xử lý thế nào (so v�
 | **Nút SW (menu)** | nút trên board | trước trận: nhấn nhanh = mục tiếp theo, giữ 0.7 s = đổi giá trị |
 
 ### Bật/tắt linh kiện (mục **Linh kiện của robot**)
-Trong tab **Trận đấu**, mở mục **Linh kiện của robot (bật/tắt cảm biến)**: mỗi ô là một cờ `HAS_*` của chương trình robot (giống `config.h`). Tích / bỏ tích là robot nạp lại chương trình ngay (như khởi động lại). Mục ghi **đề xuất** là cảm biến chưa có trên robot thật (cảm biến khoảng cách thứ hai, đo dòng INA219, vạch trên thanh): thử ở đây trước khi mua. Bật vạch trên thanh thì sân vẽ thêm vạch trên các thanh leo. Chi tiết từng cảm biến: [sensors.md](sensors.md).
+Trong tab **Trận đấu**, mở mục **Linh kiện của robot (bật/tắt cảm biến)**: có **mọi** cờ `HAS_*` của `config.h`, mỗi ô một linh kiện. Tích / bỏ tích là robot nạp lại chương trình ngay (như khởi động lại). Nhãn **đã chọn** = `config.h` là 1; **chờ quyết định** = đội chưa quyết định lắp (quyết định sau khi thử ở đây và hỏi BTC); **mới** = cảm biến đề xuất chưa chạy trên phần cứng (cảm biến khoảng cách thứ hai, đo dòng INA219, vạch trên thanh). Nút nhanh: **Bật tất cả**, **Như config.h (robot thật)**, **Mặc định trình mô phỏng**. Bật vạch trên thanh thì sân vẽ thêm vạch trên các thanh leo. Chi tiết từng cảm biến: [sensors.md](sensors.md).
 
 ### Sửa chương trình ngay trong trang (tab **Mã robot**)
 - Ô lớn là chương trình robot (JavaScript, cùng tên với firmware C++). Sửa rồi bấm **Nạp vào robot** (Ctrl+S): robot khởi động lại với mã mới. Lỗi cú pháp hiện ngay dưới nút.

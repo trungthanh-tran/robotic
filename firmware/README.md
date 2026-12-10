@@ -62,7 +62,7 @@ Mỗi hàm `hal_*` gọi sang hàm cùng tên của board đang chọn (`board()
 
 Trình mô phỏng có cùng các hàm `hal_*` bằng JavaScript (`HAL_NAMES` trong `sim/simulator.html`).
 
-**Thêm một linh kiện tuỳ chọn mới:** (1) `board.h`: hàm ảo có giá trị "không lắp"; (2) `hal.h` + `hal.cpp`: hàm `hal_*` gọi sang; (3) cờ `HAS_*` mặc định 0 trong `config.h`; (4) cài trong từng file board (Mega: chân trong `mega.cpp`; ThingBot: hết GPIO, dùng PCF8574 ở cổng I²C); (5) trình mô phỏng: thêm tên vào **cuối** `HAL_NAMES` / `HAL_VALUES` và vào **cuối** danh sách `names` + đối số `boot()` trong `sim/test/fw_test.js` (thứ tự phải khớp); (6) cập nhật bảng trên.
+**Thêm một linh kiện tuỳ chọn mới:** (1) `board.h`: hàm ảo có giá trị "không lắp"; (2) `hal.h` + `hal.cpp`: hàm `hal_*` gọi sang; (3) cờ `HAS_*` mặc định 0 trong `config.h`; (4) cài trong từng file board (Mega: chân trong `mega.cpp`; ThingBot: hết GPIO, dùng PCF8574 ở cổng I²C); (5) trình mô phỏng: thêm tên vào **cuối** `HAL_NAMES` / `HAL_VALUES` và vào **cuối** danh sách `names` + đối số `boot()` trong `sim/test/fw_test.js` (thứ tự phải khớp); (6) thêm cờ vào `cfg` và vào danh sách `PARTS` (mục **Linh kiện của robot**) của `sim/simulator.html`, `fw_test.js` kiểm tra danh sách khớp `config.h`; (7) cập nhật bảng trên.
 
 ## Nạp code lên Arduino Mega
 

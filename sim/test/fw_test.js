@@ -1242,4 +1242,24 @@ console.log('(separator)');
   check(0.15 + 0.8 + 0.3 < C.WINCH_STALL_A && 0.15 + 0.8 + 2 > C.WINCH_STALL_A, 'stall: simulated currents straddle WINCH_STALL_A');
 }
 
+// ---- parts panel (sim/simulator.html): every HAS_* part of config.h, chosen = config.h 1 ----
+{
+  console.log('parts panel: every part of config.h');
+  const cfgH = fs.readFileSync(path.join(__dirname, '..', '..', 'firmware', 'robot', 'config.h'), 'utf8');
+  const flags = [...cfgH.matchAll(/#define (HAS_[A-Z0-9_]+)\s+(\d)/g)].map(m => [m[1], +m[2]]);
+  const list = main.match(/const PARTS = \[([\s\S]*?)\n\];/)[1];
+  const parts = {};
+  for (const m of list.matchAll(/\['(HAS_[A-Z0-9_]+)'(.*)\],?$/gm)) {
+    const nums = (m[2].match(/'\s*((?:,\s*\d\s*)*)$/) || [, ''])[1].split(',').map(x => x.trim()).filter(Boolean);
+    parts[m[1]] = +(nums[1] || 0);   // [flag, name, what, new, config.h default]
+  }
+  check(flags.length >= 13, 'parts: config.h flags found (' + flags.length + ')');
+  for (const [k, def] of flags) {
+    check(k in parts, 'parts: ' + k + ' is in the parts panel');
+    check(parts[k] === def, 'parts: ' + k + ' marked ' + (def ? 'chosen' : 'pending') + ' as config.h (' + def + ')');
+    check(typeof fw.cfg[k] === 'boolean', 'parts: ' + k + ' is a true/false setting in the program (the panel can switch it)');
+  }
+  check(Object.keys(parts).length === flags.length, 'parts: no part the firmware does not have');
+}
+
 console.log(fails ? fails + ' FAILED' : 'all checks passed'); process.exit(fails ? 1 : 0);

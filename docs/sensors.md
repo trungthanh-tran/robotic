@@ -10,21 +10,23 @@ Mọi cảm biến tuỳ chọn đều có cờ `HAS_*` trong `firmware/robot/co
 
 | Cảm biến | Cờ | Robot làm gì với nó | Trạng thái |
 |---|---|---|---|
-| Cảm biến màu TCS34725 ở cổ hút | `HAS_COLOUR_SENSOR` | Lọc màu khi hút, nhả đúng màu, đếm bóng | Có sẵn (mặc định 1) |
-| Công tắc trong móc leo | `HAS_HOOK_SWITCH` | Tời chỉ kéo khi móc đã vào thanh; tự leo dừng khi móc tuột | Có sẵn (mặc định 1) |
-| Cảm biến tia IR ở miệng phễu | `HAS_HOPPER_BEAM` | Đếm bóng chính xác | Tuỳ chọn |
-| Cảm biến khoảng cách VL53L0X phía trước | `HAS_DISTANCE` | Giữ R3: tự tới núi, dừng đúng khoảng cách, nhả bóng; nhả theo bậc | Tuỳ chọn |
-| Hai cảm biến vạch IR dưới góc trước | `HAS_LINE_SENSORS` | R3 căn thẳng theo vạch trước núi | Tuỳ chọn |
-| Con quay MPU6050 | `HAS_IMU` | Lái theo sân, giữ hướng, tự leo chờ hết đung đưa | Tuỳ chọn |
-| Công tắc đỉnh cột leo | `HAS_LIFT_LIMIT` | Tời dừng ở đỉnh | Tuỳ chọn |
-| Công tắc cuối thanh | `HAS_TRAVERSE_END` | Trượt dừng ở cuối thanh | Tuỳ chọn |
-| Màn hình OLED | `HAS_DISPLAY` | 4 dòng trạng thái | Tuỳ chọn |
-| Cầu phân áp đo pin (chỉ Mega) | `HAS_BATTERY_SENSE` | Đo pin, cảnh báo pin yếu | Tuỳ chọn |
-| **Cảm biến khoảng cách thứ hai** VL53L0X | `HAS_DISTANCE2` | R3 tự **xoay vuông góc** với mặt núi trước khi nhả | **Đề xuất** |
-| **Mạch đo dòng và áp** INA219 | `HAS_POWER_MONITOR` | Đo pin (cả ThingBot); **tời kẹt thì tự dừng** | **Đề xuất** |
-| **Cảm biến vạch trên móc** + vạch dán trên thanh | `HAS_BAR_MARK` | Tự leo **dừng ngay khi móc vào vùng Nước** | **Đề xuất** |
+| Cảm biến màu TCS34725 ở cổ hút | `HAS_COLOUR_SENSOR` | Lọc màu khi hút, nhả đúng màu, đếm bóng | **Đã chọn** (`config.h` 1) |
+| Công tắc trong móc leo | `HAS_HOOK_SWITCH` | Tời chỉ kéo khi móc đã vào thanh; tự leo dừng khi móc tuột | **Đã chọn** (`config.h` 1) |
+| Cảm biến tia IR ở miệng phễu | `HAS_HOPPER_BEAM` | Đếm bóng chính xác | Chờ quyết định |
+| Cảm biến khoảng cách VL53L0X phía trước | `HAS_DISTANCE` | Giữ R3: tự tới núi, dừng đúng khoảng cách, nhả bóng; nhả theo bậc | Chờ quyết định |
+| Hai cảm biến vạch IR dưới góc trước | `HAS_LINE_SENSORS` | R3 căn thẳng theo vạch trước núi | Chờ quyết định |
+| Con quay MPU6050 | `HAS_IMU` | Lái theo sân, giữ hướng, tự leo chờ hết đung đưa | Chờ quyết định |
+| Công tắc đỉnh cột leo | `HAS_LIFT_LIMIT` | Tời dừng ở đỉnh | Chờ quyết định |
+| Công tắc cuối thanh | `HAS_TRAVERSE_END` | Trượt dừng ở cuối thanh | Chờ quyết định |
+| Màn hình OLED | `HAS_DISPLAY` | 4 dòng trạng thái | Chờ quyết định |
+| Cầu phân áp đo pin (chỉ Mega) | `HAS_BATTERY_SENSE` | Đo pin, cảnh báo pin yếu | Chờ quyết định |
+| **Cảm biến khoảng cách thứ hai** VL53L0X | `HAS_DISTANCE2` | R3 tự **xoay vuông góc** với mặt núi trước khi nhả | Chờ quyết định · **mới** |
+| **Mạch đo dòng và áp** INA219 | `HAS_POWER_MONITOR` | Đo pin (cả ThingBot); **tời kẹt thì tự dừng** | Chờ quyết định · **mới** |
+| **Cảm biến vạch trên móc** + vạch dán trên thanh | `HAS_BAR_MARK` | Tự leo **dừng ngay khi móc vào vùng Nước** | Chờ quyết định · **mới** |
 
-Ba cảm biến **đề xuất** đã có đủ code (firmware, trình mô phỏng, test) nhưng **chưa từng chạy trên phần cứng thật**.
+**Chưa quyết định lắp linh kiện nào ngoài hai cái đã chọn.** Đội quyết định sau khi (1) thử trong trình mô phỏng (mục 4) và (2) hỏi BTC linh kiện đó có được phép không (câu hỏi trong `MEMORY.md`). Quyết định xong thì đặt cờ trong `config.h` thành 1: mục đó tự chuyển sang **đã chọn** trong trình mô phỏng.
+
+Ba cảm biến **mới** (đề xuất) đã có đủ code (firmware, trình mô phỏng, test) nhưng **chưa từng chạy trên phần cứng thật**.
 
 ## 2. Nên lắp cái nào trước
 
@@ -109,12 +111,17 @@ Lý do: robot lệch 5° so với mặt núi thì bóng rơi hụt xuống Slot 
 Trình mô phỏng có **đủ mọi cảm biến**; chương trình robot quyết định dùng cái nào (`cfg.HAS_*`, giống `config.h`).
 
 1. Mở `sim/index.html`, tab **Trận đấu**, mở mục **Linh kiện của robot (bật/tắt cảm biến)**.
-2. Tích hoặc bỏ tích từng linh kiện. Ba mục có nhãn **đề xuất** là các cảm biến ở mục 3. Robot nạp lại chương trình ngay (như khởi động lại).
-3. Chơi thử:
+2. Mục này có **mọi** linh kiện tuỳ chọn của `config.h`. Nhãn: **đã chọn** (`config.h` là 1), **chờ quyết định** (chưa quyết định lắp), **mới** (ba cảm biến ở mục 3, chưa chạy trên phần cứng).
+3. Tích hoặc bỏ tích từng linh kiện; robot nạp lại chương trình ngay (như khởi động lại). Ba nút nhanh:
+   - **Bật tất cả**: robot có mọi linh kiện, để xem tất cả cùng chạy.
+   - **Như config.h (robot thật)**: chỉ các linh kiện đã chọn, giống robot đang có.
+   - **Mặc định trình mô phỏng**: như khi mới mở trang.
+   So sánh "Như config.h" với "Bật tất cả" (hoặc bật từng cái) để thấy mỗi linh kiện đem lại gì.
+4. Chơi thử:
    - `HAS_DISTANCE2`: đứng **lệch** trước núi, giữ R3 (phím <kbd>X</kbd>): robot xoay thẳng rồi mới nhả.
    - `HAS_POWER_MONITOR`: ô **Leo** hiện dòng điện (A). Leo bằng tay, giữ ↑ quá đỉnh: tời dừng khi dòng vượt 2 A. Bỏ tích **Công tắc đỉnh cột leo** để thấy rõ (có công tắc đỉnh thì tời dừng trước khi kẹt).
    - `HAS_BAR_MARK`: vạch trắng hiện trên mỗi thanh leo. Tự leo (START trong chế độ leo) dừng ở vạch.
-4. Muốn đo bằng số: `node sim/test/bench/run.js HAS_DISTANCE2=false,true` ([build-deploy-test.md](build-deploy-test.md) mục 8). Kịch bản chạy cả trận với ba cảm biến đề xuất: `node sim/test/e2e/run.js sensors`.
+5. Muốn đo bằng số: `node sim/test/bench/run.js HAS_DISTANCE2=false,true` ([build-deploy-test.md](build-deploy-test.md) mục 8). Kịch bản chạy cả trận với ba cảm biến đề xuất: `node sim/test/e2e/run.js sensors`.
 
 Tích trong trang chỉ đổi chương trình trong trình duyệt. Robot thật dùng `config.h`.
 

@@ -42,7 +42,7 @@ button.go{background:var(--yel);color:#1a1300;border-color:var(--yel)}
 .chip{background:#0e1640;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 .chip small{display:block;color:var(--dim);font-size:13px}
 .parts{display:grid;gap:6px;margin-top:6px}.parts label{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;align-items:start;cursor:pointer}
-.parts small{grid-column:2;color:var(--dim);font-size:12px}.parts b.sug{color:#ffde00;font-size:11px;margin-left:6px}
+.parts small{grid-column:2;color:var(--dim);font-size:12px}.parts b.sug{color:#ffde00;font-size:11px;margin-left:6px}.parts b.fit{color:#7ee787;font-size:11px;margin-left:6px}.parts b.new{color:#79c0ff;font-size:11px;margin-left:6px}
 .chip span{font-weight:700;font-variant-numeric:tabular-nums}
 .chip.oled pre{margin:4px 0 0;padding:6px 8px;background:#000;color:#7fd7ff;font:13px/1.35 ui-monospace,Consolas,monospace;border-radius:4px;white-space:pre}
 .dot{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-right:6px}
@@ -114,7 +114,8 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
         <div class="chip oled"><small>Màn hình robot (HAS_DISPLAY)</small><pre id="oled"></pre></div>
       </div>
       <details id="parts"><summary>Linh kiện của robot (bật/tắt cảm biến)</summary>
-        <p class="msg">Bật hoặc tắt từng linh kiện tuỳ chọn trong chương trình robot (<code>cfg.HAS_…</code>, giống <code>config.h</code>); robot nạp lại chương trình ngay (như khởi động lại). Mục <b style="color:#ffde00">đề xuất</b> là cảm biến chưa có trên robot thật: thử ở đây trước khi mua. Chi tiết: <code>docs/sensors.md</code>.</p>
+        <p class="msg">Bật hoặc tắt từng linh kiện tuỳ chọn trong chương trình robot (<code>cfg.HAS_…</code>, giống <code>config.h</code>); robot nạp lại chương trình ngay (như khởi động lại). Có <b>mọi</b> linh kiện tuỳ chọn. <b style="color:#7ee787">đã chọn</b> = bật trong <code>config.h</code> (robot thật có); <b style="color:#ffde00">chờ quyết định</b> = chưa quyết định lắp: thử ở đây, hỏi BTC, rồi mới chọn; <b style="color:#79c0ff">mới</b> = cảm biến đề xuất, chưa chạy trên phần cứng. Chi tiết: <code>docs/sensors.md</code>.</p>
+        <div class="row" id="partPresets"><button data-p="all">Bật tất cả</button><button data-p="config">Như config.h (robot thật)</button><button data-p="sim">Mặc định trình mô phỏng</button></div>
         <div class="parts" id="partList"></div>
       </details>
       <details open><summary>Điều khiển (bàn phím / PS2 / tay cầm USB)</summary>
@@ -234,6 +235,7 @@ const cfg = {
   HAS_IMU: false,                        // yaw sensor (the simulator has one: set true to try)
   HAS_DISTANCE: true,                    // front distance sensor: the simulator has one (config.h default is 0 until it is fitted)
   HAS_DISPLAY: true,                     // status screen: the simulator shows it under the field (config.h default is 0)
+  HAS_BATTERY_SENSE: true,               // battery divider (Mega A0): the simulator board has one (config.h default is 0); off = no battery reading unless HAS_POWER_MONITOR
   DISPLAY_MS: 100,                       // one screen row every DISPLAY_MS
   // settings menu on the board's button (before the match): short press = next item, long press = change it
   MENU_DEBOUNCE_MS: 40, MENU_LONG_MS: 700, MENU_SHOW_MS: 15000,
@@ -1421,7 +1423,7 @@ const hal = {
   hal_colourOk: () => !colourBroken,                         // "Hỏng cảm biến màu" button: the sensor stops answering
   hal_hookSwitch: () => hookContact() !== null,
   hal_hopperBeam: () => S.r.beamT > 0 || S.r.ejectT > 0.09,   // blocked while a ball crosses into or out of the hopper
-  hal_batteryVolts: () => batteryVolts(),   // the simulator board has a divider (like HAS_BATTERY_SENSE 1) / power monitor
+  hal_batteryVolts: () => (fwCfg && (fwCfg.HAS_BATTERY_SENSE === false && !fwCfg.HAS_POWER_MONITOR)) ? -1 : batteryVolts(),   // divider (HAS_BATTERY_SENSE) or power monitor
   hal_headingDeg: () => { const d = ((S.r.h + S.r.swing) * 180 / Math.PI) % 360; return d > 180 ? d - 360 : (d < -180 ? d + 360 : d); },   // yaw, + = clockwise
   // front distance: one sensor in the middle, or (the program's cfg.HAS_DISTANCE2) two, DIST2_HALF mm either side
   hal_distanceMm: () => frontDistance(fwCfg && fwCfg.HAS_DISTANCE2 ? -DIST2_HALF : 0),
@@ -1966,9 +1968,11 @@ document.querySelectorAll('.tbtns button').forEach(b => {
 // ===================== parts panel: optional parts (cfg.HAS_*) on / off =====================
 // The simulator board has every part; the robot program decides which ones it uses (cfg.HAS_*,
 // like config.h). Toggling one edits the program in the code tab and flashes it.
+// every HAS_* flag of config.h: [flag, name, what it does, new (suggested, never run on hardware), config.h default]
+// The team decides what to fit after trying it here and asking the organisers; only config.h 1 counts as chosen.
 const PARTS = [
-  ['HAS_COLOUR_SENSOR', 'Cảm biến màu ở cổ hút (TCS34725)', 'lọc màu khi hút, nhả đúng màu'],
-  ['HAS_HOOK_SWITCH', 'Công tắc trong móc leo', 'tời chỉ kéo khi móc đã vào thanh'],
+  ['HAS_COLOUR_SENSOR', 'Cảm biến màu ở cổ hút (TCS34725)', 'lọc màu khi hút, nhả đúng màu', 0, 1],
+  ['HAS_HOOK_SWITCH', 'Công tắc trong móc leo', 'tời chỉ kéo khi móc đã vào thanh', 0, 1],
   ['HAS_HOPPER_BEAM', 'Cảm biến tia ở miệng phễu', 'đếm bóng chính xác'],
   ['HAS_DISTANCE', 'Cảm biến khoảng cách phía trước (VL53L0X)', 'R3 tự tới núi và nhả bóng'],
   ['HAS_DISTANCE2', 'Cảm biến khoảng cách thứ hai (VL53L0X)', 'R3 tự xoay vuông góc với mặt núi (cần cảm biến thứ nhất)', 1],
@@ -1979,21 +1983,35 @@ const PARTS = [
   ['HAS_POWER_MONITOR', 'Đo dòng và áp pin (INA219)', 'đo pin cả trên ThingBot; tời kẹt thì tự dừng', 1],
   ['HAS_BAR_MARK', 'Cảm biến vạch trên móc + vạch dán trên thanh', 'tự leo dừng ngay khi móc vào vùng Nước', 1],
   ['HAS_DISPLAY', 'Màn hình trạng thái (OLED)', '4 dòng trạng thái dưới sân'],
+  ['HAS_BATTERY_SENSE', 'Cầu phân áp đo pin (chỉ Mega)', 'đo pin, cảnh báo pin yếu (tắt cả cái này lẫn INA219: robot không biết pin)'],
 ];
 function partOn(src, k) { const m = new RegExp('\\b' + k + ': (true|false)').exec(src); return m ? m[1] === 'true' : null; }
 function renderParts() {
   const src = codeEl.value;
-  $('partList').innerHTML = PARTS.map(([k, name, what, sug]) => {
+  $('partList').innerHTML = PARTS.map(([k, name, what, isNew, fitted]) => {
     const on = partOn(src, k);
     return '<label><input type="checkbox" data-k="' + k + '"' + (on ? ' checked' : '') + (on === null ? ' disabled' : '') + '>' +
-      '<span>' + name + (sug ? '<b class="sug">đề xuất</b>' : '') + '</span><small><code>' + k + '</code>: ' + what + '</small></label>';
+      '<span>' + name + (fitted ? '<b class="fit">đã chọn</b>' : '<b class="sug">chờ quyết định</b>') + (isNew ? '<b class="new">mới</b>' : '') +
+      '</span><small><code>' + k + '</code>: ' + what + '</small></label>';
   }).join('');
 }
+function setPart(src, k, on) { return src.replace(new RegExp('(\\b' + k + ': )(true|false)'), '$1' + (on ? 'true' : 'false')); }
 $('partList').addEventListener('change', e => {
   const k = e.target.dataset && e.target.dataset.k;
   if (!k) return;
-  codeEl.value = codeEl.value.replace(new RegExp('(\\b' + k + ': )(true|false)'), '$1' + (e.target.checked ? 'true' : 'false'));
+  codeEl.value = setPart(codeEl.value, k, e.target.checked);
   doFlash(); renderParts();
+});
+// presets: every part on / as config.h (the real robot) / as the simulator's default program; one reflash
+$('partPresets').addEventListener('click', e => {
+  const p = e.target.dataset && e.target.dataset.p;
+  if (!p) return;
+  let src = codeEl.value;
+  for (const [k, , , , fitted] of PARTS) {
+    const on = p === 'all' ? true : p === 'config' ? !!fitted : partOn(DEFAULT_FW, k);
+    if (on !== null) src = setPart(src, k, on);
+  }
+  codeEl.value = src; doFlash(); renderParts();
 });
 
 // ===================== code panel: flash, undo, Claude, export =====================
