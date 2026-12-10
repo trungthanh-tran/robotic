@@ -215,6 +215,7 @@ const cfg = {
   ARM_TRIM_DEG: 2, ARM_TRIM_MAX: 12, ARM_LOWERED: 60,
   // intake and colour sorting
   INTAKE_IN: 1.0, INTAKE_RELEASE: -0.40, INTAKE_REJECT: -1.0, INTAKE_KEEP: 0.5,
+  INTAKE_SORT_REJECT: -1.0,              // automatic wrong-colour reject (-1.0 .. -0.3): gentler = the ball lands closer
   REJECT_MS: 300, HOPPER_CAP: 12, RELEASE_MS_PER_BALL: 250,
   GATE_CLOSED: 0, GATE_OPEN: 70, KEEP_MS: 250, FEED_TIMEOUT_MS: 900, JAM_MS: 1500,
   BALL_PASS_MS: 130,                     // one ball in front of the sensor while pulling in (touching same-colour balls); 0 = off
@@ -679,7 +680,7 @@ const intake = {
         if (!wanted || this.total() >= cfg.HOPPER_CAP) this.rejectUntil = now + cfg.REJECT_MS;   // wrong colour or full
       }
       if (this.total() >= cfg.HOPPER_CAP) this.on = false;
-      if (this.rejectUntil > now) roller = cfg.INTAKE_REJECT;
+      if (this.rejectUntil > now) roller = cfg.INTAKE_SORT_REJECT;
       else if (c.spit) roller = cfg.INTAKE_REJECT;
       else if (this.on) roller = cfg.INTAKE_IN;
     }
@@ -1727,11 +1728,13 @@ function stepRobot(dt) {
   }
 }
 
+const SPIT_MM_S = 500;     // a ball spat out of the intake mouth at full reverse
 function outlet(col) {
-  // gate closed (spitting out a wrong colour while collecting): out of the intake mouth at the floor, fast;
+  // gate closed (spitting out a wrong colour while collecting): out of the intake mouth at the floor, as fast
+  // as the roller turns (500 mm/s at full reverse: a guess, to be measured on the robot);
   // gate open (release): the gate's flap sends it up the chute: onto a mountain, or onto the floor ahead
   const r = S.r, f = fwd(r.h);
-  if (r.gate <= 35) { const [x, y] = world(r, RH + 40, 0); addFloorBall(x, y, f[0] * 500, f[1] * 500, col); return; }
+  if (r.gate <= 35) { const [x, y] = world(r, RH + 40, 0); addFloorBall(x, y, f[0] * SPIT_MM_S * Math.abs(r.roller), f[1] * SPIT_MM_S * Math.abs(r.roller), col); return; }
   const w = r.lift < LIFT_OFF ? wallAhead(r) : null;
   const res = RampModel.land(RAMP, w ? w.dist : Infinity, w ? w.cosA : 1);
   if (w && res.slot && dropOnMountain(w.m, col, res.slot - 1)) return;

@@ -94,7 +94,13 @@ constexpr float ARM_LOWERED  = 60.0f;   // below this the speed cap applies
 // ---- Intake roller (SG90 360) + hopper gate (SG90 180) ---------------------
 constexpr float   INTAKE_IN      = 1.0f;
 constexpr float   INTAKE_RELEASE = -0.40f;  // gentle, Fire Zone has no walls
-constexpr float   INTAKE_REJECT  = -1.0f;
+constexpr float   INTAKE_REJECT  = -1.0f;   // reverse: manual spit (square), jam clearing
+// Reverse power for the automatic reject of a wrong-colour ball while collecting. Full power fires the ball
+// ahead of the robot, which meets it again and pushes it on (in the simulator, about 500 mm/s at -1.0: that
+// carries greens into the Fire Zones). Gentler (e.g. -0.5) drops it just in front. Measure on the robot: a
+// rejected ball should travel less than 30 cm and still leave the intake every time (raise REJECT_MS if not).
+constexpr float   INTAKE_SORT_REJECT = -1.0f;
+static_assert(INTAKE_SORT_REJECT <= -0.3f && INTAKE_SORT_REJECT >= -1.0f, "INTAKE_SORT_REJECT: -1.0 .. -0.3 (too weak and the ball stays in)");
 constexpr uint16_t REJECT_MS     = 300;     // spit a wrong-colour ball
 constexpr uint8_t  HOPPER_CAP    = 12;
 constexpr uint16_t RELEASE_MS_PER_BALL = 250;

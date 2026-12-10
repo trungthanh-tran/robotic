@@ -11,7 +11,7 @@ Cột "Kiểm chứng":
 
 | Tình huống | Robot làm gì | Kiểm chứng |
 |---|---|---|
-| Hút phải bóng sai màu | Roller quay ngược 0.3 s (`REJECT_MS`), nhổ bóng ra. Không đếm. | Test |
+| Hút phải bóng sai màu | Roller quay ngược 0.3 s (`REJECT_MS`) với lực `INTAKE_SORT_REJECT`, nhổ bóng ra. Không đếm. | Test |
 | Phễu đầy (`HOPPER_CAP`) | Tự tắt hút, nhổ bóng tiếp theo ra, rung nhẹ báo đầy. | Test |
 | Cảm biến đọc ra màu lạ (`UNKNOWN`) | Khi hút có lọc màu: coi là sai màu, nhổ ra. Khi gom hết: đếm như bóng cam. | Test |
 | Giữ R2 nhưng phễu không còn bóng đúng màu | Đưa từng bóng qua cảm biến, kéo bóng sai màu vào lại. Sau khi mọi bóng đều bị giữ lại một vòng thì dừng. Không nhả nhầm. | Test |

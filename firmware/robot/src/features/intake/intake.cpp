@@ -375,7 +375,7 @@ void update(const Cmd& c, const Tick& t) {
       if (!wanted || total() >= cfg::HOPPER_CAP) rejectUntil = now + cfg::REJECT_MS;   // wrong colour or full
     }
     if (total() >= cfg::HOPPER_CAP) isOn = false;
-    if ((int32_t)(rejectUntil - now) > 0) roller = cfg::INTAKE_REJECT;
+    if ((int32_t)(rejectUntil - now) > 0) roller = cfg::INTAKE_SORT_REJECT;
     else if (c.spit) roller = cfg::INTAKE_REJECT;
     else if (isOn) roller = cfg::INTAKE_IN;
   }

@@ -56,7 +56,14 @@ console.log('failsafe');
 run(pad(0, 1), 200, false); check(motor.every(m => m === 0) && st().failsafe, 'failsafe'); run(pad(), 100);
 console.log('sorting at intake');
 tap(B.R1); ball = 1; run(pad(), 60); ball = 0; run(pad(), 60); check(st().nOrange === 1, 'took orange');
-ball = 2; run(pad(), 60); check(sS[1] === fw.cfg.INTAKE_REJECT, 'rejects green'); ball = 0; run(pad(), 400);
+ball = 2; run(pad(), 60); check(sS[1] === fw.cfg.INTAKE_SORT_REJECT, 'rejects green'); ball = 0; run(pad(), 400);
+{ // a gentler automatic reject: only the sorting reject changes, the manual spit (square) stays at INTAKE_REJECT
+  const keep = fw.cfg.INTAKE_SORT_REJECT; fw.cfg.INTAKE_SORT_REJECT = -0.5;
+  ball = 2; run(pad(), 60); check(sS[1] === -0.5, 'gentle reject: green spat at INTAKE_SORT_REJECT'); ball = 0; run(pad(), 400);
+  check(st().nGreen === 0 && sS[1] === fw.cfg.INTAKE_IN, 'gentle reject: green not counted, intake pulls in again');
+  run(pad(0, 0, 0, B.SQU), 60); check(sS[1] === fw.cfg.INTAKE_REJECT, 'gentle reject: manual spit still at INTAKE_REJECT'); run(pad(), 100);
+  fw.cfg.INTAKE_SORT_REJECT = keep;
+}
 console.log('collect all, then selective release');
 tap(B.LEFT); ball = 2; run(pad(), 60); ball = 0; run(pad(), 60); ball = 1; run(pad(), 60); ball = 0; run(pad(), 60); ball = 2; run(pad(), 60); ball = 0; run(pad(), 60);
 check(st().nOrange === 2 && st().nGreen === 2, 'counts 2+2'); tap(B.R1);
@@ -891,7 +898,7 @@ console.log('(separator)');
   run(pad(), 100); mechOn = false;
   colourOk = true; run(pad(), GOOD_MS - 200); check(n('colour sensor back') === 0, 'colour lost: not back before COLOUR_RECOVER_MS');
   run(pad(), 400); check(n('colour sensor back: sorting on') === 1, 'colour lost: back after COLOUR_RECOVER_MS with the hopper empty');
-  tap(B.R1); ball = 2; run(pad(), 60); check(sS[1] === C.INTAKE_REJECT, 'colour lost: sorting again');
+  tap(B.R1); ball = 2; run(pad(), 60); check(sS[1] === C.INTAKE_SORT_REJECT, 'colour lost: sorting again');
   ball = 0; run(pad(), 400); tap(B.R1);
   colourOk = false; run(pad(), 100); check(n('colour sensor lost') === 2, 'colour lost: lost again');
   tap(B.R1); run(pad(), 200); tap(B.R1);

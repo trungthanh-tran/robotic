@@ -171,7 +171,7 @@ int main() {
   ball = BALL_ORANGE; run(pad(), 60); ball = BALL_NONE; run(pad(), 60);
   CHECK(robot_status().hopper == 1 && robot_status().nOrange == 1);
   ball = BALL_GREEN; run(pad(), 60);
-  CHECK(servoS[S_INTAKE] == cfg::INTAKE_REJECT);     // spit wrong colour
+  CHECK(servoS[S_INTAKE] == cfg::INTAKE_SORT_REJECT);   // spit wrong colour (its own reverse power)
   ball = BALL_NONE; run(pad(), 400);
   CHECK(robot_status().hopper == 1 && servoS[S_INTAKE] == cfg::INTAKE_IN);
 
@@ -1611,7 +1611,7 @@ int main() {
     run(pad(), 400);
     CHECK(logCount("colour sensor back: sorting on") == 1);
     tap(B_R1); ball = BALL_GREEN; run(pad(), 60);
-    CHECK(servoS[S_INTAKE] == cfg::INTAKE_REJECT);                     // sorting again: green spat
+    CHECK(servoS[S_INTAKE] == cfg::INTAKE_SORT_REJECT);                // sorting again: green spat
     ball = BALL_NONE; run(pad(), 400); tap(B_R1);
 
     puts("colour lost: a ball pulled in while lost blocks the return until the next timed release");
