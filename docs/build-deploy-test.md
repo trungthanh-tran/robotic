@@ -103,7 +103,9 @@ Sửa trang thì sửa `sim/simulator.html`, **không** sửa `sim/index.html` (
 Nút **Tự chơi** (cạnh **Bắt đầu trận**) cho trang tự lái robot cả trận, để xem chiến thuật của profile đang chọn mà không cần lái:
 - Nếu trận chưa bắt đầu, nút tự bắt đầu trận; khi đang tạm dừng thì chạy tiếp.
 - Trang bấm đúng các nút PS2 như người lái (R1 hút, R2/L2 nhả ở Fire Zone, R3 nhả ở núi, L2 + R2 rồi START để tự leo), nên chương trình robot **không đổi gì**. Phím và tay cầm bị bỏ qua khi đang tự chơi.
-- Profile cần bóng cam (P1, P0) gom cam rồi nhả ở Fire Zone; profile gom hết (P2) đưa bóng xanh lên núi và xả cam ở Fire Zone. Mỗi lượt gom tối đa 35 s; lúc 2:15 robot đi tới thanh leo.
+- Profile cần bóng cam (P1, P0) gom cam rồi nhả ở Fire Zone **gần hơn**; profile gom hết (P2) đưa bóng xanh lên núi và xả cam ở Fire Zone. Mỗi lượt gom tối đa 35 s (tối đa 10 bóng); lúc 2:15 robot đi tới thanh leo.
+- Khi gom, robot không đi vào Fire Zone (để không hút lại bóng cam đã ghi điểm). Trước khi tới Fire Zone hoặc thanh leo, robot tắt hút (bấm R1), để không nhả bóng xanh gặp trên đường vào Fire Zone; nhả xong thì lùi ra theo cạnh sân.
+- Hết bóng để gom thì robot cắm cờ lên núi dưới (✕), rồi đi leo sớm.
 - Dòng dưới hàng nút cho biết robot đang làm gì; nhật ký ghi `auto: ...`. Bấm **Dừng tự chơi** (hoặc dựng sân mới) để lái tay lại.
 
 Tự chơi chỉ để xem và thử, không phải chương trình tự hành của robot thật.

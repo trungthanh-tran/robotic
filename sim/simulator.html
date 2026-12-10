@@ -2128,9 +2128,9 @@ $('btnUnplug').onclick = () => { unplugged = !unplugged; $('btnUnplug').setAttri
 // It follows the robot's own settings (profile, target colour, sorting): change them before the match.
 // A coroutine (generator) advanced once per robot tick (20 ms) from simStep; human input is ignored
 // while it drives. Page code, not robot code.
-const AUTO_ROUND_S = 35, AUTO_UNLOAD_S = 15;        // longest collecting round; time kept to unload before the climb
+const AUTO_ROUND_S = 35, AUTO_UNLOAD_S = 15, AUTO_LOAD = 10;   // longest collecting round; time kept to unload before the climb; balls per trip (hopper holds 12)
 const AUTO_CLIMB_AT = 135;                           // s into the 3:00: leave for the bar (about 0:45 left)
-const AUTO = { on: false, gen: null, pad: { lx: 0, ly: 0, rx: 0, held: 0 }, what: '' };
+const AUTO = { on: false, gen: null, pad: { lx: 0, ly: 0, rx: 0, held: 0 }, what: '', avoidFire: false };
 const aT = () => S.phase === 'run' ? S.phaseT : (S.phase === 'settle' || S.phase === 'done' ? 999 : -1);
 const aSt = () => (fw && fw.status && fw.status()) || {};
 const aClamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -2159,7 +2159,9 @@ function aSteer(x, y, hDeg, o = {}) {
 // around the mountains: straight if the way is clear, else through the lanes between them (Dijkstra
 // over the lane crossings); returns the next point to drive to
 const A_LANES = [480, 1200, 1920], A_PAD = RH + 5;
-const aBlocked = (x, y) => MTN.some(m => Math.abs(x - m.x) < 200 + A_PAD && Math.abs(y - m.y) < 200 + A_PAD);
+// while collecting, the Fire Zones count as blocked too: the intake would pick up oranges that already score there
+const aBlocked = (x, y) => MTN.some(m => Math.abs(x - m.x) < 200 + A_PAD && Math.abs(y - m.y) < 200 + A_PAD) ||
+  (AUTO.avoidFire && FIRE.some(z => inRect(z, x, y, RH)));
 function aClear(ax, ay, bx, by) {
   const n = Math.ceil(Math.hypot(bx - ax, by - ay) / 20);
   for (let i = 1; i <= n; i++) if (aBlocked(ax + (bx - ax) * i / n, ay + (by - ay) * i / n)) return false;
@@ -2168,8 +2170,13 @@ function aClear(ax, ay, bx, by) {
 function aNext(x, y) {
   const r = S.r;
   if (aClear(r.x, r.y, x, y)) return [x, y];
-  const nodes = [[r.x, r.y]];
-  for (const lx of A_LANES) for (const ly of A_LANES) if (Math.hypot(lx - r.x, ly - r.y) > 70) nodes.push([lx, ly]);
+  // already at a lane crossing: plan from the crossing itself, so the robot does not dither between
+  // "go to the crossing" and "go on from here" near it
+  let sx = r.x, sy = r.y;
+  for (const lx of A_LANES) for (const ly of A_LANES)
+    if (Math.hypot(lx - r.x, ly - r.y) < 100 && !aBlocked(lx, ly) && aClear(r.x, r.y, lx, ly)) { sx = lx; sy = ly; }
+  const nodes = [[sx, sy]];
+  for (const lx of A_LANES) for (const ly of A_LANES) if (Math.hypot(lx - sx, ly - sy) > 1 && !aBlocked(lx, ly)) nodes.push([lx, ly]);
   nodes.push([x, y]);
   const N = nodes.length, dist = new Array(N).fill(Infinity), prev = new Array(N).fill(-1), done = new Array(N).fill(false);
   dist[0] = 0;
@@ -2206,7 +2213,11 @@ function* aGo(x, y, hDeg, o = {}) {
 }
 // collect balls of colour ('or' / 'gr' / 'any') until the robot counts `count`, the clock reaches `until`,
 // or nothing is left to pick up; skips balls in a Fire Zone (they score there), near walls and mountains
-function* aCollect(colour, count, until) {
+function* aCollect(colour, count, until) {           // returns false when nothing was left to pick up
+  AUTO.avoidFire = true;
+  try { return yield* aCollectIn(colour, count, until); } finally { AUTO.avoidFire = false; }
+}
+function* aCollectIn(colour, count, until) {
   let target = null, since = 0, idle = 0, last = [S.r.x, S.r.y], lastT = aT();
   const black = [];
   while (aT() < until && (aSt().hopper || 0) < count && S.phase === 'run') {
@@ -2218,12 +2229,11 @@ function* aCollect(colour, count, until) {
     }
     if (!target) {
       const c = S.balls.filter(b => (colour === 'any' || b.c === colour) && Math.hypot(b.vx, b.vy) < 40 &&
-        b.x > 175 && b.x < F - 175 && b.y > 175 && b.y < F - 175 && !FIRE.some(z => inRect(z, b.x, b.y, 120)) &&
-        !MTN.some(m => Math.abs(b.x - m.x) < 200 + 175 && Math.abs(b.y - m.y) < 200 + 175) &&
-        !black.some(([x, y]) => Math.hypot(b.x - x, b.y - y) < 60));
-      if (!c.length) { aStick(0, 0, 0); yield* aWait(0.5); if ((idle += 0.5) >= 3) return; continue; }
+        !FIRE.some(z => inRect(z, b.x, b.y, RH)) && !black.some(([x, y]) => Math.hypot(b.x - x, b.y - y) < 60));
+      if (!c.length) { aStick(0, 0, 0); yield* aWait(0.5); if ((idle += 0.5) >= 3) return false; continue; }
       idle = 0;
-      c.sort((a, b) => Math.hypot(a.x - r.x, a.y - r.y) - Math.hypot(b.x - r.x, b.y - r.y));
+      const cost = b => Math.hypot(b.x - r.x, b.y - r.y) * (aClear(r.x, r.y, b.x, b.y) ? 1 : 2);   // round a mountain: further than it looks
+      c.sort((a, b) => cost(a) - cost(b));
       target = { x: c[0].x, y: c[0].y, c: c[0].c }; since = aT();
     }
     const [wx, wy] = aNext(target.x, target.y);
@@ -2239,16 +2249,25 @@ function* aCollect(colour, count, until) {
     yield;
   }
   aStick(0, 0, 0);
+  return true;
+}
+function* aIntakeOff() {                             // R1 if the roller is pulling in (a reject in progress ends first)
+  for (let i = 0; i < 50 && S.r.roller < 0; i++) yield;
+  if (S.r.roller > 0.5) yield* aTap(BTN.R1);
 }
 function* aIntakeOn() {                              // R1 if the roller is not pulling in (wait out a reverse first)
   for (let i = 0; i < 50 && S.r.roller < 0; i++) yield;
   if (S.r.roller < 0.5) yield* aTap(BTN.R1);
 }
-function* aFireZone(btn) {                           // release into the top-left Fire Zone: R2 (target) or L2 (wrong colour)
+function* aFireZone(btn) {                           // release into the nearer Fire Zone: R2 (target) or L2 (wrong colour)
   aSay(btn === BTN.R2 ? 'nhả bóng cam vào Fire Zone (R2)' : 'xả bóng cam vào Fire Zone (L2)');
-  yield* aGo(330, 330, -45, { tol: 30, htol: 5, timeout: 15 });
+  const right = S.r.x > F / 2, zx = right ? F - 330 : 330;   // the nearer one: top-left or top-right
+  yield* aIntakeOff();                               // a running intake would spit greens met on the way into the zone
+  if (S.r.y > 900) yield* aGo(zx, 900, undefined, { tol: 80, slow: 250, timeout: 15 });   // up the side, not across the top
+  yield* aGo(zx, 330, right ? 45 : -45, { tol: 30, htol: 5, timeout: 15 });
   yield* aHold(btn, () => (aSt().nOrange || 0) === 0, 10);
   aStick(0, -0.4, 0); yield* aWait(0.6); aStick(0, 0, 0);
+  yield* aGo(zx, RH + 600 + 80, undefined, { tol: 80, slow: 250, timeout: 8 });   // back down the side, out of the kept-out area
 }
 function* aMountain() {                              // hold R3 at the north face of the nearer top mountain
   const m = MTN[Math.abs(S.r.x - MTN[0].x) <= Math.abs(S.r.x - MTN[1].x) ? 0 : 1];
@@ -2264,8 +2283,23 @@ function* aMountain() {                              // hold R3 at the north fac
   AUTO.pad.held &= ~BTN.R3; yield* aWait(0.2);
   aStick(0, -0.5, 0); yield* aWait(0.5); aStick(0, 0, 0);
 }
+function* aFlag() {                                  // plant the flag on a bottom mountain from its south side (as pilot.js does)
+  aSay('cắm cờ lên núi (✕)');
+  const m = MTN[S.r.x < F / 2 ? 2 : 3], x = m.x, y = m.y + 450;
+  yield* aIntakeOff();
+  yield* aGo(x, y, 0, { tol: 15, htol: 2, timeout: 12, slow: 500 });
+  yield* aGo(x, y, 0, { tol: 8, htol: 1.5, timeout: 3, slow: 600, min: 0.12 });
+  aStick(0, 0.35, 0); yield* aWait(0.8);             // touch the mountain
+  aStick(0, 0.15, 0); yield* aTap(BTN.CRO);
+  for (let end = aT() + 3; aT() < end && S.r.flag === 'robot' && S.phase === 'run';) yield;
+  aStick(0, 0, 0); yield* aWait(0.2);
+  yield* aTap(BTN.TRI); yield* aWait(1.3);           // arm back up
+  aStick(0, -0.5, 0); yield* aWait(0.5); aStick(0, 0, 0);
+  yield* aIntakeOn();
+}
 function* aClimb() {                                 // red bar, Land side (300 mm from its Land end), auto-climb
   aSay('đi tới thanh leo, tự leo (L2+R2, START)');
+  yield* aIntakeOff();                               // the bar is beside a Fire Zone: no greens spat into it on the way
   const B = BARS[0], s = 300, u = [(B.b[0] - B.a[0]) / Math.hypot(B.b[0] - B.a[0], B.b[1] - B.a[1]), (B.b[1] - B.a[1]) / Math.hypot(B.b[0] - B.a[0], B.b[1] - B.a[1])];
   yield* aGo(B.a[0] + u[0] * s, B.a[1] + u[1] * s, undefined, { tol: 15, slow: 500, timeout: 20 });
   if (!aSt().climbMode) yield* aTap(BTN.L2 | BTN.R2, 0.15);
@@ -2279,11 +2313,14 @@ function* autoPlan() {
     if (!fw) { yield; continue; }                    // board restarting (brown-out)
     const s = aSt(), orange = s.targetOrange, colour = s.sortAtIntake ? (orange ? 'or' : 'gr') : 'any';
     aSay('gom bóng ' + (colour === 'or' ? 'cam' : colour === 'gr' ? 'xanh' : '(mọi màu)'));
-    yield* aCollect(colour, 8, Math.min(aT() + AUTO_ROUND_S, AUTO_CLIMB_AT - AUTO_UNLOAD_S));   // a part load is delivered too
+    const more = yield* aCollect(colour, AUTO_LOAD, Math.min(aT() + AUTO_ROUND_S, AUTO_CLIMB_AT - AUTO_UNLOAD_S));   // a part load is delivered too
     const s2 = aSt();
     if (orange && s2.nOrange > 0) yield* aFireZone(BTN.R2);
     if (!orange && s2.nGreen > 0) yield* aMountain();
     if (!orange && aSt().nOrange > 0 && aT() < AUTO_CLIMB_AT) yield* aFireZone(BTN.L2);
+    if (!more && !aSt().hopper) {                    // nothing left to pick up here: the flag, then climb early
+      if (S.r.flag === 'robot') yield* aFlag(); else break;
+    }
     yield* aIntakeOn();
     yield;                                           // never a round without a tick: a stuck plan must not freeze the page
   }
@@ -2298,7 +2335,7 @@ function autoPad() {
   return { lx: AUTO.pad.lx, ly: AUTO.pad.ly, rx: AUTO.pad.rx, held: AUTO.pad.held };
 }
 function setAuto(on) {
-  AUTO.on = on; AUTO.gen = null; AUTO.what = ''; AUTO.pad = { lx: 0, ly: 0, rx: 0, held: 0 }; $('autoWhat').textContent = on ? 'Tự chơi: chờ trận bắt đầu' : '';
+  AUTO.on = on; AUTO.gen = null; AUTO.what = ''; AUTO.avoidFire = false; AUTO.pad = { lx: 0, ly: 0, rx: 0, held: 0 }; $('autoWhat').textContent = on ? 'Tự chơi: chờ trận bắt đầu' : '';
   $('btnAuto').setAttribute('aria-pressed', on); $('btnAuto').textContent = on ? 'Dừng tự chơi' : 'Tự chơi';
   if (on) { log('auto: on (the page drives the robot; your keys are ignored)'); if (S.phase === 'ready') startMatch(); if (S.paused) togglePause(); }
   else log('auto: off');

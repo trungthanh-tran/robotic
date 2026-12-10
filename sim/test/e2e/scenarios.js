@@ -308,7 +308,7 @@ module.exports = {
   auto: {
     seed: 11, profile: 1,
     run(E) {
-      const pts0 = E.st().score.pts;
+      const pts0 = E.st().score.pts, or0 = E.st().score.fireOr;
       E.click('btnAuto');
       E.check('autopilot on', window.__sim.auto().on);
       E.waitUntil(130);
@@ -317,6 +317,7 @@ module.exports = {
       E.waitUntil(185);
       const s = E.st();
       E.check('autopilot climbed into Water', s.score.climbTxt === 'vùng Nước', s.score.climbTxt);
+      E.check('autopilot brought at least 15 oranges to the Fire Zones', s.score.fireOr - or0 >= 15, or0 + ' -> ' + s.score.fireOr);
       E.check('autopilot said what it did', E.logged('auto: gom bóng cam').length > 0 && E.logged('auto: đi tới thanh leo').length === 1);
       E.click('btnAuto');
       E.check('autopilot off again', !window.__sim.auto().on);
