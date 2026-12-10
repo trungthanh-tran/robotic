@@ -88,7 +88,7 @@ Ideas from the 2026-12-09 ball-handling pass, ranked by value. Count check, `BAL
 - Rejected: auto-collect (drive to balls with a camera or extra sensors) — too much for the hardware and the rules on autonomy are unclear; a second colour sensor at the hopper — the beam already fixes counting for one IR part.
 
 ## Proposals (climb, boards, robot output; not built)
-- [needs hardware: the real bar and hook] Traverse position: the bar-end switch only stops at the end; the auto traverse still ends on time. Knowing when the hook crosses into Water (e.g. a tape mark on the bar under a small IR sensor on the hook) would let auto-climb stop just inside Water instead of travelling a fixed time. Wait until the real bar and hook exist.
+- Traverse position: built as `HAS_BAR_MARK` (2026-12-10, see Decisions); still needs the real bar and hook to place the sensor and the tape.
 - [needs hardware: ThingBot OE wiring] ThingBot I2C safety, remaining part: if the PCA9685 OE pin reaches an ESP32 GPIO, pull it HIGH in the failsafe to cut every output in hardware. (Done: Wire timeout 10 ms, failed writes counted and retried, bus + chip reset after 3 failures.)
 
 ## ThingBot facts (sources, confidence)
