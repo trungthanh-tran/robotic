@@ -304,6 +304,37 @@ module.exports = {
   },
   // P3 rookie driver on a robot WITHOUT the top switch (program patched in the page):
   // manual climb holding UP (soft cap), traverse by hand to the bar end.
+  // "Tự chơi" button: the page's own autopilot plays the whole match (P1 = oranges to the Fire Zone).
+  auto: {
+    seed: 11, profile: 1,
+    run(E) {
+      const pts0 = E.st().score.pts;
+      E.click('btnAuto');
+      E.check('autopilot on', window.__sim.auto().on);
+      E.waitUntil(130);
+      const mid = E.st().score;
+      E.check('autopilot scored oranges in the Fire Zone', mid.pts > pts0, 'points ' + pts0 + ' -> ' + mid.pts);
+      E.waitUntil(185);
+      const s = E.st();
+      E.check('autopilot climbed into Water', s.score.climbTxt === 'vùng Nước', s.score.climbTxt);
+      E.check('autopilot said what it did', E.logged('auto: gom bóng cam').length > 0 && E.logged('auto: đi tới thanh leo').length === 1);
+      E.click('btnAuto');
+      E.check('autopilot off again', !window.__sim.auto().on);
+    },
+  },
+  // the same with P2 (collect all, greens onto a mountain with R3, oranges purged with L2)
+  autogreen: {
+    seed: 23, profile: 2,
+    run(E) {
+      E.click('btnAuto');
+      E.waitUntil(130);
+      const mid = E.st();
+      E.check('autopilot put greens on a mountain', mid.score.slot.reduce((a, b) => a + b, 0) > 0, 'slots ' + mid.score.slot.join('/'));
+      E.check('no orange on a mountain', mid.score.orMtn === 0, mid.score.orMtn + ' oranges');
+      E.waitUntil(185);
+      E.check('autopilot climbed into Water', E.st().score.climbTxt === 'vùng Nước', E.st().score.climbTxt);
+    },
+  },
   manual: {
     seed: 3, profile: 3, patch: [['HAS_LIFT_LIMIT: true', 'HAS_LIFT_LIMIT: false']],
     run(E) {

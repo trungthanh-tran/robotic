@@ -1373,4 +1373,14 @@ console.log('(separator)');
   check(Object.keys(parts).length === flags.length, 'parts: no part the firmware does not have');
 }
 
+// ---- "Tự chơi" autopilot (sim/simulator.html): a page feature only, the robot program is not changed ----
+{
+  console.log('autopilot button');
+  check(/<button[^>]*id="btnAuto"/.test(html), 'auto: the page has the autopilot button');
+  check(/AUTO\.on \? autoPad\(\) : readPad\(\)/.test(main), 'auto: while on, the autopilot gives the pad instead of keys/gamepad');
+  check(/function\* autoPlan\(\)[\s\S]*?yield\* aIntakeOn\(\);\s*(\/\/[^\n]*)?\n\s*while/.test(main), 'auto: first input at once, so the robot 3:00 timer matches the page clock');
+  check(/function resetField[^{]*\{\s*if \(typeof AUTO !== 'undefined' && AUTO\.on\) setAuto\(false\)/.test(main), 'auto: a new field turns the autopilot off');
+  check(!/autoPad|AUTO\./.test(fwSrc), 'auto: nothing of the autopilot is inside the robot program');
+}
+
 console.log(fails ? fails + ' FAILED' : 'all checks passed'); process.exit(fails ? 1 : 0);

@@ -55,6 +55,7 @@ Facts and decisions that are not obvious from the code. Newest first inside each
 - The flag clip servo was replaced by a passive release (cam) to free a servo slot for the hopper gate.
 - Arduino Mega + TB6612 + PS2 for local rounds; ThingBot is required at the National Final.
 - Approach tuning from the simulator sweep (sim/test/bench, 2026-12-10): APPROACH_KP 0.003 (was 0.002), APPROACH_SETTLE_MS 150 (was 300): about 0.5 s faster per approach, same accuracy. 0.004 was a little faster but, with line sensors, ends ~15 mm askew on the line; near the line the approach is now capped at LINE_CREEP. APPROACH_MIN / APPROACH_MAX are not tunable in the simulator (no wheel dead band, no impact model). Re-check all of these on the real robot.
+- 2026-12-10: Simulator "Tự chơi" (autopilot) button: page-only code that presses the same PS2 buttons a driver would, plays the chosen profile's strategy and climbs at 2:15. It is a demo/test aid, not robot autonomy; the robot program is unchanged. e2e scenarios `auto` and `autogreen` cover it.
 - Sensor value from the same bench: without line sensors 84 % of balls land in the wanted slot (every miss = robot 5 degrees askew at the face); with them 98 %. Line sensors (or a second distance sensor) are the most useful extra sensor for mountain scoring.
 
 ## Open questions (ask the organisers)
