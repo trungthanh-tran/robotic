@@ -113,6 +113,17 @@ Cột "Kiểm chứng":
 | Robot bị xê dịch lúc bật nguồn | Sai số con quay đo sai, hướng trôi nhanh. Tắt/bật lại khi robot đứng yên. | Chưa |
 | Thử trong trình mô phỏng | `HAS_IMU: false` mặc định như `config.h`; đặt `true` trong `cfg` (tab "Mã robot") rồi nạp để thử. IMU mô phỏng không trôi. Chip "Tay cầm" hiện "lái theo sân" khi đang bật. | Mô phỏng |
 
+## Chỉnh tại sân (menu trên board)
+
+| Tình huống | Robot làm gì | Kiểm chứng |
+|---|---|---|
+| Chỉnh khoảng cách nhả / thời gian kéo trên menu rồi tắt nguồn, khởi động lại giữa trận, hoặc đặt lại trận | Số chỉnh giữ nguyên (EEPROM `NV_TUNE_ADDR`, đọc mỗi lần khởi động, không bị xoá khi đặt lại trận), log "menu trims loaded". | Test |
+| Bấm nút menu trong trận | Không làm gì: số chỉnh chỉ đổi trước trận. | Test |
+| Bản ghi số chỉnh hỏng (sụt áp đúng lúc ghi) hoặc ngoài phạm vi (đổi `MENU_*` trong `config.h`) | Bỏ qua: không chỉnh, dùng đúng `config.h`. | Test |
+| Không có cảm biến khoảng cách | Menu bỏ qua mục `dist` (profile → … → lọc màu → `lift`). | Test |
+| Tự leo / giới hạn ↑ bằng tay có số chỉnh thời gian kéo | Tự leo kéo `AUTO_LIFT_MS` + chỉnh; giới hạn mềm khi không có công tắc đỉnh là `MANUAL_LIFT_CAP_MS` + chỉnh. Có công tắc đỉnh: công tắc vẫn dừng tời trước. | Test |
+| Giữ R3 có số chỉnh khoảng cách | Mọi khoảng cách nhả (Slot 3 và R3 + ↓ cho Slot 1, 2) dịch cùng một lượng. | Test |
+
 ## Trận đấu và tay cầm
 
 | Tình huống | Robot làm gì | Kiểm chứng |

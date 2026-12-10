@@ -77,6 +77,8 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 | `auto-climb: stopped` | Mất tay cầm (failsafe) hoặc hết giờ khi đang tự leo | Có lại tín hiệu: bấm START để tiếp. |
 | `match over: outputs stopped` | Hết 3:00 | — |
 | `match resumed after a restart, N s left` | Board khởi động lại giữa trận, đồng hồ đã khôi phục (kèm 3 nhịp rung) | Lái tiếp. Sau trận tìm nguyên nhân (thường là pin yếu). Nếu thấy log này trong Pit: giữ SELECT + START 2 s. |
+| `menu: release 55 mm (+5), lift 2.75 s (+0.25)` | Vừa đổi khoảng cách nhả hoặc thời gian kéo tời trên menu (đã lưu EEPROM): giá trị đang dùng và số chỉnh | — |
+| `menu trims loaded: release 55 mm (+5), lift 2.75 s (+0.25)` | Lúc khởi động: có số chỉnh từ menu trong EEPROM (`NV_TUNE_ADDR`) và đang dùng. Không có dòng này = không chỉnh (hoặc bản ghi hỏng, bỏ qua) | Nếu không nhớ đã chỉnh: mở menu, xem mục `dist` / `lift`, đưa về +0 nếu cần. |
 | `settings restored: P2 target GR sort off` | Board khởi động lại giữa trận: profile, màu mục tiêu và lọc màu khi hút của trận này được khôi phục từ EEPROM (`NV_SETTINGS_ADDR`) | Lái tiếp. |
 | `hopper restored: 7 balls (or4 gr3), intake on` | Board khởi động lại giữa trận: số bóng trong phễu (tổng, cam, xanh) và hút bật/tắt được khôi phục từ EEPROM (`NV_HOPPER_ADDR`) | Lái tiếp, nhả như bình thường. |
 | `hopper count lost at the restart: releases run until the hopper is empty` | Board khởi động lại giữa trận nhưng bản ghi phễu hỏng (sụt áp đúng lúc đang ghi) hoặc trước đó robot đã không đếm được (cảm biến màu mất, không có cảm biến chắn tia). Màn hình `hop ?`, hút tắt | Lái tiếp. R2 / R3 / START nhả đúng màu tới khi phễu rỗng (lâu hơn một chút), L2 xả bóng sai màu; `hop ?` mất sau một lần nhả thấy phễu rỗng. Bật lại hút (R1) nếu cần. |

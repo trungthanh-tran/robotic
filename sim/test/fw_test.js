@@ -601,6 +601,9 @@ console.log('(separator)');
   press(200); check(st().menuItem === 3, 'menu: next item sort');
   press(C.MENU_LONG_MS + 200); check(st().sortAtIntake, 'menu: sort changed');
   press(3 * C.MENU_LONG_MS); check(!st().sortAtIntake, 'menu: held long = one change');
+  check(C.HAS_DISTANCE === true, 'menu: the simulator program has the distance sensor');
+  press(200); check(st().menuItem === 4, 'menu: next item release distance');
+  press(200); check(st().menuItem === 5, 'menu: next item lift time');
   press(200); check(st().menuItem === 1, 'menu: wraps round');
   run(pad(), 4 * C.DISPLAY_MS); check(screen[3] === '> P2 mountain sower', 'menu on the screen: ' + screen[3]);
   run(pad(), C.MENU_SHOW_MS); check(st().menuItem === 0, 'menu: closes by itself');
@@ -1075,6 +1078,87 @@ console.log('(separator)');
   for (let t = 0; t < C.AUTO_SEAT_MS + C.AUTO_LIFT_MS + 600; t += 20) { run(pad(), 20); if (sS[3] > 0) winchMs += 20; }
   check(winchMs === C.AUTO_LIFT_MS && winchMs / 1000 * speed <= top + 1e-9, 'lift time: auto LIFT winches AUTO_LIFT_MS, the robot just reaches the top (' + winchMs + ' ms)');
   run(pad(), 40); hook = false;
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+}
+
+// ---- menu trim tests (release distance, lift time; kept in EEPROM) ----
+{
+  console.log('menu trims');
+  let C = fw.cfg;
+  const s = { menuItem: 4, releaseMm: 55, distTrim: 5 };
+  check(fw.statusLine(s, 3) === '> dist 55mm (+5)', 'trims row dist: ' + fw.statusLine(s, 3));
+  Object.assign(s, { releaseMm: 30, distTrim: -20 }); check(fw.statusLine(s, 3) === '> dist 30mm (-20)', 'trims row dist negative');
+  Object.assign(s, { menuItem: 5, liftMs: 2750, liftTrim: 250 }); check(fw.statusLine(s, 3) === '> lift 2.75s (+0.25)', 'trims row lift: ' + fw.statusLine(s, 3));
+  Object.assign(s, { liftMs: 1500, liftTrim: -1000 }); check(fw.statusLine(s, 3) === '> lift 1.50s (-1.00)', 'trims row lift negative');
+  check(C.NV_TUNE_ADDR === 15 && C.MENU_DIST_STEP_MM === 5 && C.MENU_DIST_MAX_MM === 25 && C.MENU_LIFT_STEP_MS === 250 && C.MENU_LIFT_MAX_MS === 1500, 'trims: settings as config.h');
+  check(C.APPROACH_TARGET_MM - C.MENU_DIST_MAX_MM > 0 && C.AUTO_LIFT_MS - C.MENU_LIFT_MAX_MS >= C.LIFT_LOCKOUT_MS, 'trims: limits keep the release distance above 0 and the lift past the lock');
+
+  nv.fill(0); restart(0); run(pad(), 400); run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), C.MENU_SHOW_MS);
+  check(st().distTrim === 0 && st().liftTrim === 0 && st().releaseMm === C.APPROACH_TARGET_MM && st().liftMs === C.AUTO_LIFT_MS, 'trims: none by default');
+  const press = ms => { menuBtn = true; run(pad(), ms); menuBtn = false; run(pad(), 100); };
+  const long = () => press(C.MENU_LONG_MS + 200);
+  press(200); press(200); press(200); press(200); check(st().menuItem === 4, 'trims: on the dist item');
+  logs = []; const w0 = nvCalls[C.NV_TUNE_ADDR];
+  long();
+  check(st().distTrim === 5 && st().releaseMm === C.APPROACH_TARGET_MM + 5, 'trims: long press = +5 mm');
+  check(nvCalls[C.NV_TUNE_ADDR] === w0 + 1 && nv[C.NV_TUNE_ADDR] === 0x7E, 'trims: saved in EEPROM');
+  check(logs.some(m => m.startsWith('menu: release ' + (C.APPROACH_TARGET_MM + 5) + ' mm (+5), lift ')), 'trims: logged: ' + logs.join(' | '));
+  for (let v = 5; v < 25; v += 5) long();
+  check(st().distTrim === 25, 'trims: dist up to +max');
+  long(); check(st().distTrim === -25, 'trims: dist wraps to -max');
+  for (let v = -25; v < 0; v += 5) long();
+  check(st().distTrim === 0, 'trims: dist back to 0');
+  long(); long(); long(); check(st().distTrim === 15, 'trims: dist +15');
+  press(200); check(st().menuItem === 5, 'trims: on the lift item');
+  long(); check(st().liftTrim === 250 && st().liftMs === C.AUTO_LIFT_MS + 250 && nv[C.NV_TUNE_ADDR + 2] === 1, 'trims: lift +0.25 s, saved');
+  for (let v = 250; v <= 1500; v += 250) long();
+  check(st().liftTrim === -1500, 'trims: lift wraps to -max');
+  for (let v = -1500; v < 250; v += 250) long();
+  check(st().liftTrim === 250, 'trims: lift back round to +0.25 s');
+  run(pad(), 4 * C.DISPLAY_MS); check(screen[3] === '> lift ' + ((C.AUTO_LIFT_MS + 250) / 1000).toFixed(2) + 's (+0.25)', 'trims on the screen: ' + screen[3]);
+  run(pad(), C.MENU_SHOW_MS);
+
+  logs = []; nv.fill(0, 0, C.NV_TUNE_ADDR); restart(0); run(pad(), 600);
+  check(st().distTrim === 15 && st().liftTrim === 250 && logs.some(m => m.startsWith('menu trims loaded: release ')), 'trims: kept through a power cycle, logged: ' + logs.join(' | '));
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+  check(st().distTrim === 15 && st().liftTrim === 250 && nv[C.NV_TUNE_ADDR] === 0x7E, 'trims: kept through SELECT + START');
+  run(pad(0, 1), 500); run(pad(0, 1), 5000); restart(fw.cfg.RESUME_GAP_MS); run(pad(), 600);
+  check(st().resumed && st().distTrim === 15 && st().liftTrim === 250, 'trims: kept through a restart mid-match');
+  press(200); press(200); press(200); press(200); long();
+  check(st().distTrim === 15 && st().liftTrim === 250, 'trims: the menu does nothing during the match');
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+
+  // auto LIFT and the manual cap move with the lift trim
+  C = fw.cfg; C.HAS_LIFT_LIMIT = false;
+  run(pad(0, 1), 500); tap(B.L2|B.R2);
+  hook = true; heading = NaN; liftTop = false; barEndSw = false;
+  tap(B.START); let winchMs = 0;
+  for (let t = 0; t < C.AUTO_SEAT_MS + C.AUTO_LIFT_MS + 250 + 600; t += 20) { run(pad(), 20); if (sS[3] > 0) winchMs += 20; }
+  check(winchMs >= C.AUTO_LIFT_MS + 250 && winchMs < C.AUTO_LIFT_MS + 270 && fw.climb.phase !== 2, 'trims: auto LIFT winches AUTO_LIFT_MS + trim (' + winchMs + ' ms)');
+  check(!fw.climb.capped(), 'trims: not capped yet');
+  let upMs = 0;
+  for (let t = 0; t < C.MANUAL_LIFT_CAP_MS + 600; t += 20) { run(pad(0,0,0,B.UP), 20); if (sS[3] > 0) upMs += 20; }
+  check(fw.climb.capped() && winchMs + upMs >= C.MANUAL_LIFT_CAP_MS + 250 && winchMs + upMs < C.MANUAL_LIFT_CAP_MS + 270, 'trims: manual cap = MANUAL_LIFT_CAP_MS + trim (' + (winchMs + upMs) + ' ms)');
+  run(pad(), 40); hook = false;
+  run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
+
+  // the approach releases at APPROACH_TARGET_MM + the distance trim (15 mm)
+  restart(0); run(pad(), 600); C = fw.cfg;
+  let wall = 400; mechOn = false;
+  const runW = (p, ms) => { for (let t = 0; t < ms; t += 20) { dist = Math.round(wall); now += 20; fw.step(p, true, now);
+    wall -= (motor[0] + motor[1] + motor[2] + motor[3]) / 4 * 680 * 0.02; if (wall < 5) wall = 5; } };
+  const r3 = pad(0,0,0,B.R3);
+  runW(r3, 400);
+  for (let i = 0; i < 200 && st().approachPhase === 1; i++) runW(r3, 20);
+  runW(r3, 200);
+  check(st().approachPhase !== 1 && Math.abs(wall - (C.APPROACH_TARGET_MM + 15)) <= C.APPROACH_TOL_MM + 5, 'trims: approach holds at target + trim (' + wall.toFixed(0) + ' mm)');
+  runW(pad(), 100); dist = -1;
+
+  nv[C.NV_TUNE_ADDR + 3] ^= 1; restart(0); run(pad(), 600);
+  check(st().distTrim === 0 && st().liftTrim === 0, 'trims: damaged record = no trim');
+  nv.set([0x7E, 100, 0, (0x7E ^ 100 ^ 0 ^ 0xFF) & 0xFF], C.NV_TUNE_ADDR); restart(0); run(pad(), 600);
+  check(st().distTrim === 0 && st().liftTrim === 0, 'trims: out-of-range record = no trim');
+  nv.fill(0, C.NV_TUNE_ADDR, C.NV_TUNE_ADDR + 4); restart(0); run(pad(), 600);
   run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
 }
 

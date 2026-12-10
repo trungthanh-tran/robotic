@@ -227,6 +227,7 @@ const cfg = {
   RESUME_MATCH_AFTER_RESET: true, RESUME_GAP_MS: 1000, NV_MATCH_ADDR: 0,
   NV_CLIMB_ADDR: 3,                      // "robot hangs" record (written once when lifted, erased with the timer)
   NV_SETTINGS_ADDR: 6,                   // profile / target / sorting record (written at the start and on change, restored after a restart)
+  NV_TUNE_ADDR: 15,                      // menu trims record (kept for good: read at every start-up, not erased by a new match)
   NV_HOPPER_ADDR: 9, HOPPER_SAVE_MS: 0,    // hopper count + intake on record (written on change, at most every HOPPER_SAVE_MS, 0 = every change; restored after a restart)
   // fitted hardware
   HAS_HOOK_SWITCH: true, HAS_COLOUR_SENSOR: true, HAS_HOPPER_BEAM: false,   // beam: exact ball count (set true to try it)
@@ -239,6 +240,9 @@ const cfg = {
   DISPLAY_MS: 100,                       // one screen row every DISPLAY_MS
   // settings menu on the board's button (before the match): short press = next item, long press = change it
   MENU_DEBOUNCE_MS: 40, MENU_LONG_MS: 700, MENU_SHOW_MS: 15000,
+  // menu trims (kept in EEPROM at NV_TUNE_ADDR until set back to 0): release distance (added to every
+  // APPROACH_*_MM release distance, only with HAS_DISTANCE) and lift time (added to AUTO_LIFT_MS and MANUAL_LIFT_CAP_MS)
+  MENU_DIST_STEP_MM: 5, MENU_DIST_MAX_MM: 25, MENU_LIFT_STEP_MS: 250, MENU_LIFT_MAX_MS: 1500,
   DIST_MAX_MM: 2000,                     // distance readings above this are "nothing in range"
   // approach: hold R3 = drive to the mountain, release the target colour (needs HAS_DISTANCE)
   APPROACH_RANGE_MM: 600, APPROACH_TARGET_MM: 50, APPROACH_TOL_MM: 20,   // start range, release distance (simulator: <= 85), +-
@@ -713,6 +717,10 @@ const CLIMB_IDLE = 0, CLIMB_SEAT = 1, CLIMB_LIFT = 2, CLIMB_SETTLE = 3, CLIMB_TR
 // it (RIGHT, +) stops there, auto TRAVERSE ends there (done); LEFT still backs off. Same rules.
 const HANG_MAGIC = 0x5A;
 const climb = {
+  liftTrimMs: 0,                                    // settings menu: lift time trim, ms (not cleared by reset)
+  setLiftTrim(ms) { this.liftTrimMs = Math.max(-cfg.MENU_LIFT_MAX_MS, Math.min(cfg.MENU_LIFT_MAX_MS, ms)); },
+  liftTrim() { return this.liftTrimMs; },
+  liftMs() { return cfg.AUTO_LIFT_MS + this.liftTrimMs; },   // AUTO_LIFT_MS + trim
   reset(pf) {
     this.mode = false; this.phase = CLIMB_IDLE; this.winchMs = 0; this.phaseMs = 0; this.travMs = 0;
     this.hookClosedMs = 0; this.hookOpenMs = 0; this.stillMs = 0; this.lastDeg = NaN; this.endMs = 0; this.aborted = false;
@@ -729,7 +737,7 @@ const climb = {
   atEnd() { return this.barEnd; },
   stalled() { return this.stall; },                // power monitor: winch stalled, stopped until UP is pressed again
   inWater() { return this.water; },                // bar mark crossed towards the bar end: hook in Water
-  capped() { return !cfg.HAS_LIFT_LIMIT && this.winchMs >= cfg.MANUAL_LIFT_CAP_MS; },   // no top switch: UP in bursts only
+  capped() { return !cfg.HAS_LIFT_LIMIT && this.winchMs >= cfg.MANUAL_LIFT_CAP_MS + this.liftTrimMs; },   // no top switch: UP in bursts only
   // Manual soft cap, only without a top switch: past MANUAL_LIFT_CAP_MS of winch time D-pad UP stops
   // (surely at the top stop, where the MG996R would stall); each new press then gets one MANUAL_LIFT_BURST_MS burst.
   softCapped() {
@@ -750,7 +758,7 @@ const climb = {
     // height not saved: without a top switch count the lift as done (never winch into the top stop);
     // with one (HAS_LIFT_LIMIT) count only the lockout, so auto-climb lifts on to the switch
     this.mode = true; this.savedHang = true;
-    this.winchMs = cfg.HAS_LIFT_LIMIT ? cfg.LIFT_LOCKOUT_MS : Math.max(cfg.AUTO_LIFT_MS, cfg.LIFT_LOCKOUT_MS);
+    this.winchMs = cfg.HAS_LIFT_LIMIT ? cfg.LIFT_LOCKOUT_MS : Math.max(this.liftMs(), cfg.LIFT_LOCKOUT_MS);
     hal_log('climb: still hanging after a restart, drive locked');
     return true;
   },
@@ -795,7 +803,7 @@ const climb = {
     if (this.phase === CLIMB_LIFT) {
       if (this.top) { this.go(CLIMB_SETTLE); hal_log('auto-climb: top switch, lift done'); }
       else if (this.stall) { this.go(CLIMB_SETTLE); hal_log('auto-climb: winch stalled, lift done'); }
-      else if (this.winchMs < cfg.AUTO_LIFT_MS) { if (hook) out.winch = cfg.WINCH_UP; return out; }   // pauses while the switch is open
+      else if (this.winchMs < this.liftMs()) { if (hook) out.winch = cfg.WINCH_UP; return out; }   // pauses while the switch is open (AUTO_LIFT_MS + menu trim)
       else {                                                      // timer: fallback and limit
         this.go(CLIMB_SETTLE);
         if (cfg.HAS_LIFT_LIMIT) hal_log('auto-climb: top switch not reached, lift stopped by time');
@@ -905,6 +913,10 @@ const approach = {
   phase: APPROACH_IDLE, latched: false, startMs: 0, phaseMs: 0, doneMs: 0, lostMs: 0,
   stage: 2,                                         // slot steps: 0 = one ball to Slot 1, 1 = one to Slot 2, 2 = the rest to Slot 3
   lineMode: false, seenL: false, seenR: false, squared: false, sideMs: 0,   // line sensors
+  trim: 0,                                          // settings menu: release distance trim, mm (not cleared by reset)
+  setDistTrim(mm) { this.trim = Math.max(-cfg.MENU_DIST_MAX_MM, Math.min(cfg.MENU_DIST_MAX_MM, mm)); },
+  distTrim() { return this.trim; },
+  releaseMm() { return cfg.APPROACH_TARGET_MM + this.trim; },   // Slot 3 release distance with the trim
   reset(pf) {
     this.phase = APPROACH_IDLE; this.latched = false; this.startMs = this.phaseMs = this.doneMs = this.lostMs = 0; this.stage = 2;
     this.lineMode = this.seenL = this.seenR = this.squared = false; this.sideMs = 0;
@@ -912,8 +924,9 @@ const approach = {
   onLine() { return this.active() && this.lineMode; },   // driving by the line sensors (no distance target)
   active() { return this.phase === APPROACH_APPROACH || this.phase === APPROACH_HOLD || this.phase === APPROACH_RELEASE; },
   slot() { return this.active() ? this.stage + 1 : 0; },   // slot the current step aims at, 0 when not active
-  // release distance and tolerance of the current stage: the further away, the further out the ball lands
-  targetMm() { return this.stage === 0 ? cfg.APPROACH_SLOT1_MM : (this.stage === 1 ? cfg.APPROACH_SLOT2_MM : cfg.APPROACH_TARGET_MM); },
+  // release distance and tolerance of the current stage: the further away, the further out the ball lands;
+  // the menu trim shifts all three (the sensor sits a little further back or forth than planned)
+  targetMm() { return (this.stage === 0 ? cfg.APPROACH_SLOT1_MM : (this.stage === 1 ? cfg.APPROACH_SLOT2_MM : cfg.APPROACH_TARGET_MM)) + this.trim; },
   tolMm() { return this.stage < 2 ? cfg.APPROACH_STEP_TOL_MM : cfg.APPROACH_TOL_MM; },
   rumble(now) { return (this.phase === APPROACH_DONE && now - this.doneMs < 300) ? 200 : 0; },
   // match over, failsafe, reset: forget the run; R3 must be let go before it starts again
@@ -1128,16 +1141,17 @@ const match = {
 
 // ===== src/features/menu: settings menu on the status screen (board button) =====
 // Only before the match. Short press: open / next item (profile -> target colour ->
-// sort at intake). Long press: change the shown item (applied in robot: menuStep).
+// sort at intake -> release distance (only with HAS_DISTANCE) -> lift time). Long press: change the shown item (applied in robot: menuStep).
 // Closes MENU_SHOW_MS after the last press; status row 3 shows it while open.
-const MENU_CLOSED = 0, MENU_PROFILE = 1, MENU_TARGET = 2, MENU_SORT = 3;
+const MENU_CLOSED = 0, MENU_PROFILE = 1, MENU_TARGET = 2, MENU_SORT = 3, MENU_DIST = 4, MENU_LIFT = 5;
 const menu = {
   item: MENU_CLOSED, lastMs: 0,
   reset() { this.item = MENU_CLOSED; this.lastMs = 0; },
   stop() { this.item = MENU_CLOSED; },
   update(p, now) {                                   // true: change the shown item's value now
     if (p === PRESS_SHORT) {
-      this.item = (this.item === MENU_CLOSED || this.item === MENU_SORT) ? MENU_PROFILE : this.item + 1;   // the first press only opens
+      this.item = (this.item === MENU_CLOSED || this.item === MENU_LIFT) ? MENU_PROFILE : this.item + 1;   // the first press only opens
+      if (this.item === MENU_DIST && !cfg.HAS_DISTANCE) this.item = MENU_LIFT;   // no distance sensor: no release distance
       this.lastMs = now;
       return false;
     }
@@ -1181,6 +1195,8 @@ function updateStatus(now) {
   st.inWater = climb.inWater();
   st.amps = cfg.HAS_POWER_MONITOR ? hal_currentA() : NaN;
   st.menuItem = menu.item;
+  st.releaseMm = approach.releaseMm(); st.distTrim = approach.distTrim();
+  st.liftMs = climb.liftMs(); st.liftTrim = climb.liftTrim();
 }
 // battery voltage, once per tick (also in the failsafe): low-passed (BATT_FILTER_MS), "low" with
 // a hysteresis (BATT_HYST_V). st.battVolts < 0: not measured.
@@ -1264,6 +1280,37 @@ function restoreHopper(now) {
   }
   hal_log('hopper restored: ' + r[3] + ' balls (or' + r[1] + ' gr' + r[2] + '), intake ' + ((r[4] & 1) ? 'on' : 'off'));
 }
+// Menu trims (release distance, lift time) are kept for good: record [TUNE_MAGIC, distance trim mm,
+// lift trim in MENU_LIFT_STEP_MS steps, check] at NV_TUNE_ADDR (signed bytes as 0..255), written when one
+// changes on the menu (before the match only), read at every start-up, never erased by match.forget().
+// A missing, damaged or out-of-range record means no trim.
+const TUNE_MAGIC = 0x7E;
+const tuneCheck = r => (r[0] ^ r[1] ^ r[2] ^ 0xFF) & 0xFF;
+function fmtTrimS(ms) { const a = Math.abs(ms); return (ms < 0 ? '-' : '+') + Math.floor(a / 1000) + '.' + String(Math.floor(a % 1000 / 10)).padStart(2, '0'); }
+function fmtS(ms) { return Math.floor(ms / 1000) + '.' + String(Math.floor(ms % 1000 / 10)).padStart(2, '0'); }
+function logTune(what) {
+  const d = approach.distTrim();
+  hal_log(what + ': release ' + approach.releaseMm() + ' mm (' + (d < 0 ? '' : '+') + d + '), lift ' + fmtS(climb.liftMs()) + ' s (' + fmtTrimS(climb.liftTrim()) + ')');
+}
+function saveTune() {
+  const r = [TUNE_MAGIC, approach.distTrim() & 0xFF, Math.trunc(climb.liftTrim() / cfg.MENU_LIFT_STEP_MS) & 0xFF, 0];
+  r[3] = tuneCheck(r);
+  hal_nvWrite(cfg.NV_TUNE_ADDR, r);
+}
+function loadTune() {
+  approach.setDistTrim(0); climb.setLiftTrim(0);    // what the EEPROM says, nothing else
+  const r = hal_nvRead(cfg.NV_TUNE_ADDR, 4);
+  if (!r || r[0] !== TUNE_MAGIC || r[3] !== tuneCheck(r)) return;
+  const d = r[1] > 127 ? r[1] - 256 : r[1], l = r[2] > 127 ? r[2] - 256 : r[2];
+  if (Math.abs(d) > cfg.MENU_DIST_MAX_MM || d % cfg.MENU_DIST_STEP_MM) return;
+  if (Math.abs(l * cfg.MENU_LIFT_STEP_MS) > cfg.MENU_LIFT_MAX_MS) return;
+  if (d === 0 && l === 0) return;
+  approach.setDistTrim(d);
+  climb.setLiftTrim(l * cfg.MENU_LIFT_STEP_MS);
+  logTune('menu trims loaded');
+}
+// one long press: next trim value, +step ... +max, -max ... -step, 0, +step ...
+function nextTrim(v, step, max) { v += step; return v > max ? -max : v; }
 // settings menu on the board's own button: before the match only, also without a controller
 function menuStep(now) {
   const before = match.state === 'wait';
@@ -1273,10 +1320,17 @@ function menuStep(now) {
   if (menu.item === MENU_PROFILE) applyProfile((match.profile + 1) % cfg.PROFILES.length);
   else if (menu.item === MENU_TARGET) intake.toggleTarget();
   else if (menu.item === MENU_SORT) intake.toggleSort();
+  else if (menu.item === MENU_DIST || menu.item === MENU_LIFT) {
+    if (menu.item === MENU_DIST) approach.setDistTrim(nextTrim(approach.distTrim(), cfg.MENU_DIST_STEP_MM, cfg.MENU_DIST_MAX_MM));
+    else climb.setLiftTrim(nextTrim(climb.liftTrim(), cfg.MENU_LIFT_STEP_MS, cfg.MENU_LIFT_MAX_MS));
+    saveTune();
+    logTune('menu');
+  }
 }
 function robot_begin() {
   robot_reset();
   bootMs = lastTick = lastPadOk = hal_millis();
+  loadTune();                                       // menu trims (release distance, lift time): kept for good
   match.begin(bootMs);                              // resume the timer after a mid-match restart
   if (match.resumed) {
     restoreSettings();                              // ... the driver's profile, target colour and sorting (resets intake)
@@ -1287,7 +1341,7 @@ function robot_begin() {
 // Status screen text, one row (at most 21 characters):
 //   0 "2:31 RUN  P0 OR sort"  1 "hop 5 or3 gr2 7.4V +1" (battery if measured, "!" = low; last count check if off and it fits)  2 "climb ON SETTLE hang" ("top": top switch, "end": bar end, "cap": manual lift time cap, no top switch)  3 "imu ok FO H ap HOLD"
 //   (row 1 "hop ?" when the robot cannot count: no colour sensor or lost, no beam; "hop 4 or? gr?" with the beam total only)
-//   (row 3 while the settings menu is open: "> P1 fire runner" / "> target GR" / "> sort ON")
+//   (row 3 while the settings menu is open: "> P1 fire runner" / "> target GR" / "> sort ON" / "> dist 55mm (+5)" / "> lift 2.75s (+0.25)")
 function statusLine(s, row) {
   const CLIMB = ['-', 'SEAT', 'LIFT', 'SETTLE', 'TRAV', 'DONE'], APPR = ['-', 'GO', 'HOLD', 'REL', 'DONE'];
   let t;
@@ -1305,6 +1359,8 @@ function statusLine(s, row) {
   else if (s.menuItem === MENU_PROFILE) t = '> P' + s.profile + ' ' + (cfg.PROFILES[s.profile] ? cfg.PROFILES[s.profile].name : '?');
   else if (s.menuItem === MENU_TARGET) t = '> target ' + (s.targetOrange ? 'OR' : 'GR');
   else if (s.menuItem === MENU_SORT) t = '> sort ' + (s.sortAtIntake ? 'ON' : 'off');
+  else if (s.menuItem === MENU_DIST) t = '> dist ' + s.releaseMm + 'mm (' + (s.distTrim < 0 ? '' : '+') + s.distTrim + ')';
+  else if (s.menuItem === MENU_LIFT) t = '> lift ' + fmtS(s.liftMs) + 's (' + fmtTrimS(s.liftTrim) + ')';
   else t = 'imu ' + (s.imuOk ? 'ok' : '--') + ' ' + (s.fieldOriented ? 'FO' : '--') + ' ' + (s.headingHold ? 'H' : '-') + ' ap ' + (APPR[s.approachPhase] || '?');
   return t.slice(0, 21);
 }
@@ -1411,7 +1467,7 @@ const HAL_NAMES = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','h
   'S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN', 'hal_lineSensors', 'hal_menuButton', 'hal_colourRaw', 'hal_liftLimit', 'hal_traverseEnd', 'hal_colourOk',
   'hal_distance2Mm', 'hal_currentA', 'hal_barMark'];
 const BTN = {SELECT:1,START:2,UP:4,RIGHT:8,DOWN:16,LEFT:32,L2:64,R2:128,L1:256,R1:512,TRI:1024,CIR:2048,CRO:4096,SQU:8192,L3:16384,R3:32768};
-const nvMem = new Uint8Array(64);     // the board's EEPROM: survives restarts and flashing
+const nvMem = new Uint8Array(64);     // the board's EEPROM: survives restarts and flashing; "reset field" keeps the menu trims (NV_TUNE_ADDR 15..18)
 let fw = null, fwCrashed = false, fwPrev = null, flashing = null, fwCfg = null;
 const hal = {
   hal_millis: () => S.clockMs,
@@ -1756,7 +1812,7 @@ function scoreNow() {
 }
 
 // ===================== match flow =====================
-function resetField() { bootAt = 0; S = newState(); fwPrevHeld = 0; nvMem.fill(0); flash(codeEl.value, true); log('field reset'); render(); }
+function resetField() { bootAt = 0; S = newState(); fwPrevHeld = 0; nvMem.fill(0, 0, 15); nvMem.fill(0, 19); flash(codeEl.value, true); log('field reset'); render(); }
 // Brown-out: the board is off for SIM_BOOT_MS (power dip, bootloader, start-up), all outputs off,
 // then the program starts again (robot_begin() resumes the match from the saved record).
 const SIM_BOOT_MS = 1000;

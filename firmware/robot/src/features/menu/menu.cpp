@@ -10,7 +10,8 @@ uint8_t item() { return it; }
 
 bool update(MenuPress p, uint32_t now) {
   if (p == PRESS_SHORT) {
-    it = (it == CLOSED || it == SORT) ? PROFILE : it + 1;   // the first press only opens the menu
+    it = (it == CLOSED || it == LIFT) ? PROFILE : it + 1;   // the first press only opens the menu
+    if (it == DIST && !HAS_DISTANCE) it = LIFT;              // no distance sensor: no release distance
     lastMs = now;
     return false;
   }

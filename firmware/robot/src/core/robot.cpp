@@ -63,6 +63,8 @@ static void updateStatus(uint32_t now) {
   for (uint8_t i = 0; i < 4; i++) st.wheel[i] = drive::wheel(i);
   st.fieldOriented = heading::fieldOriented(); st.headingHold = heading::holding(); st.imuOk = heading::ok();
   st.menuItem = menu::item();
+  st.releaseMm = approach::releaseMm(); st.distTrim = approach::distTrim();
+  st.liftMs = climb::liftMs(); st.liftTrim = climb::liftTrim();
 }
 
 // Battery voltage, once per tick (also in the failsafe): the raw reading sags under
@@ -175,6 +177,43 @@ static void restoreHopper(uint32_t now) {
   hal_log(buf);
 }
 
+// Trims set on the settings menu (release distance, lift time) are kept for good:
+// record {TUNE_MAGIC, distance trim mm, lift trim in MENU_LIFT_STEP_MS steps, check}
+// at NV_TUNE_ADDR, written when one changes on the menu (before the match only, so a
+// handful of writes per field visit), read at every start-up, never erased by
+// match::forget(). A missing, damaged or out-of-range record (settings changed in
+// config.h) means no trim.
+static const uint8_t TUNE_MAGIC = 0x7E;
+static uint8_t tuneCheck(const uint8_t* r) { return (uint8_t)(r[0] ^ r[1] ^ r[2] ^ 0xFF); }
+static void logTune(const char* what) {
+  // "menu: release 55 mm (+5), lift 2.75 s (+0.25)": no %f on AVR, whole numbers only
+  int16_t lt = climb::liftTrim(); uint16_t lm = climb::liftMs(), alt = (uint16_t)(lt < 0 ? -lt : lt);
+  char buf[64];
+  snprintf(buf, sizeof buf, "%s: release %d mm (%+d), lift %u.%02u s (%c%u.%02u)", what,
+           (int)approach::releaseMm(), (int)approach::distTrim(), lm / 1000, (lm % 1000) / 10,
+           lt < 0 ? '-' : '+', alt / 1000, (alt % 1000) / 10);
+  hal_log(buf);
+}
+static void saveTune() {
+  uint8_t r[4] = {TUNE_MAGIC, (uint8_t)approach::distTrim(), (uint8_t)(int8_t)(climb::liftTrim() / cfg::MENU_LIFT_STEP_MS), 0};
+  r[3] = tuneCheck(r);
+  hal_nvWrite(cfg::NV_TUNE_ADDR, r, 4);
+}
+static void loadTune() {
+  approach::setDistTrim(0); climb::setLiftTrim(0);   // what the EEPROM says, nothing else
+  uint8_t r[4];
+  if (!hal_nvRead(cfg::NV_TUNE_ADDR, r, 4) || r[0] != TUNE_MAGIC || r[3] != tuneCheck(r)) return;
+  int8_t d = (int8_t)r[1], l = (int8_t)r[2];
+  if (d > cfg::MENU_DIST_MAX_MM || d < -cfg::MENU_DIST_MAX_MM || d % cfg::MENU_DIST_STEP_MM) return;
+  if (l * cfg::MENU_LIFT_STEP_MS > cfg::MENU_LIFT_MAX_MS || l * cfg::MENU_LIFT_STEP_MS < -cfg::MENU_LIFT_MAX_MS) return;
+  if (d == 0 && l == 0) return;
+  approach::setDistTrim(d);
+  climb::setLiftTrim((int16_t)(l * cfg::MENU_LIFT_STEP_MS));
+  logTune("menu trims loaded");
+}
+// One long press: next trim value, +step ... +max, -max ... -step, 0, +step ...
+static int16_t nextTrim(int16_t v, int16_t step, int16_t max) { v += step; return v > max ? -max : v; }
+
 // Settings menu on the board's own button (features/menu): before the match only,
 // and it also works with no controller connected (nothing moves, values only).
 static void menuStep(uint32_t now) {
@@ -186,11 +225,18 @@ static void menuStep(uint32_t now) {
   if (item == menu::PROFILE) applyProfile((match::profile() + 1) % (sizeof cfg::PROFILES / sizeof cfg::PROFILES[0]));
   else if (item == menu::TARGET) intake::toggleTarget();
   else if (item == menu::SORT) intake::toggleSort();
+  else if (item == menu::DIST || item == menu::LIFT) {
+    if (item == menu::DIST) approach::setDistTrim((int8_t)nextTrim(approach::distTrim(), cfg::MENU_DIST_STEP_MM, cfg::MENU_DIST_MAX_MM));
+    else climb::setLiftTrim(nextTrim(climb::liftTrim(), cfg::MENU_LIFT_STEP_MS, cfg::MENU_LIFT_MAX_MS));
+    saveTune();
+    logTune("menu");
+  }
 }
 
 void robot_begin() {
   robot_reset();
   bootMs = lastTick = lastPadOk = hal_millis();
+  loadTune();                               // menu trims (release distance, lift time): kept for good
   match::begin(bootMs);                     // resume the timer after a mid-match restart
   if (match::resumed()) {
     restoreSettings();                      // ... the driver's profile, target colour and sorting (resets intake)
@@ -212,6 +258,7 @@ void robot_begin() {
 //   3  "imu ok FO H ap HOLD"    IMU, field-oriented, heading hold, approach phase
 //      "> P1 fire runner"       ... or, while the settings menu is open, its item:
 //      "> target GR" / "> sort ON"   (long press changes it)
+//      "> dist 55mm (+5)" / "> lift 2.75s (+0.25)"   menu trims
 void statusLine(const Status& s, uint8_t row, char* out, uint8_t size) {
   static const char* const CLIMB[] = {"-", "SEAT", "LIFT", "SETTLE", "TRAV", "DONE"};
   static const char* const APPR[] = {"-", "GO", "HOLD", "REL", "DONE"};
@@ -243,6 +290,12 @@ void statusLine(const Status& s, uint8_t row, char* out, uint8_t size) {
     snprintf(out, size, "> target %s", s.targetOrange ? "OR" : "GR");
   } else if (s.menuItem == menu::SORT) {
     snprintf(out, size, "> sort %s", s.sortAtIntake ? "ON" : "off");
+  } else if (s.menuItem == menu::DIST) {
+    snprintf(out, size, "> dist %dmm (%+d)", (int)s.releaseMm, (int)s.distTrim);
+  } else if (s.menuItem == menu::LIFT) {
+    unsigned a = (unsigned)(s.liftTrim < 0 ? -s.liftTrim : s.liftTrim);
+    snprintf(out, size, "> lift %u.%02us (%c%u.%02u)", s.liftMs / 1000, (s.liftMs % 1000) / 10,
+             s.liftTrim < 0 ? '-' : '+', a / 1000, (a % 1000) / 10);
   } else {
     snprintf(out, size, "imu %s %s %s ap %s", s.imuOk ? "ok" : "--", s.fieldOriented ? "FO" : "--",
              s.headingHold ? "H" : "-", s.approachPhase < 5 ? APPR[s.approachPhase] : "?");

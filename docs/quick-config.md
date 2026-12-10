@@ -78,13 +78,13 @@ Khi cảm biến màu mất (log `colour sensor lost`), robot tự chuyển sang
 | Bản ghi EEPROM đè lên dữ liệu khác của đội | `NV_MATCH_ADDR` (3 byte, mặc định 0), `NV_CLIMB_ADDR` (3 byte "đang treo", mặc định 3), `NV_SETTINGS_ADDR` (3 byte profile / màu mục tiêu / lọc màu, mặc định 6), `NV_HOPPER_ADDR` (6 byte số bóng trong phễu + hút bật, mặc định 9) | Dời sang vùng trống; các bản ghi không được chồng lên nhau. ThingBot chỉ có 64 byte. |
 | Vòng lặp bị chậm khi bóng vào phễu (mỗi lần số bóng đổi robot ghi EEPROM ≈ 3–7 ms trên Mega) | `HOPPER_SAVE_MS` | Mặc định 0 = ghi ngay mỗi lần đổi (sụt áp ngay sau khi đếm một bóng vẫn không mất bóng đó). Đặt 250: ghi tối đa 4 lần/giây, nhưng bóng đếm trong 250 ms trước khi sụt áp có thể bị mất khỏi số đếm |
 | Tự leo dừng trước khi qua vạch | `AUTO_TRAVERSE_MS` | Tăng |
-| Tự leo chưa nhấc bánh khỏi sàn | `AUTO_LIFT_MS` | Tăng (đo lại `T_TOP`, mục Tự leo) |
+| Tự leo chưa nhấc bánh khỏi sàn | `AUTO_LIFT_MS` | Tăng (đo lại `T_TOP`, mục Tự leo). Tại sân: menu trên board, mục `lift` (+0.25 s mỗi lần) |
 | Bánh còn quay khi robot đã rời sàn (robot xoay trên móc) | `LIFT_LOCKOUT_MS` | Giảm: phải nhỏ hơn thời gian kéo đến lúc bánh rời sàn (mục Tự leo) |
 | Tự leo báo `hook not on the bar` dù móc đã vào | `AUTO_SEAT_TIMEOUT_MS`, `AUTO_SEAT_MS` | Tăng thời gian chờ; giảm `AUTO_SEAT_MS` nếu công tắc rung nhiều |
 | Tự leo huỷ vì công tắc móc chớp mở khi robot lắc | `AUTO_HOOK_LOST_MS` | Tăng (400) |
 | Tự leo trượt khi robot còn lắc (có IMU) | `SETTLE_RATE_DPS`, `SETTLE_STILL_MS` | Giảm tốc độ xoay coi là đứng yên / tăng thời gian đứng yên |
 | Tự leo chờ quá lâu trước khi trượt | `AUTO_SETTLE_MS` (không IMU), `AUTO_SETTLE_MAX_MS` (có IMU) | Giảm |
-| Tự tới núi: bóng rơi ra sàn, không lên núi | `APPROACH_TARGET_MM` | Giảm (robot đứng gần hơn). Đo khoảng cách cảm biến–thành núi khi đặt robot tay ở chỗ nhả tốt nhất. |
+| Tự tới núi: bóng rơi ra sàn, không lên núi | `APPROACH_TARGET_MM` | Giảm (robot đứng gần hơn). Đo khoảng cách cảm biến–thành núi khi đặt robot tay ở chỗ nhả tốt nhất. Tại sân: menu trên board, mục `dist` (±5 mm mỗi lần) |
 | Tự tới núi: robot chạm/đẩy núi | `APPROACH_TARGET_MM`, `APPROACH_MAX` | Tăng khoảng cách, giảm tốc độ tối đa |
 | Tự tới núi: robot dừng hơi xa rồi nhích tới mãi | `APPROACH_MIN` | Tăng (0.18–0.22) đến khi robot nhích được với lực đó |
 | Tự tới núi: lắc qua lại ở đích | `APPROACH_TOL_MM` | Tăng (25–30), hoặc giảm `APPROACH_MIN` |
@@ -219,6 +219,9 @@ Trình mô phỏng dùng đúng câu chuyện đó với số tạm: hành trìn
 | `MENU_DEBOUNCE_MS` | 40 | Nút phải giữ nguyên trạng thái (nhấn / nhả) lâu chừng này mới tính. Nút rung, bấm một lần nhảy hai mục: tăng (60–80). |
 | `MENU_LONG_MS` | 700 | Giữ lâu chừng này = đổi giá trị; nhả sớm hơn = sang mục tiếp theo. |
 | `MENU_SHOW_MS` | 15000 | Menu tự đóng sau chừng này mili giây không bấm. |
+| `MENU_DIST_STEP_MM` / `MENU_DIST_MAX_MM` | 5 / 25 | Mục **khoảng cách nhả**: mỗi lần giữ cộng bấy nhiêu mm, tối đa ± bấy nhiêu. Cộng vào `APPROACH_TARGET_MM`, `APPROACH_SLOT2_MM`, `APPROACH_SLOT1_MM`. `APPROACH_TARGET_MM` − `MENU_DIST_MAX_MM` phải > 0 (code không biên dịch nếu sai). |
+| `MENU_LIFT_STEP_MS` / `MENU_LIFT_MAX_MS` | 250 / 1500 | Mục **thời gian kéo tời**: mỗi lần giữ cộng bấy nhiêu ms, tối đa ± bấy nhiêu. Cộng vào `AUTO_LIFT_MS` và `MANUAL_LIFT_CAP_MS`. `AUTO_LIFT_MS` − `MENU_LIFT_MAX_MS` phải ≥ `LIFT_LOCKOUT_MS`. |
+| `NV_TUNE_ADDR` | 15 | Chỗ lưu hai số chỉnh trong EEPROM (4 byte). Đọc mỗi lần khởi động, không bị xoá khi đặt lại trận. |
 | `MENU_PIN` (trong `src/hal/boards/mega.cpp`) | `NO_PIN` | Chân nút menu trên Mega (nút nối xuống GND, dùng điện trở kéo lên trong board), ví dụ 36. ThingBot dùng sẵn nút SW (GPIO 3). |
 
 ### Tạo profile riêng

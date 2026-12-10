@@ -69,4 +69,9 @@ bool inWater();                 // bar mark crossed towards the bar end: hook in
 bool running();                 // SEAT, LIFT, SETTLE or TRAVERSE
 uint8_t rumble(uint32_t now);   // short buzz when auto-climb is done, long one when it aborts
 bool resume();                  // at boot, match resumed: restore "hanging" if it was saved; true if so
+// Lift time trim from the settings menu (ms, added to AUTO_LIFT_MS and MANUAL_LIFT_CAP_MS).
+// Kept across reset(); robot.cpp loads it from EEPROM at start-up and saves it.
+void setLiftTrim(int16_t ms);   // clamped to +-MENU_LIFT_MAX_MS
+int16_t liftTrim();
+uint16_t liftMs();              // AUTO_LIFT_MS + trim
 }

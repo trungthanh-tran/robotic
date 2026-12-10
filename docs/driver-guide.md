@@ -104,25 +104,36 @@ Bốn dòng, làm mới khoảng 0.4 s một lần. Trình mô phỏng hiện y 
 | 2 | `hop 5 or3 gr2 7.4V +1` | Số bóng robot **nghĩ** là đang có trong phễu (tổng, cam, xanh); điện áp pin nếu robot đo được (Mega có cầu phân áp, `HAS_BATTERY_SENSE 1`). `6.8V!` = pin dưới `BATT_WARN_V` (7.0 V): thay pin sau trận. Số đã được làm mượt (khoảng 3 s), nên khi chạy mạnh số không nhảy. Không đo được (ThingBot, chưa lắp cầu phân áp) thì không hiện. Số có dấu ở cuối (`+1`, `-2`) = lần **kiểm tra số đếm** gần nhất bị lệch bấy nhiêu bóng (`+` đếm thừa, `−` đếm thiếu, xem log `count was N off` trong [error-handling.md](error-handling.md)); không lệch thì không hiện, và chỉ hiện khi còn chỗ (dòng tối đa 21 ký tự, pin được ưu tiên). Reset (SELECT + START) xoá nó. **`hop ?`** = robot **không đếm được** (không có cảm biến màu hoặc cảm biến màu đã mất giữa trận, và không có cảm biến tia): đừng tin số bóng, nhìn phễu bằng mắt. `hop 4 or? gr?` = cảm biến tia đếm được tổng nhưng không biết màu. |
 | 3 | `climb ON SETTLE hang` | Chế độ leo bật/tắt; bước tự leo (`SEAT` chờ móc, `LIFT` kéo, `SETTLE` chờ hết lắc, `TRAV` trượt, `DONE` xong, `-` không chạy); `hang` = đã treo, bánh bị khoá; `top` = đã treo và tời ở đỉnh (công tắc đỉnh đóng); `cap` = không có công tắc đỉnh và tời đã chạm giới hạn thời gian, ↑ chỉ kéo từng nhịp ngắn (mỗi lần bấm lại); `end` = ở cuối thanh (công tắc cuối thanh đóng); `stl` = tời kẹt nên đã dừng (đo dòng INA219, bấm ↑ để thử lại); `W` ở cuối = móc đã qua vạch vào vùng Nước (cảm biến vạch trên móc) |
 | 4 | `imu ok FO H ap HOLD` | IMU chạy (`ok`) hay không (`--`); `FO` lái theo sân đang bật; `H` đang giữ hướng; bước tự tới núi (`GO`, `HOLD`, `REL` đang nhả, `DONE`) |
-| 4 (menu đang mở) | `> P1 fire runner` / `> target GR` / `> sort ON` | Mục đang chọn của **menu cài đặt** và giá trị hiện tại (mục 1e) |
+| 4 (menu đang mở) | `> P1 fire runner` / `> target GR` / `> sort ON` / `> dist 55mm (+5)` / `> lift 2.75s (+0.25)` | Mục đang chọn của **menu cài đặt** và giá trị hiện tại (mục 1e) |
 
 Màn chủ yếu để kiểm tra trong khu Pit và trước trận (profile, màu mục tiêu, IMU). Khi lái thì nhìn robot, không nhìn màn.
 
 ## 1e. Menu cài đặt trên màn hình (nút SW trên board, trước trận)
 
-Chọn profile, màu mục tiêu và lọc màu **không cần tay cầm**, bằng nút bấm trên board: ThingBot dùng nút **SW** có sẵn; Mega cần lắp thêm một nút (đặt `MENU_PIN` trong `src/hal/boards/mega.cpp`, mặc định không có). Kết quả hiện ở dòng 4 của màn hình trạng thái, nên cần màn OLED (`HAS_DISPLAY 1`).
+Chọn profile, màu mục tiêu, lọc màu, và chỉnh **khoảng cách nhả** và **thời gian kéo tời** **không cần tay cầm**, bằng nút bấm trên board: ThingBot dùng nút **SW** có sẵn; Mega cần lắp thêm một nút (đặt `MENU_PIN` trong `src/hal/boards/mega.cpp`, mặc định không có). Kết quả hiện ở dòng 4 của màn hình trạng thái, nên cần màn OLED (`HAS_DISPLAY 1`).
 
 | Thao tác | Tác dụng |
 |---|---|
 | Nhấn nhanh lần đầu | Mở menu ở mục **profile** (chưa đổi gì) |
-| Nhấn nhanh | Sang mục tiếp theo: profile → màu mục tiêu → lọc màu khi hút → profile … |
-| Giữ 0.7 s (`MENU_LONG_MS`) | Đổi giá trị mục đang chọn: profile kế tiếp (0 → 1 → 2 → 3 → 0), Cam ↔ Xanh, lọc màu bật ↔ tắt. Giữ lâu hơn vẫn chỉ đổi **một** lần. |
+| Nhấn nhanh | Sang mục tiếp theo: profile → màu mục tiêu → lọc màu khi hút → khoảng cách nhả (chỉ khi có cảm biến khoảng cách) → thời gian kéo tời → profile … |
+| Giữ 0.7 s (`MENU_LONG_MS`) | Đổi giá trị mục đang chọn: profile kế tiếp (0 → 1 → 2 → 3 → 0), Cam ↔ Xanh, lọc màu bật ↔ tắt, khoảng cách nhả +5 mm, thời gian kéo +0.25 s. Giữ lâu hơn vẫn chỉ đổi **một** lần. |
 | Không bấm 15 s (`MENU_SHOW_MS`) | Menu tự đóng, dòng 4 về trạng thái IMU |
 
 - Đổi profile bằng menu giống hệt START + nút hình: màu mục tiêu và lọc màu lấy theo profile mới. Muốn khác profile thì đổi profile **trước**, rồi mới đổi màu / lọc màu.
 - Chỉ chạy **trước trận** (đồng hồ chưa chạy). Khi trận bắt đầu menu đóng và nút bị bỏ qua. Lựa chọn giữ nguyên khi vào trận.
 - Bấm menu không làm đồng hồ chạy, và chạy được cả khi chưa kết nối tay cầm.
 - Trình mô phỏng: phím <kbd>M</kbd> hoặc nút "Nút SW (menu)".
+
+**Chỉnh tại sân: khoảng cách nhả và thời gian kéo tời.** Hai mục cuối của menu là số **chỉnh thêm** (cộng vào giá trị trong `config.h`), không cần máy tính:
+
+| Mục | Màn hình | Mỗi lần giữ | Phạm vi | Dùng khi |
+|---|---|---|---|---|
+| Khoảng cách nhả (`dist`) | `> dist 55mm (+5)` = robot nhả ở 55 mm, chỉnh +5 | +5 mm | −25 … +25 mm | Giữ R3 mà bóng rơi **ra ngoài** slot (đứng xa quá: giảm) hoặc rơi **thấp hơn** slot / robot chạm núi (gần quá: tăng). Cộng vào cả 3 khoảng cách (Slot 3, và R3 + ↓ cho Slot 1, 2). Chỉ có khi lắp cảm biến khoảng cách. |
+| Thời gian kéo tời (`lift`) | `> lift 2.75s (+0.25)` = tự leo kéo 2.75 s, chỉnh +0.25 | +0.25 s | −1.5 … +1.5 s | Tự leo chưa nhấc bánh khỏi sàn (tăng) hoặc tời kêu / kẹt ở đỉnh (giảm). Giới hạn ↑ bằng tay cũng dịch theo. |
+
+- Giá trị chạy vòng: +5, +10, … +25, rồi −25, −20, … 0. Về **+0** là bỏ chỉnh.
+- Số chỉnh được **lưu trong EEPROM**: giữ nguyên khi tắt nguồn, khi khởi động lại giữa trận, và khi đặt lại trận (SELECT + START). Lúc khởi động có chỉnh thì log `menu trims loaded: ...`.
+- Chỉnh xong và đã chắc: ghi số mới vào `config.h` (`APPROACH_TARGET_MM` / `AUTO_LIFT_MS` cộng số chỉnh), nạp lại, rồi đưa số chỉnh về +0. Nạp code mới **không** xoá số chỉnh.
 
 ## 2. Quy trình một trận
 

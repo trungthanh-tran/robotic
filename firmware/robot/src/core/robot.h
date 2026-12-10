@@ -48,6 +48,10 @@ struct Status {
   bool  fieldOriented, headingHold;           // heading feature (IMU)
   bool  imuOk;                                // IMU fitted and giving readings
   uint8_t menuItem;                           // settings menu item shown (menu::Item, 0 = closed)
+  int16_t releaseMm;                          // Slot 3 release distance with the menu trim (approach::releaseMm)
+  int8_t  distTrim;                           // ... the trim, mm
+  uint16_t liftMs;                            // auto-climb lift time with the menu trim (climb::liftMs)
+  int16_t liftTrim;                           // ... the trim, ms
   float battVolts;                            // battery voltage, < 0 if not measured (no divider / board without input)
   bool  battLow;                              // measured and below BATT_WARN_V
 };

@@ -14,6 +14,15 @@ static uint8_t  stage = 2;               // slot steps: 0 = one ball to Slot 1, 
 static bool     lineMode;                // no distance target: creep to the line instead
 static bool     seenL, seenR, squared;   // each front sensor has seen the line; squaring finished
 static uint32_t sideMs;                  // when the first sensor saw the line
+static int8_t   trim;                    // settings menu: release distance trim, mm (not cleared by reset)
+
+static_assert(cfg::APPROACH_TARGET_MM - cfg::MENU_DIST_MAX_MM > 0, "menu distance trim must keep the release distance above 0");
+
+void setDistTrim(int8_t mm) {
+  trim = mm > cfg::MENU_DIST_MAX_MM ? cfg::MENU_DIST_MAX_MM : (mm < -cfg::MENU_DIST_MAX_MM ? -cfg::MENU_DIST_MAX_MM : mm);
+}
+int8_t distTrim() { return trim; }
+int16_t releaseMm() { return cfg::APPROACH_TARGET_MM + trim; }
 
 uint8_t phase() { return ph; }
 uint8_t slot() { return active() ? stage + 1 : 0; }
@@ -37,9 +46,10 @@ static void finish(uint8_t next, const char* why) { ph = next; latched = true; h
 static bool blocked() { return climb::mode() || climb::lifted() || arm::angle() < cfg::ARM_LOWERED; }
 
 // Release distance and tolerance of the current stage. A ball lands further
-// out on the stepped mountain the further away the robot stands.
+// out on the stepped mountain the further away the robot stands. The menu trim
+// shifts all three (the sensor sits a little further back or forth than planned).
 static int16_t targetMm() {
-  return stage == 0 ? cfg::APPROACH_SLOT1_MM : (stage == 1 ? cfg::APPROACH_SLOT2_MM : cfg::APPROACH_TARGET_MM);
+  return (stage == 0 ? cfg::APPROACH_SLOT1_MM : (stage == 1 ? cfg::APPROACH_SLOT2_MM : cfg::APPROACH_TARGET_MM)) + trim;
 }
 static int16_t tolMm() { return stage < 2 ? cfg::APPROACH_STEP_TOL_MM : cfg::APPROACH_TOL_MM; }
 

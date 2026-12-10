@@ -1108,6 +1108,12 @@ int main() {
     CHECK(robot_status().sortAtIntake);
     menuBtn = true; run(pad(), 3 * cfg::MENU_LONG_MS); menuBtn = false; run(pad(), 100);   // held long: one change only
     CHECK(!robot_status().sortAtIntake);
+#if HAS_DISTANCE
+    MENU_PRESS(200);
+    CHECK(robot_status().menuItem == menu::DIST);                   // release distance trim
+#endif
+    MENU_PRESS(200);
+    CHECK(robot_status().menuItem == menu::LIFT);                   // lift time trim (no distance sensor: right after sort)
     MENU_PRESS(200);
     CHECK(robot_status().menuItem == menu::PROFILE);                // wraps round
 #if HAS_DISPLAY
@@ -1448,78 +1454,6 @@ int main() {
     CHECK(!robot_status().battLow);
     battV = -1; run(pad(), 40);
     CHECK(robot_status().battVolts < 0 && !robot_status().battLow);
-  }
-
-  // ---- settings menu tests (board button, before the match) ----
-  {
-    puts("settings menu: row 3 texts");
-    Status s = {};
-    s.imuOk = true; s.approachPhase = approach::IDLE;
-    char l[22];
-    s.menuItem = menu::CLOSED; statusLine(s, 3, l, sizeof l); CHECK(strncmp(l, "imu ok", 6) == 0);
-    s.menuItem = menu::PROFILE; s.profile = 2; statusLine(s, 3, l, sizeof l); CHECK(strcmp(l, "> P2 mountain sower") == 0);
-    s.menuItem = menu::TARGET; s.targetOrange = false; statusLine(s, 3, l, sizeof l); CHECK(strcmp(l, "> target GR") == 0);
-    s.menuItem = menu::SORT; s.sortAtIntake = true; statusLine(s, 3, l, sizeof l); CHECK(strcmp(l, "> sort ON") == 0);
-
-    puts("settings menu: short press = next item, long press = change it");
-    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // fresh match, profile 0
-    CHECK(robot_status().profile == 0 && robot_status().menuItem == menu::CLOSED);
-    #define MENU_PRESS(ms) do { menuBtn = true; run(pad(), (ms)); menuBtn = false; run(pad(), 100); } while (0)
-    MENU_PRESS(cfg::MENU_DEBOUNCE_MS / 2);                          // bounce: ignored
-    CHECK(robot_status().menuItem == menu::CLOSED);
-    MENU_PRESS(200);                                                // opens on the profile item, changes nothing
-    CHECK(robot_status().menuItem == menu::PROFILE && robot_status().profile == 0);
-    MENU_PRESS(cfg::MENU_LONG_MS + 200);                            // next profile
-    CHECK(robot_status().profile == 1 && robot_status().targetOrange && robot_status().sortAtIntake);
-    MENU_PRESS(cfg::MENU_LONG_MS + 200);
-    CHECK(robot_status().profile == 2 && !robot_status().targetOrange && !robot_status().sortAtIntake);   // profile's target and sorting
-    CHECK(!robot_status().matchRunning);                            // the menu never starts the timer
-    MENU_PRESS(200);
-    CHECK(robot_status().menuItem == menu::TARGET);
-    MENU_PRESS(cfg::MENU_LONG_MS + 200);
-    CHECK(robot_status().targetOrange && robot_status().profile == 2);
-    MENU_PRESS(200);
-    CHECK(robot_status().menuItem == menu::SORT);
-    MENU_PRESS(cfg::MENU_LONG_MS + 200);
-    CHECK(robot_status().sortAtIntake);
-    menuBtn = true; run(pad(), 3 * cfg::MENU_LONG_MS); menuBtn = false; run(pad(), 100);   // held long: one change only
-    CHECK(!robot_status().sortAtIntake);
-    MENU_PRESS(200);
-    CHECK(robot_status().menuItem == menu::PROFILE);                // wraps round
-#if HAS_DISPLAY
-    run(pad(), 4 * cfg::DISPLAY_MS);
-    CHECK(strcmp(screen[3], "> P2 mountain sower") == 0);
-#endif
-    run(pad(), cfg::MENU_SHOW_MS);
-    CHECK(robot_status().menuItem == menu::CLOSED);                 // closes by itself
-
-    puts("settings menu: works without a controller, the PS2 quick config still works");
-    run(pad(), 200, false);                                         // failsafe, no controller
-    menuBtn = true; run(pad(), 200, false); menuBtn = false; run(pad(), 100, false);              // open
-    menuBtn = true; run(pad(), cfg::MENU_LONG_MS + 200, false); menuBtn = false; run(pad(), 100, false);   // profile 3
-    run(pad(), 200);
-    CHECK(robot_status().profile == 3 && robot_status().menuItem == menu::PROFILE);
-    run(pad(0, 0, 0, B_START), 40); run(pad(0, 0, 0, B_START | B_CIR), 40); run(pad(), 40);   // START + CIRCLE
-    CHECK(robot_status().profile == 1 && robot_status().targetOrange && robot_status().sortAtIntake);
-
-    puts("settings menu: choices carry into the match; the button does nothing during the match");
-    MENU_PRESS(200); CHECK(robot_status().menuItem == menu::TARGET);
-    MENU_PRESS(cfg::MENU_LONG_MS + 200); CHECK(!robot_status().targetOrange);
-    run(pad(0, 1), 500);                                            // match starts
-    CHECK(robot_status().matchRunning && !robot_status().targetOrange && robot_status().menuItem == menu::CLOSED);
-    MENU_PRESS(200); MENU_PRESS(cfg::MENU_LONG_MS + 200); MENU_PRESS(cfg::MENU_LONG_MS + 200);
-    CHECK(robot_status().menuItem == menu::CLOSED && robot_status().profile == 1 && !robot_status().targetOrange);
-
-    puts("settings menu: a button held through a reset must be let go first");
-    menuBtn = true;
-    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), cfg::MENU_LONG_MS + 400);
-    CHECK(!robot_status().matchRunning && robot_status().menuItem == menu::CLOSED);
-    menuBtn = false; run(pad(), 100);
-    CHECK(robot_status().menuItem == menu::CLOSED);
-    MENU_PRESS(200); CHECK(robot_status().menuItem == menu::PROFILE);
-    #undef MENU_PRESS
-    run(pad(0, 0, 0, B_START), 40); run(pad(0, 0, 0, B_START | B_TRI), 40); run(pad(), 40);   // back to profile 0
-    run(pad(), cfg::MENU_SHOW_MS);
   }
 
   // ---- top-of-lift switch tests (HAS_LIFT_LIMIT) ----
@@ -1962,6 +1896,136 @@ int main() {
     run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
 #endif
   }
+
+  // ---- menu trim tests (release distance, lift time; kept in EEPROM) ----
+  {
+    puts("menu trims: row 3 texts");
+    Status s = {};
+    char l[22];
+    s.menuItem = menu::DIST; s.releaseMm = 55; s.distTrim = 5; statusLine(s, 3, l, sizeof l); CHECK(strcmp(l, "> dist 55mm (+5)") == 0);
+    s.releaseMm = 30; s.distTrim = -20; statusLine(s, 3, l, sizeof l); CHECK(strcmp(l, "> dist 30mm (-20)") == 0);
+    s.menuItem = menu::LIFT; s.liftMs = 2750; s.liftTrim = 250; statusLine(s, 3, l, sizeof l); CHECK(strcmp(l, "> lift 2.75s (+0.25)") == 0);
+    s.liftMs = 1500; s.liftTrim = -1000; statusLine(s, 3, l, sizeof l); CHECK(strcmp(l, "> lift 1.50s (-1.00)") == 0);
+
+    puts("menu trims: none by default");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), cfg::MENU_SHOW_MS);   // fresh match, menu closed
+    CHECK(robot_status().distTrim == 0 && robot_status().liftTrim == 0);
+    CHECK(robot_status().releaseMm == cfg::APPROACH_TARGET_MM && robot_status().liftMs == cfg::AUTO_LIFT_MS);
+
+    #define MENU_PRESS(ms) do { menuBtn = true; run(pad(), (ms)); menuBtn = false; run(pad(), 100); } while (0)
+    MENU_PRESS(200); MENU_PRESS(200); MENU_PRESS(200);              // open: profile -> target -> sort
+    CHECK(robot_status().menuItem == menu::SORT);
+#if HAS_DISTANCE
+    puts("menu trims: long press on dist = +step, logged, saved in EEPROM");
+    MENU_PRESS(200); CHECK(robot_status().menuItem == menu::DIST);
+    logClear(); int w0 = nvCalls[cfg::NV_TUNE_ADDR];
+    MENU_PRESS(cfg::MENU_LONG_MS + 200);
+    CHECK(robot_status().distTrim == cfg::MENU_DIST_STEP_MM && robot_status().releaseMm == cfg::APPROACH_TARGET_MM + cfg::MENU_DIST_STEP_MM);
+    CHECK(nvCalls[cfg::NV_TUNE_ADDR] == w0 + 1 && nv[cfg::NV_TUNE_ADDR] == 0x7E);
+    { char want[64]; snprintf(want, sizeof want, "menu: release %d mm (+%d), lift ", cfg::APPROACH_TARGET_MM + cfg::MENU_DIST_STEP_MM, cfg::MENU_DIST_STEP_MM);
+      CHECK(logHas(want)); }
+    puts("menu trims: dist cycles +step ... +max, -max ... 0");
+    for (int v = cfg::MENU_DIST_STEP_MM; v < cfg::MENU_DIST_MAX_MM; v += cfg::MENU_DIST_STEP_MM) MENU_PRESS(cfg::MENU_LONG_MS + 200);
+    CHECK(robot_status().distTrim == cfg::MENU_DIST_MAX_MM);
+    MENU_PRESS(cfg::MENU_LONG_MS + 200);
+    CHECK(robot_status().distTrim == -cfg::MENU_DIST_MAX_MM);
+    for (int v = -cfg::MENU_DIST_MAX_MM; v < 0; v += cfg::MENU_DIST_STEP_MM) MENU_PRESS(cfg::MENU_LONG_MS + 200);
+    CHECK(robot_status().distTrim == 0);
+    MENU_PRESS(cfg::MENU_LONG_MS + 200); MENU_PRESS(cfg::MENU_LONG_MS + 200); MENU_PRESS(cfg::MENU_LONG_MS + 200);
+    CHECK(robot_status().distTrim == 3 * cfg::MENU_DIST_STEP_MM);
+#endif
+    puts("menu trims: long press on lift = +step, saved");
+    MENU_PRESS(200); CHECK(robot_status().menuItem == menu::LIFT);
+    MENU_PRESS(cfg::MENU_LONG_MS + 200);
+    CHECK(robot_status().liftTrim == cfg::MENU_LIFT_STEP_MS && robot_status().liftMs == cfg::AUTO_LIFT_MS + cfg::MENU_LIFT_STEP_MS);
+    CHECK(nv[cfg::NV_TUNE_ADDR] == 0x7E && (int8_t)nv[cfg::NV_TUNE_ADDR + 2] == 1);
+    puts("menu trims: lift cycles to -max and back round");
+    for (int v = cfg::MENU_LIFT_STEP_MS; v <= cfg::MENU_LIFT_MAX_MS; v += cfg::MENU_LIFT_STEP_MS) MENU_PRESS(cfg::MENU_LONG_MS + 200);
+    CHECK(robot_status().liftTrim == -cfg::MENU_LIFT_MAX_MS);
+    for (int v = -cfg::MENU_LIFT_MAX_MS; v < cfg::MENU_LIFT_STEP_MS; v += cfg::MENU_LIFT_STEP_MS) MENU_PRESS(cfg::MENU_LONG_MS + 200);
+    CHECK(robot_status().liftTrim == cfg::MENU_LIFT_STEP_MS);
+    run(pad(), cfg::MENU_SHOW_MS);
+    const int8_t D = HAS_DISTANCE ? 3 * cfg::MENU_DIST_STEP_MM : 0;
+    const int16_t L = cfg::MENU_LIFT_STEP_MS;
+
+    puts("menu trims: kept through a power cycle (read at start-up), logged");
+    approach::setDistTrim(0); climb::setLiftTrim(0);                // RAM gone
+    memset(nv, 0, cfg::NV_TUNE_ADDR);                               // no match running: a plain start-up
+    logClear(); robot_begin(); run(pad(), 400);
+    CHECK(robot_status().distTrim == D && robot_status().liftTrim == L && logHas("menu trims loaded: release "));
+    puts("menu trims: kept through SELECT + START (new match)");
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+    CHECK(robot_status().distTrim == D && robot_status().liftTrim == L && nv[cfg::NV_TUNE_ADDR] == 0x7E);
+    puts("menu trims: kept through a restart mid-match");
+    run(pad(0, 1), 500); run(pad(0, 1), 5000);
+    CHECK(robot_status().matchRunning);
+    now_ms += cfg::RESUME_GAP_MS; robot_begin(); run(pad(), 400);   // brown-out
+    CHECK(robot_status().resumed && robot_status().distTrim == D && robot_status().liftTrim == L);
+    puts("menu trims: the menu does nothing during the match");
+    MENU_PRESS(200); MENU_PRESS(200); MENU_PRESS(200); MENU_PRESS(200); MENU_PRESS(cfg::MENU_LONG_MS + 200);
+    CHECK(robot_status().distTrim == D && robot_status().liftTrim == L);
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+
+#if !HAS_LIFT_LIMIT
+    puts("menu trims: auto LIFT winches AUTO_LIFT_MS + the lift trim");
+    run(pad(0, 1), 500); tap(B_L2 | B_R2);
+    hook = true; heading = NAN; liftTop = false; barEndSw = false;
+    tap(B_START);
+    int winchMs = 0;
+    for (int t = 0; t < cfg::AUTO_SEAT_MS + cfg::AUTO_LIFT_MS + L + 600; t += cfg::LOOP_MS) {
+      run(pad(), cfg::LOOP_MS);
+      if (servoS[S_WINCH] > 0) winchMs += cfg::LOOP_MS;
+    }
+    CHECK(winchMs >= cfg::AUTO_LIFT_MS + L && winchMs < cfg::AUTO_LIFT_MS + L + cfg::LOOP_MS && climb::phase() != climb::LIFT);   // whole ticks
+    puts("menu trims: the manual lift cap moves with it");
+    CHECK(!climb::capped());
+    int upMs = 0;
+    for (int t = 0; t < cfg::MANUAL_LIFT_CAP_MS + 600; t += cfg::LOOP_MS) {
+      run(pad(0, 0, 0, B_UP), cfg::LOOP_MS);
+      if (servoS[S_WINCH] > 0) upMs += cfg::LOOP_MS;
+    }
+    CHECK(climb::capped() && winchMs + upMs >= cfg::MANUAL_LIFT_CAP_MS + L && winchMs + upMs < cfg::MANUAL_LIFT_CAP_MS + L + cfg::LOOP_MS);
+    run(pad(), 40); hook = false;
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+#endif
+
+    puts("menu trims: damaged or out-of-range record = no trim");
+    nv[cfg::NV_TUNE_ADDR + 3] ^= 1;
+    robot_begin(); run(pad(), cfg::SOFT_START_MS + 100);
+    CHECK(robot_status().distTrim == 0 && robot_status().liftTrim == 0);
+    { uint8_t bad[4] = {0x7E, 100, 0, 0}; bad[3] = (uint8_t)(bad[0] ^ bad[1] ^ bad[2] ^ 0xFF);
+      memcpy(nv + cfg::NV_TUNE_ADDR, bad, 4); }
+    robot_begin(); run(pad(), cfg::SOFT_START_MS + 100);
+    CHECK(robot_status().distTrim == 0 && robot_status().liftTrim == 0);
+    #undef MENU_PRESS
+    memset(nv + cfg::NV_TUNE_ADDR, 0, 4);
+    robot_begin(); run(pad(), 200);
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  }
+
+#if HAS_DISTANCE
+  {
+    puts("menu trims: the approach releases at APPROACH_TARGET_MM + the distance trim");
+    approach::setDistTrim(20);
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+    float wall = 400;
+    auto runW = [&](const Pad& p, int ms) {
+      for (int t = 0; t < ms; t += cfg::LOOP_MS) {
+        dist = (int16_t)wall; now_ms += cfg::LOOP_MS; robot_step(p, true, now_ms);
+        wall -= (motor[0] + motor[1] + motor[2] + motor[3]) / 4 * 680 * cfg::LOOP_MS / 1000.0f;
+        if (wall < 5) wall = 5;
+      }
+    };
+    const Pad r3 = pad(0, 0, 0, B_R3);
+    runW(r3, 400);
+    for (int i = 0; i < 200 && robot_status().approachPhase == approach::APPROACH; i++) runW(r3, 20);
+    runW(r3, 200);
+    CHECK(robot_status().approachPhase != approach::APPROACH && fabsf(wall - (cfg::APPROACH_TARGET_MM + 20)) <= cfg::APPROACH_TOL_MM + 5);
+    runW(pad(), 100); dist = -1;
+    approach::setDistTrim(0);
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  }
+#endif
 
   // ---- drive locked before lift-off tests ----
   {

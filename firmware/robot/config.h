@@ -294,6 +294,10 @@ constexpr uint16_t NV_HOPPER_ADDR = 9;   // 6 bytes: magic, orange, green, total
 // before a brown-out is kept (the e2e sower match lost one with 250). Raise it only if the
 // EEPROM writes slow the loop down.
 constexpr uint16_t HOPPER_SAVE_MS = 0;
+// Trims set on the settings menu at the field (release distance, lift time) are kept
+// for good, not just for one match: written when changed (before the match only),
+// read at every start-up, never erased by match::forget(). Set them back to +0 on the menu.
+constexpr uint16_t NV_TUNE_ADDR = 15;    // 4 bytes: magic, distance trim (mm), lift trim (steps), check
 
 // ---- Status display (HAS_DISPLAY) ------------------------------------------------
 // Four text rows: time left + match state + profile + target, hopper count, climb,
@@ -305,11 +309,20 @@ constexpr uint8_t  DISPLAY_COL_OFFSET = 0;  // 0 = SSD1306 (0.96"), 2 = SH1106 (
 
 // ---- Settings menu (on-board button, before the match) ---------------------------
 // ThingBot: button SW. Mega: MENU_PIN in boards/mega.cpp (none by default).
-// Short press = next item (profile, target colour, sort at intake), long press =
-// change it. Shown on status row 3. Ignored once the match runs.
+// Short press = next item (profile, target colour, sort at intake, release distance,
+// lift time), long press = change it. Shown on status row 3. Ignored once the match runs.
+// Release distance and lift time are trims on the values below, cycled +step ... +max,
+// -max ... -step, 0 by long presses, and kept in EEPROM (NV_TUNE_ADDR) until set back to 0.
+//   release distance: added to APPROACH_TARGET_MM, APPROACH_SLOT2_MM and APPROACH_SLOT1_MM
+//                     (a sensor moved back or forth shifts all three); only with HAS_DISTANCE
+//   lift time:        added to AUTO_LIFT_MS and MANUAL_LIFT_CAP_MS (measure T_TOP at the field)
 constexpr uint16_t MENU_DEBOUNCE_MS = 40;     // the button must stay pressed / released this long
 constexpr uint16_t MENU_LONG_MS     = 700;    // held this long = long press (change the value)
 constexpr uint16_t MENU_SHOW_MS     = 15000;  // the menu closes this long after the last press
+constexpr int8_t   MENU_DIST_STEP_MM = 5;     // release distance trim: step ...
+constexpr int8_t   MENU_DIST_MAX_MM  = 25;    // ... and limit, +-mm
+constexpr int16_t  MENU_LIFT_STEP_MS = 250;   // lift time trim: step ...
+constexpr int16_t  MENU_LIFT_MAX_MS  = 1500;  // ... and limit, +-ms
 
 // ---- Quick-config profiles ----------------------------------------------------
 // Before the match (timer not started), hold START and press a face button:

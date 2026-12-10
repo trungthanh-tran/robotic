@@ -29,4 +29,9 @@ bool    active();                     // APPROACH, HOLD or RELEASE
 uint8_t slot();                       // slot the current step aims at (1..3), 0 when not active
 bool    onLine();                     // active and driving by the line sensors (no distance target)
 uint8_t rumble(uint32_t now);         // short buzz when the macro finishes
+// Release distance trim from the settings menu (mm, added to every release distance).
+// Kept across reset(); robot.cpp loads it from EEPROM at start-up and saves it.
+void    setDistTrim(int8_t mm);       // clamped to +-MENU_DIST_MAX_MM
+int8_t  distTrim();
+int16_t releaseMm();                  // APPROACH_TARGET_MM + trim (Slot 3 release distance)
 }

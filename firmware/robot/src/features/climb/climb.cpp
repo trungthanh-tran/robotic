@@ -32,6 +32,15 @@ static bool     stall;                       // stalled: winch stopped until UP 
 static bool     markOn;                      // sees the mark (last tick)
 static bool     water;                       // crossed the mark towards the bar end (and not back)
 static uint32_t markMs;                      // when the mark was reached (buzz), 0 = not yet
+static int16_t  liftTrimMs;                  // settings menu: lift time trim (not cleared by reset)
+
+static_assert(cfg::AUTO_LIFT_MS - cfg::MENU_LIFT_MAX_MS >= cfg::LIFT_LOCKOUT_MS, "menu lift trim must keep the lift past the drive lock");
+
+void setLiftTrim(int16_t ms) {
+  liftTrimMs = ms > cfg::MENU_LIFT_MAX_MS ? cfg::MENU_LIFT_MAX_MS : (ms < -cfg::MENU_LIFT_MAX_MS ? -cfg::MENU_LIFT_MAX_MS : ms);
+}
+int16_t liftTrim() { return liftTrimMs; }
+uint16_t liftMs() { return (uint16_t)(cfg::AUTO_LIFT_MS + liftTrimMs); }
 
 // Saved record, next to the match timer: {HANG_MAGIC, 1, check}. Written once,
 // when the robot first hangs; erased together with the timer (match::forget()).
@@ -49,7 +58,7 @@ void reset(const cfg::Profile&) {
   stallMs = 0; stall = false; markOn = water = false; markMs = 0;
 }
 bool mode() { return climbMode; }
-bool capped() { return !HAS_LIFT_LIMIT && winchMs >= cfg::MANUAL_LIFT_CAP_MS; }
+bool capped() { return !HAS_LIFT_LIMIT && winchMs >= (uint32_t)(cfg::MANUAL_LIFT_CAP_MS + liftTrimMs); }
 bool lifted() { return winchMs >= cfg::LIFT_LOCKOUT_MS; }
 uint8_t phase() { return ph; }
 bool atTop() { return top; }
@@ -67,7 +76,7 @@ bool resume() {
   // the lift up to the switch (at once if it is already closed).
   climbMode = true; savedHang = true;
   winchMs = HAS_LIFT_LIMIT ? cfg::LIFT_LOCKOUT_MS
-          : (cfg::AUTO_LIFT_MS > cfg::LIFT_LOCKOUT_MS ? cfg::AUTO_LIFT_MS : cfg::LIFT_LOCKOUT_MS);
+          : (liftMs() > cfg::LIFT_LOCKOUT_MS ? liftMs() : cfg::LIFT_LOCKOUT_MS);
   hal_log("climb: still hanging after a restart, drive locked");
   return true;
 }
@@ -132,7 +141,7 @@ static void autoStep(bool hook, float rate, bool haveRate, const Tick& t, float&
   if (ph == LIFT) {
     if (top) { go(SETTLE); hal_log("auto-climb: top switch, lift done"); }
     else if (stall) { go(SETTLE); hal_log("auto-climb: winch stalled, lift done"); }
-    else if (winchMs < cfg::AUTO_LIFT_MS) { if (hook) winch = cfg::WINCH_UP; return; }   // pauses while the switch is open
+    else if (winchMs < liftMs()) { if (hook) winch = cfg::WINCH_UP; return; }   // pauses while the switch is open (AUTO_LIFT_MS + menu trim)
     else {                                                        // timer: fallback and limit
       go(SETTLE);
       if (HAS_LIFT_LIMIT) hal_log("auto-climb: top switch not reached, lift stopped by time");
