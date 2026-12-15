@@ -2164,6 +2164,9 @@ $('btnUnplug').onclick = () => { unplugged = !unplugged; $('btnUnplug').setAttri
 // on 24 new layouts, 2026-12-10): P1 +26 +- 12 and P2 +128 +- 22 points per match over the first plan.
 // The search ended at climbAt 165 (its top) for both; 160 is used to leave the real robot 5 s more for the bar
 // (in the simulator every climb at 155-165 reached Water, the score changed little).
+// Re-tuned on the field measured from the 3D model (2026-12-15, same search): 'sort' found nothing better on
+// new layouts (best -30 +- 14), so it is unchanged; 'all' takes roundS 34 and climbAt 165: +38 +- 9 on 24 new
+// layouts (roundS 34 alone at 160: +14 +- 8). At 165 P2 needs ~7 s to the bar and ~5 s to Water: ~3 s spare.
 //   climbAt: s into the 3:00: leave for the bar   unloadS: s kept before climbAt to unload the hopper
 //   roundS: longest collecting round, s            load: balls per trip (the hopper holds 12)
 //   flag: 1 = plant the flag when nothing is left to pick up, 0 = never
@@ -2176,7 +2179,7 @@ $('btnUnplug').onclick = () => { unplugged = !unplugged; $('btnUnplug').setAttri
 //   too (12 -> 7), and the detours cost time. Off by default.
 const AUTO_TUNE_DEFAULT = {
   sort: { plan: 'fixed', climbAt: 160, unloadS: 6, roundS: 62, load: 11, flag: 1, margin: 10, spitK: 1, pushK: 0, away: 0 },
-  all: { plan: 'fixed', climbAt: 160, unloadS: 21, roundS: 20, load: 11, flag: 0, margin: 10, spitK: 1, pushK: 0, away: 0 },
+  all: { plan: 'fixed', climbAt: 165, unloadS: 21, roundS: 34, load: 11, flag: 0, margin: 10, spitK: 1, pushK: 0, away: 0 },
 };
 let AUTO_TUNE_SET = null;                           // numbers set by __sim.autoTune (tune.js), over the defaults
 const autoTuneOf = kind => Object.assign({}, AUTO_TUNE_DEFAULT[kind], AUTO_TUNE_SET || {});

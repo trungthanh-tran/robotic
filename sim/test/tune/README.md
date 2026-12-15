@@ -73,6 +73,12 @@ Với quả bóng cách Fire Zone dưới 650 mm mà đường thẳng tới nó
 - **Kiểm tra trên cách xếp mới** (seed 1001..): bộ tốt nhất được chơi lại trên những cách xếp nó chưa gặp, so với mặc định. Bộ số chỉ "hợp" với các cách xếp lúc dò sẽ lộ ra ở đây. Chỉ tin kết quả có dòng `-> better (more than 2 standard errors)`.
 - **Điểm một trận** = điểm sân × hệ số leo (không chặn ở 0). Điểm sân lúc bắt đầu giống nhau với mọi bộ số trên cùng cách xếp, nên hiệu số là phần của robot.
 
+## Dò lại trên sân đo từ mô hình 3D (2026-12-15)
+
+Cùng cách dò (24 cách xếp, 40 bộ số, kiểm tra trên 24 cách xếp mới):
+- **P1:** không có bộ nào tốt hơn trên cách xếp mới (bộ tốt nhất lúc dò: −30 ± 14 khi kiểm tra), giữ số cũ.
+- **P2:** `roundS` 20 → 34, `climbAt` 160 → 165: +38 ± 9 điểm mỗi trận trên 24 cách xếp mới (48 cách xếp: +33 ± 8). Phần lớn nhờ đi leo muộn hơn: chỉ đổi `roundS` 34, giữ `climbAt` 160 thì +14 ± 8. Ở 165 s, P2 cần ≈ 7 s tới thanh và móc, ≈ 5 s lên vùng Nước: còn ≈ 3 s dư. Robot thật cần đo thời gian leo trước khi dùng mốc này.
+
 ## Giới hạn
 
 - Node và Edge chạy cùng mã nhưng là hai bản V8 khác nhau: vài giây đầu giống hệt, sau đó lệch vài mm (sai số dấu phẩy động) và vật lý bóng khuếch đại lên. Một seed vì vậy cho điểm khác nhau giữa `match.js` và `node sim/test/e2e/run.js auto`; trung bình trên nhiều cách xếp thì tương đương.
