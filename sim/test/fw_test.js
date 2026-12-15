@@ -302,8 +302,8 @@ console.log('(separator)');
   runS(pad(0, 0, 0, B.R3 | B.DOWN), 40); check(sl() === 1, 'slot steps: D-pad DOWN switches to Slot 1 first');
   runS(r3, 12000);
   check(at.length === 4 && outOr === 0 && queue.length === 1, 'slot steps: 4 greens out, orange kept');
-  // simulator landing bands: Slot 1 120-190 mm, Slot 2 85-120 mm, Slot 3 <= 85 mm
-  check(at[0] >= 120 && at[0] <= 190 && slotAt[0] === 1, 'slot steps: first ball from the Slot 1 distance');
+  // simulator landing bands (default ramp): Slot 1 191-234 mm (140-190 is the decorative tier), Slot 2 85-120 mm, Slot 3 <= 85 mm
+  check(at[0] >= 191 && at[0] <= 234 && slotAt[0] === 1, 'slot steps: first ball from the Slot 1 distance');
   check(at[1] >= 85 && at[1] <= 120 && slotAt[1] === 2, 'slot steps: second ball from the Slot 2 distance');
   check(at[2] <= 85 && at[3] <= 85 && slotAt[2] === 3 && slotAt[3] === 3, 'slot steps: the rest from the Slot 3 distance');
   check(ph() === 4 && sA[2] === C.GATE_CLOSED, 'slot steps: done, gate closed');
@@ -312,7 +312,7 @@ console.log('(separator)');
   queue = [2]; mechOn = false; tap(B.LEFT); tap(B.R1); ball = 2; run(pad(), 60); ball = 0; run(pad(), 60); tap(B.R1); tap(B.LEFT); mechOn = true;
   wall = 400; at = []; outGr = 0;
   runS(pad(0, 0, 0, B.R3 | B.DOWN), 40); runS(r3, 6000);
-  check(at.length === 1 && at[0] >= 120 && at[0] <= 190 && ph() === 4, 'slot steps: one ball only -> done after Slot 1');
+  check(at.length === 1 && at[0] >= 191 && at[0] <= 234 && ph() === 4, 'slot steps: one ball only -> done after Slot 1');
   runS(pad(), 100);
 
   queue = [2, 2]; mechOn = false; tap(B.LEFT); tap(B.R1);
@@ -1346,9 +1346,15 @@ console.log('(separator)');
   check(inSlot(C.APPROACH_SLOT2_MM, C.APPROACH_STEP_TOL_MM, 2), 'ramp: APPROACH_SLOT2_MM +- tol lands in Slot 2');
   check(inSlot(C.APPROACH_SLOT1_MM, C.APPROACH_STEP_TOL_MM, 1), 'ramp: APPROACH_SLOT1_MM +- tol lands in Slot 1');
   check(R.land(D, 300).slot === 0 && R.land(D, Infinity).slot === 0, 'ramp: too far / open floor = floor');
+  // rules V4: tiers 15 / 50 (decorative) / 95 / 130 / 160 mm; a ball stays on the decorative tier and scores nothing
+  check(R.TIERS.map(t => t[2]).join() === '15,50,95,130,160' && R.TIERS[1][3] === R.DECOR, 'ramp: mountain heights from rules V4, the 50 mm tier is the decorative one');
+  check(rg[R.DECOR] && rg[2][1] < rg[R.DECOR][0] && rg[R.DECOR][1] < rg[1][0] && R.land(D, 165).slot === R.DECOR,
+    'ramp: default design, the decorative tier lies between Slot 2 and Slot 1: ' + JSON.stringify(rg[R.DECOR]));
+  check(Math.abs(R.suggest(D).APPROACH_SLOT1_MM - C.APPROACH_SLOT1_MM) <= 5, 'ramp: APPROACH_SLOT1_MM is the middle of Slot 1, past the decorative tier');
   check(R.land(D, 50, Math.cos(8 * Math.PI / 180)).slot === 3, 'ramp: 8 degrees askew at 50 mm still Slot 3');
   const sz = R.size(D);
-  check(sz.lengthOk && sz.heightOk && sz.length === R.ROBOT_L + D.over, 'ramp: default design inside 500 mm (' + sz.length + ' long, gate ' + sz.gateH + ' high)');
+  check(sz.lengthOk && sz.heightOk && sz.length === R.ROBOT_L + D.over, 'ramp: default design inside 500 mm long, 850 mm high (' + sz.length + ' long, gate ' + sz.gateH + ' high)');
+  check(R.ROBOT_MAX === 500 && R.ROBOT_H_MAX === 850 && R.size(Object.assign({}, D, { lipH: 300, drop: 120 })).heightOk, 'ramp: height limit 850 mm (rules V4), not the length limit');
   // physics directions: more drop = faster = further; a longer chute reaches further; a low lip hits the summit
   check(R.land({ ...D, drop: 60 }, 120).x > R.land(D, 120).x, 'ramp: a higher drop throws further');
   check(R.ranges({ ...D, over: 180 })[3][1] > rg[3][1], 'ramp: a longer chute moves Slot 3 further out');

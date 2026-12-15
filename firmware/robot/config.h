@@ -190,10 +190,11 @@ constexpr uint16_t APPROACH_RELEASE_MS = 8000;   // release phase limit (12 ball
 // Slot steps (D-pad DOWN while R3 is held): a released ball lands further out on
 // the stepped mountain the further the robot stands. One ball from SLOT1, one from
 // SLOT2, the rest from APPROACH_TARGET_MM (Slot 3). Measure all three on the real
-// mountain (simulator default ramp, sim/ramp.js: Slot 3 10-89 mm, Slot 2 90-139 mm, Slot 1 140-234 mm;
+// mountain (simulator default ramp, sim/ramp.js: Slot 3 10-89 mm, Slot 2 90-139 mm, decorative tier
+// 140-190 mm, Slot 1 191-234 mm; a ball left on the decorative tier scores nothing, an orange there -3;
 // the simulator's "Máng nhả" tab gives the ranges and suggested values for any chute design).
 constexpr int16_t  APPROACH_SLOT2_MM    = 102;   // release distance for Slot 2
-constexpr int16_t  APPROACH_SLOT1_MM    = 155;   // release distance for Slot 1
+constexpr int16_t  APPROACH_SLOT1_MM    = 213;   // release distance for Slot 1 (past the decorative tier)
 constexpr int16_t  APPROACH_STEP_TOL_MM = 10;    // +- for the one-ball steps (the slot bands are narrow)
 
 // ---- Second front distance sensor (HAS_DISTANCE2, with HAS_DISTANCE) -----------

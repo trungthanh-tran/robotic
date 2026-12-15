@@ -15,6 +15,21 @@ check(['climbAt', 'unloadS', 'roundS', 'load', 'flag'].every(k => typeof def[k] 
 check(page.sim.autoTune({ load: 6 }).load === 6 && page.sim.autoTune({}).load === def.load && page.sim.autoTune(null).load === def.load, 'autoTune sets numbers, the rest from the defaults');
 check(page.sim.autoTune(undefined, 'all').roundS !== undefined, 'a set of numbers for collect-all profiles too');
 
+// rules V4: a ball left on the mountain's decorative tier (between Slot 1 and Slot 2) scores nothing, an orange
+// there -3; the default chute puts it there from 140-190 mm, and the program's Slot 1 distance is past it
+{
+  const sim = page.sim, R = require('../../ramp.js');
+  sim.emptyMountain(0);
+  const before = sim.state().score.pts;
+  check(sim.release(0, 'gr', 165) === R.DECOR && sim.release(0, 'or', 165) === R.DECOR, 'a ball released 165 mm away lands on the decorative tier');
+  const st = sim.state();
+  check(st.decor[0] === 'gror' && st.mountains[0].every(n => n === 0), 'both stay on the decorative tier (' + st.decor[0] + ')');
+  check(st.score.pts === before - 3 && st.score.orMtn === 1, 'decorative tier: green 0, orange -3 (' + (st.score.pts - before) + ')');
+  check(sim.release(0, 'gr', 213) === 1 && sim.state().score.pts === before - 3 + 5, 'released 213 mm away (APPROACH_SLOT1_MM): Slot 1, +5');
+  sim.emptyMountain(0);
+  check(sim.state().score.pts === before, 'emptyMountain clears the decorative tier too');
+}
+
 check(profileKind(1) === 'sort' && profileKind(2) === 'all', 'P1 sorts at the intake, P2 collects all (the autopilot picks its numbers by this)');
 const r = play({ seed: 11, profile: 2 });
 check(r.picked === 2, 'quick config picked P2 (' + r.picked + ')');

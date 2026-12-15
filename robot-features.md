@@ -1,7 +1,7 @@
 # Robot competition 2026–2027: robot features and peripheral choice
 
 Sources:
-- **Official rules**: *Luật thi đấu Bảng Robotics*, latest update 07/11/2026 (linked from the organiser's website). **The rules win over everything else.**
+- **Official rules**: *Luật thi đấu Bảng Robotics* **V4**, latest update 07/11/2026 (summarised on the organiser's website, with the full text linked there). **The rules win over everything else.**
 - **Organiser's 3D simulator** ("Robot mẫu mecanum"). Reference design only. Its speed and torque figures are estimates.
 
 Rule IDs (R01, RE03, P13…) refer to the official rules.
@@ -12,11 +12,10 @@ Rule IDs (R01, RE03, P13…) refer to the official rules.
 
 | Topic | Simulator says | Official rules say | Impact |
 |---|---|---|---|
-| **Max height** | start ≤ 300 × 300 × **850** mm, height ≤ 850 | start ≤ 300 × 300 × **500** mm; during play height ≤ **500** mm, **including the climb hook** (R01, B.2.2.4) | The sample robot's climb mast (top ≈ 720 mm) is **illegal** under the written rules. |
-| **Reaching the bar** | mast hook reaches a 650 mm bar from the floor | bar is **650 mm** high, robot ≤ 500 mm | A robot that stays ≤ 500 mm cannot touch a 650 mm bar while its wheels are on the floor. **Ask the organisers (BTC) before designing the climber** (see §6). |
+| **Max height** | start ≤ 300 × 300 × **850** mm, height ≤ 850 | V4: start ≤ 300 × 300 × **850** mm; in play and while climbing height ≤ **850** mm, including the climb hook | Settled by V4 (older text said 500 mm). A mast hook that reaches the 650 mm bar from the floor is legal. |
 | Autonomy | "PS2 only" | PS2 is the only *controller*, but **autonomous / semi-autonomous code is allowed, even for all 3 minutes** (RE04) | Driver-assist macros and auto-sequences are legal and worth building. |
 | Sensors | not specified | **unlimited sensors, switches, extension wires**, as long as they plug into and take power from ThingBot (RE03) | A sensor-heavy design costs no actuator slots. |
-| Mountain scoring | only Slot 1 (Rãnh 1) | Slot 1 / 2 / 3 = **5 / 10 / 15** pts per ball; flag **40** if all 3 slots have a seedling | The sample robot leaves most mountain points unscored. |
+| Mountain scoring | only Slot 1 (Rãnh 1) | Slot 1 / 2 / 3 = **5 / 10 / 15** pts per ball; flag **40** if all 3 slots have a seedling; a green on the decorative tier scores 0, an orange anywhere on the mountain (decorative tier too) −3 | The sample robot leaves most mountain points unscored. |
 
 ---
 
@@ -27,21 +26,21 @@ Rule IDs (R01, RE03, P13…) refer to the official rules.
 | Match | 10 s setup (robots still, dispenser opened) + **3 min** play. 4 teams cooperate (Red + Blue alliances, 2 teams each) and share one match score. |
 | Field | 2400 × 2400 mm, 300 mm fence, EVA foam. Element positions may vary **±25 mm** (R07). |
 | Balls | Ø40 table-tennis balls: **100 orange** (fire points), **200 green** (seedlings), released randomly at the start |
-| Fire Zone | 2 × (600 × 600 mm) floor squares, no walls. Orange ball on the floor inside, or touching the line = **5 pts**. Green ball inside = **−3**. |
-| Green Mountain | 4 mountains, 400 × 400 mm, 160 mm high. Slot 1 at 15 mm (20–25 balls), decorative tier at 50 mm (0 pts), Slot 2 at 95 mm (10–15 balls), Slot 3 at 130 mm (6–10 balls), summit at 160 mm with a Ø45 × 45 mm flag hole. **Any orange ball on a mountain = −3.** Robots may touch a mountain but not climb it. |
+| Fire Zone | 2 × (600 × 600 mm) floor squares, no walls. Orange ball on the floor inside, or touching the line = **5 pts**, including oranges the dispenser rolls in by itself. Green ball inside = **−3**. Balls still on a robot do not count. |
+| Green Mountain | 4 mountains, 400 × 400 mm, 160 mm high. Slot 1 at 15 mm (20–25 balls), decorative tier at 50 mm (a green there scores 0, an orange there −3), Slot 2 at 95 mm (10–15 balls), Slot 3 at 130 mm (6–10 balls), summit at 160 mm with a Ø45 × 45 mm flag hole. **Any orange ball on a mountain = −3.** Robots may touch a mountain but not climb it. |
 | Flag | **20 pts**, or **40 pts** if Slots 1, 2 and 3 of that mountain each hold ≥ 1 green ball (not cumulative). Stands ≤ 45° from vertical. |
 | Ladder | 2 bars, 1300 mm long, **650 mm high**, one per alliance, max 2 robots per bar. Land zone ≈ 430 mm (fence side), Water zone ≈ 870 mm. Position is judged **by the gripping mechanism only**. |
 | Climb bonus | per robot, best level reached: touch bar with floor contact **+0.05**; hanging in Land **+0.10**; hanging in Water **+0.20**. Must start in Land and traverse. Must hold for **5 s after power-off**. No springs, elastics or pneumatics (RC04). |
 | Score | Match score = ⌈mission points × (1.0 + Σ bonuses)⌉, max multiplier 1.8. Penalties are per team and are not multiplied: foul −5, yellow card −10, red card = 0 for that match. |
 | Ranking | sum of match scores. Tie-break 1: **sum of multipliers**, so climbing every match matters. |
-| Human Player | Robot drops balls in the Starting Zone (700 × 300 mm, shared). The HP sorts them and drops them into the robot when any part of the robot is over the **Loading Zone (375 × 375 mm)**. The HP may not throw balls, use tools, or touch the robot. |
+| Human Player | Robot drops balls in the Starting Zone (700 × 300 mm, shared; the HP may pick up any ball in it, including ones that roll in). The HP sorts them and drops them into the robot when any part of the robot is over the **Loading Zone (375 × 375 mm)**. The HP may not throw balls, use tools, or touch the robot. |
 | Self-sorting | a robot that sorts by colour (**colour sensor** or driver eyes) may deliver straight to the Fire Zone or mountain (P09) |
 
 ### Robot limits (R01–RE05)
 
 | Area | Limit |
 |---|---|
-| Size | start 300 × 300 × 500 mm (flag excluded), self-supporting; in play, **one** dimension may extend to 500 mm, the other ≤ 300 mm, height ≤ 500 mm. Soft items (zip ties, wire, cloth) may stick out 10 mm; rigid parts may not. Mass unlimited. |
+| Size | start 300 × 300 × 850 mm (flag excluded), self-supporting; in play, **one** dimension may extend to 500 mm, the other ≤ 300 mm, height ≤ 850 mm (also while climbing, hook included). Soft items (zip ties, wire, cloth) may stick out 10 mm; rigid parts may not. Mass unlimited. |
 | Electronics | 1 ThingBot (required at the National Final; local rounds may allow Arduino), 1 PS2 set, **≤ 4 DC TT motors** (any gear ratio, plastic or metal gears), **≤ 5 servos** (SG90 and/or MG996R, 180° or 360°), **exactly 2 × 18650 in series**, plus switches, extension wires and **unlimited sensors** |
 | Wiring | motors and battery connect **directly** to ThingBot: no motor driver, no boost or buck converter. Sensors plug into and are powered by ThingBot. Any electronics change must be **approved by the organisers (BTC)** (RE05). |
 | Battery | commercial holder or solid clamp; no soldering to the cells, not tape alone; mounted away from other robots and the field; **charging and swapping allowed only in the Pit between matches**; charge in a ventilated area (C08); a power switch is required |
@@ -75,7 +74,7 @@ Compared with the sample robot: the **flag clip servo is replaced by a passive r
 | 4 | **IR reflective sensors × 2** | under the front | Detect the Fire Zone and Loading Zone lines for auto-stops and alignment | Medium |
 | 5 | **IR break-beam or reflective** | hopper | Ball count | Medium |
 | 6 | **Ultrasonic / ToF distance** (HC-SR04 / VL53L0X) | front | Auto-approach the mountain wall at a fixed distance before releasing balls | Medium |
-| 7 | **Microswitch** | arm rest stop | Confirms the starting pose fits 500 mm | Low |
+| 7 | **Microswitch** | arm rest stop | Confirms the starting pose fits 300 × 300 mm | Low |
 
 **Check with the organisers (BTC) or the ThingBot docs:** how many digital, analog and I²C inputs ThingBot has, and whether it supplies 3.3 V or 5 V to sensors. Colour sensor and IMU choice depends on I²C support. Report every sensor for approval (RE05).
 
@@ -117,7 +116,7 @@ Autonomy is allowed (RE04), so features range from simple assists to full macros
 | F3 | Passive release interlock | Release happens only at the PLANT angle, so the flag can't be dropped while driving. (Running over a fallen flag costs a warning, or a 1-match ban if deliberate.) |
 | F4 | Plant last | Strategy: fill all 3 slots of one mountain first, then plant for 40 instead of 20 |
 
-### 3.4 Climb (only once the height question in §0 is settled)
+### 3.4 Climb
 
 | ID | Feature | Detail |
 |---|---|---|
@@ -170,7 +169,7 @@ The current, implemented map is in [docs/driver-guide.md](docs/driver-guide.md) 
 
 ## 6. Ask the organisers (BTC) before building
 
-1. **Height vs. bar:** R01 limits height to 500 mm *including the climb hook*, but the bar is 650 mm high and the CONTACT level (+0.05) requires touching the bar with floor contact. How can a legal robot reach the bar? The simulator's 850 mm figure conflicts with the written rules.
+1. ~~Height vs. bar~~: settled by rules V4 (height ≤ 850 mm, hook included).
 2. ThingBot input ports: partly known from the vendor's code (2 sensor ports IO0 / IO4, one I²C port, see MEMORY.md "ThingBot facts"). Still ask: may we add an I²C hub and extra sensors, and what is the sensor supply voltage?
 3. Are ThingBot outputs rated for 8.4 V on servos and TT motors?
 4. Does ThingBot expose battery voltage to user code? (None found in the vendor's code.)

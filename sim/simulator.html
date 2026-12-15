@@ -158,7 +158,7 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
       <div id="rampSliders"></div>
       <div class="row"><button class="b" id="rampApply">Áp dụng khoảng cách nhả vào chương trình</button><button class="b" id="rampDefault">Thiết kế mặc định</button></div>
       <div id="rampTable"></div>
-      <p class="msg">Giả định của mô hình (chưa đo trên núi thật): bậc núi Slot 1 / trang trí / Slot 2 / Slot 3 / đỉnh cao 15 / 50 / 95 / 130 / 165 mm, mỗi bậc rộng 35 mm (đỉnh từ 140 mm vào trong); bóng nhựa rỗng Ø40 lăn không trượt trên máng; bóng nằm ở bậc chạm đầu tiên (bậc trang trí lăn ra Slot 1, đỉnh lăn về Slot 3). Thiết kế lưu trong trình duyệt này, không vào repo.</p>
+      <p class="msg">Giả định của mô hình (chưa đo trên núi thật): bậc núi Slot 1 / trang trí / Slot 2 / Slot 3 / đỉnh cao 15 / 50 / 95 / 130 / 160 mm theo luật V4, mỗi bậc rộng 35 mm (đỉnh từ 140 mm vào trong, đoán); bóng nhựa rỗng Ø40 lăn không trượt trên máng; bóng nằm ở bậc chạm đầu tiên, đỉnh lăn về Slot 3. Bóng nằm lại trên bậc trang trí: bóng xanh ở đó 0 điểm, bóng cam −3 điểm (luật V4). Thiết kế lưu trong trình duyệt này, không vào repo.</p>
     </section>
     <section class="tab" id="p-code">
       <p class="msg">Đây là chương trình của robot: cùng logic và cùng tên tính năng như firmware Arduino (<code>src/features/…</code>), viết bằng JavaScript. Sửa rồi bấm <b>Nạp</b> (<kbd>Ctrl</kbd>+<kbd>S</kbd>): robot khởi động lại với mã mới ngay. Cài đặt robot (<code>cfg</code>) giữ tiếng Anh như trong <code>config.h</code>.</p>
@@ -268,7 +268,7 @@ const cfg = {
   APPROACH_LOST_MS: 200, APPROACH_RELEASE_MS: 8000,
   // slot steps (R3 held + D-pad DOWN): one ball from SLOT1, one from SLOT2, the rest from APPROACH_TARGET_MM
   // (simulator default ramp, sim/ramp.js: Slot 3 10-89 mm, Slot 2 90-139 mm, Slot 1 140-234 mm; "Máng nhả" tab for other designs)
-  APPROACH_SLOT2_MM: 102, APPROACH_SLOT1_MM: 155, APPROACH_STEP_TOL_MM: 10,
+  APPROACH_SLOT2_MM: 102, APPROACH_SLOT1_MM: 213, APPROACH_STEP_TOL_MM: 10,
   // second front distance sensor (with HAS_DISTANCE): R3 turns square to the mountain face (the simulator has one: set true to try)
   HAS_DISTANCE2: false,                  // config.h default is 0 until it is fitted
   DIST2_KP: 0.01, DIST2_MAX_W: 0.25, DIST2_TOL_MM: 4, DIST2_MAX_SKEW_MM: 60,   // turn per mm of difference, cap, square +-, past-the-edge limit
@@ -1448,8 +1448,9 @@ const WINCH_MM_S = 60;
 // The wheels leave the floor at LIFT_OFF mm of lift (slack + tyres): 0.33 s of winching. The robot locks
 // its drive at LIFT_LOCKOUT_MS of winch time, which must come first (lock before lift-off, never after).
 const LIFT_OFF = 20;
-const MTN = [[850,850],[1550,850],[850,1550],[1550,1550]].map(([x,y]) => ({x, y, slots:[[],[],[]], flag:false}));
+const MTN = [[850,850],[1550,850],[850,1550],[1550,1550]].map(([x,y]) => ({x, y, slots:[[],[],[]], decor:[], flag:false}));
 const SLOT_CAP = [22, 12, 8], SLOT_PTS = [5, 10, 15];
+const DECOR_CAP = 16;     // balls the 50 mm decorative tier holds (a guess); rules V4: green there 0, orange there -3
 const START = {red:{x:500,y:2100,w:700,h:300}, blue:{x:1200,y:2100,w:700,h:300}};
 const LOAD = {red:{x:0,y:2025,w:375,h:375}, blue:{x:2025,y:2025,w:375,h:375}};
 const VMAX = 680, LBASE = 198, FLAG_CAM = 25;              // mm/s, (base+track)/2, release angle
@@ -1469,7 +1470,7 @@ const store = { get(k){ try { return localStorage.getItem(k); } catch(e) { retur
 // ===================== simulation state =====================
 let S;     // whole field state
 function newState() {
-  MTN.forEach(m => { m.slots = [[],[],[]]; m.flag = false; });
+  MTN.forEach(m => { m.slots = [[],[],[]]; m.decor = []; m.flag = false; });
   return { phase:'ready', t:0, phaseT:0, balls:[], toRelease:[], paused:false,
     r:{x:850,y:F-RH-2,h:0,vf:0,vr:0,w:0, hopper:[], throat:null, throatT:0, ejectT:0, beamT:0, flag:'robot',
        lift:0, barS:0, onBar:null, swing:0, swingA:0, swingT:0, winchPrev:0, illegal:false, armDeg:90, roller:0, gate:0, winch:0, trav:0, motors:[0,0,0,0]},
@@ -1668,6 +1669,10 @@ function wallAhead(r) {
   return null;
 }
 function dropOnMountain(m, col, k = 2) {
+  if (k === RampModel.DECOR - 1) {                                 // decorative tier: stays there; when full, rolls down to Slot 1
+    if (m.decor.length < DECOR_CAP) { m.decor.push(col); return true; }
+    k = 0;
+  }
   for (; k >= 0; k--) if (m.slots[k].length < SLOT_CAP[k]) { m.slots[k].push(col); return true; }
   return false;
 }
@@ -1737,7 +1742,7 @@ function outlet(col) {
   if (r.gate <= 35) { const [x, y] = world(r, RH + 40, 0); addFloorBall(x, y, f[0] * SPIT_MM_S * Math.abs(r.roller), f[1] * SPIT_MM_S * Math.abs(r.roller), col); return; }
   const w = r.lift < LIFT_OFF ? wallAhead(r) : null;
   const res = RampModel.land(RAMP, w ? w.dist : Infinity, w ? w.cosA : 1);
-  if (w && res.slot && dropOnMountain(w.m, col, res.slot - 1)) return;
+  if (w && res.slot && dropOnMountain(w.m, col, res.slot - 1)) return;   // a slot or the decorative tier
   const [x, y] = world(r, RH + Math.min(res.x, 400), 0), sp = 0.5 * RampModel.exitSpeed(RAMP) * Math.cos(RAMP.slope * Math.PI / 180);
   addFloorBall(x, y, f[0] * sp, f[1] * sp, col);
 }
@@ -1845,6 +1850,7 @@ function scoreNow() {
   for (const b of S.balls) if (FIRE.some(z => inRect(z, b.x, b.y, BR))) b.c === 'or' ? fireOr++ : fireGr++;
   for (const m of MTN) {
     m.slots.forEach((s, k) => s.forEach(c => c === 'gr' ? slot[k]++ : orMtn++));
+    m.decor.forEach(c => { if (c === 'or') orMtn++; });          // decorative tier: green 0, orange -3 (rules V4)
     if (m.flag) flags += m.slots.every(s => s.includes('gr')) ? 40 : 20;
   }
   const pts = fireOr * 5 + slot[0] * 5 + slot[1] * 10 + slot[2] * 15 + flags - 3 * (fireGr + orMtn);
@@ -1970,6 +1976,7 @@ function render() {
     });
     cx.fillStyle = '#1b3a1d'; cx.beginPath(); cx.arc(m.x, m.y, 22.5, 0, 7); cx.fill();
     [182, 112, 77].forEach((half, k) => m.slots[k].forEach((c, i) => { const [x, y] = ringPoint(m, half, i, SLOT_CAP[k]); drawBall(x, y, c); }));
+    m.decor.forEach((c, i) => { const [x, y] = ringPoint(m, 147, i, DECOR_CAP); drawBall(x, y, c); });
     if (m.flag) { cx.fillStyle = '#eee'; cx.fillRect(m.x - 3, m.y - 60, 6, 60); drawFlag(m.x + 40, m.y - 70, 0.9); }
   }
   for (const b of S.balls) drawBall(b.x, b.y, b.c);
@@ -2385,12 +2392,12 @@ $('rampApply').onclick = () => {                     // the suggested release di
     if (sg[k] != null) src = src.replace(new RegExp('(\\b' + k + ': )-?\\d+'), '$1' + sg[k]);
   codeEl.value = src; doFlash(); renderRamp();
 };
-const SLOT_COL = ['#8b93a7', '#ffb454', '#59c2ff', '#7ee787'];   // floor, Slot 1, 2, 3
+const SLOT_COL = ['#8b93a7', '#ffb454', '#59c2ff', '#7ee787', '#ff6b6b'];   // floor, Slot 1, 2, 3, decorative tier (0 points)
 function renderRamp() {
   const d = RAMP, dist = +$('rampDist').value, c = $('rampCv').getContext('2d'), W = 640, H = 340;
   RAMP_FIELDS.forEach(([k, , unit]) => { $('ramp_' + k).value = d[k]; $('ramp_' + k + 'V').textContent = d[k] + ' ' + unit; });
   $('rampDistV').textContent = dist + ' mm';
-  const K = 0.6, X0 = 220, Y0 = H - 20, px = x => X0 + x * K, py = y => Y0 - y * K;   // 1 mm = 0.6 px (500 mm fits); front face at X0
+  const K = 0.6, X0 = 220, Y0 = H - 20, px = x => X0 + x * K, py = y => Y0 - y * K;   // 1 mm = 0.6 px (500 mm high fits); front face at X0
   c.clearRect(0, 0, W, H);
   c.strokeStyle = '#2b3566'; c.lineWidth = 1; c.beginPath(); c.moveTo(0, Y0); c.lineTo(W, Y0); c.stroke();   // floor
   c.fillStyle = '#9aa0ad'; c.font = '18px "Be Vietnam Pro",sans-serif';
@@ -2408,8 +2415,6 @@ function renderRamp() {
   c.fillStyle = '#f6b81a'; c.fillText('nâng bóng', px(-38), py(60));
   c.strokeStyle = '#b7c3e0'; c.lineWidth = 5; c.beginPath(); c.moveTo(px(Math.min(sz.gateX, -20)), py(d.lipH + (d.over - Math.min(sz.gateX, -20)) * tan)); c.lineTo(px(d.over), py(d.lipH)); c.stroke();
   c.lineWidth = 1; c.strokeStyle = '#ffffff55'; c.beginPath(); c.moveTo(px(0), py(0)); c.lineTo(px(0), py(500)); c.stroke();   // front face
-  c.strokeStyle = '#ff7b7255'; c.beginPath(); c.moveTo(0, py(500)); c.lineTo(W, py(500)); c.stroke();
-  c.fillStyle = '#ff7b72'; c.fillText('500 mm', 4, py(500) + 20);
   // trajectories: the program's three release distances (faint), the preview distance (bold)
   const cfgD = fwCfg ? [['R3', fwCfg.APPROACH_TARGET_MM], ['Slot 2', fwCfg.APPROACH_SLOT2_MM], ['Slot 1', fwCfg.APPROACH_SLOT1_MM]] : [];
   const draw = (res, bold) => {
@@ -2421,7 +2426,7 @@ function renderRamp() {
   const prev = RampModel.land(d, Math.max(dist, rampMin));
   draw(prev, true);
   c.fillStyle = SLOT_COL[prev.slot]; c.font = '600 22px "Be Vietnam Pro",sans-serif';
-  c.fillText(dist < rampMin ? 'Máng chạm núi: robot chỉ tới được ' + rampMin + ' mm' : (prev.slot ? 'Bóng vào Slot ' + prev.slot : 'Bóng rơi xuống sàn'), 10, 26);
+  c.fillText(dist < rampMin ? 'Máng chạm núi: robot chỉ tới được ' + rampMin + ' mm' : (prev.slot === RampModel.DECOR ? 'Bóng nằm trên bậc trang trí: 0 điểm' : prev.slot ? 'Bóng vào Slot ' + prev.slot : 'Bóng rơi xuống sàn'), 10, 26);
   // table: slot ranges, suggested release distances vs the program, checks
   const sg = RampModel.suggest(d), rg = sg.ranges, fmt = r => r ? r[0] + '–' + r[1] + ' mm' : '<span class="bad">không tới được</span>';
   const now = k => fwCfg ? fwCfg[k] : '?', inR = (v, r) => r && v >= r[0] && v <= r[1];
@@ -2429,9 +2434,10 @@ function renderRamp() {
     (inR(now(key), rg[slot]) ? 'ok' : 'bad') + '">' + now(key) + '<br><small><code>' + key + '</code></small></td></tr>';
   const chk = (ok, text) => '<li class="' + (ok ? 'ok' : 'bad') + '">' + (ok ? '✓ ' : '✗ ') + text + '</li>';
   $('rampTable').innerHTML = '<table><tr><th></th><th>Robot cách núi</th><th>Đề xuất</th><th>Chương trình</th></tr>' +
-    row(3, 'APPROACH_TARGET_MM') + row(2, 'APPROACH_SLOT2_MM') + row(1, 'APPROACH_SLOT1_MM') + '</table><ul>' +
+    row(3, 'APPROACH_TARGET_MM') + row(2, 'APPROACH_SLOT2_MM') + row(1, 'APPROACH_SLOT1_MM') +
+    '<tr><td>Bậc trang trí</td><td>' + (rg[RampModel.DECOR] ? fmt(rg[RampModel.DECOR]) : '—') + '</td><td colspan="2"><small>0 điểm: tránh khoảng này</small></td></tr></table><ul>' +
     chk(sz.lengthOk, 'Dài cả máng: ' + Math.round(sz.length) + ' mm (thân ' + RampModel.ROBOT_L + ' + máng ' + d.over + '; tối đa ' + RampModel.ROBOT_MAX + '). Tay cờ khi cắm cũng vươn ra trước: kiểm tra cả hai.') +
-    chk(sz.heightOk, 'Cổng nhả cao ' + Math.round(sz.gateH) + ' mm: bóng phải được nâng lên chừng đó (phễu đặt cao).') +
+    chk(sz.heightOk, 'Cổng nhả cao ' + Math.round(sz.gateH) + ' mm: bóng phải được nâng lên chừng đó (phễu đặt cao; robot cao tối đa ' + RampModel.ROBOT_H_MAX + ' mm).') +
     chk(rampMin <= 10, rampMin <= 10 ? 'Máng không chạm núi, robot áp sát được' : 'Máng chạm núi: robot đứng gần nhất ' + rampMin + ' mm') +
     chk(rg[3] && rg[3][1] - rg[3][0] >= 40, 'Vùng Slot 3 rộng ' + (rg[3] ? rg[3][1] - rg[3][0] : 0) + ' mm (nên ≥ 40 để R3 dừng ± 20 mm vẫn trúng)') +
     '<li>Bóng rời mép máng ' + (RampModel.exitSpeed(d) / 1000).toFixed(2) + ' m/s; trên sàn trống bóng chạm sàn cách mặt trước ' + Math.round(RampModel.land(d, Infinity).x) + ' mm.</li></ul>';
@@ -2532,7 +2538,9 @@ window.__sim = { step(sec) { for (let i = 0; i < sec * 240; i++) simStep(1 / 240
   // around a point, empty a mountain's slots
   place(x, y, hDeg) { Object.assign(S.r, { x, y, h: hDeg * Math.PI / 180, vf: 0, vr: 0, w: 0 }); },
   clearBalls(x, y, r) { S.balls = S.balls.filter(b => Math.hypot(b.x - x, b.y - y) > r); },
-  emptyMountain(m) { MTN[m].slots = [[], [], []]; },
+  emptyMountain(m) { MTN[m].slots = [[], [], []]; MTN[m].decor = []; },
+  // a ball released from the chute with the front face `dist` mm from mountain m (square on): where it lands
+  release(m, col, dist) { const res = RampModel.land(RAMP, dist); return res.slot ? dropOnMountain(MTN[m], col, res.slot - 1) && res.slot : 0; },
   auto(on) { if (on !== undefined) setAuto(!!on); return { on: AUTO.on, what: AUTO.what }; },   // "Tự chơi" autopilot
   autoTune(t, kind = 'sort') { if (t !== undefined) AUTO_TUNE_SET = t && Object.assign({}, t); return autoTuneOf(kind); },   // its plan numbers (tune.js)
   ramp(d) { if (d) { setRamp(Object.assign({}, RAMP, d)); renderRamp(); } return Object.assign({ minDist: rampMin }, RAMP); },   // outlet design
@@ -2542,7 +2550,7 @@ window.__sim = { step(sec) { for (let i = 0; i < sec * 240; i++) simStep(1 / 240
       barS: S.r.onBar ? Math.round(S.r.onBar.s) : null, dist: frontDistance(), armDeg: S.r.armDeg, flag: S.r.flag,
       out: { motors: S.r.motors.slice(), roller: S.r.roller, gate: S.r.gate, winch: S.r.winch, trav: S.r.trav } },
     balls: S.balls.length, status: fw && Object.assign({}, fw.status()), score: scoreNow(), mountains: MTN.map(m => m.slots.map(x => x.length)),
-    mountainSlots: MTN.map(m => m.slots.map(x => x.join(''))), flags: MTN.map(m => m.flag), hpStock: Object.assign({}, S.hpStock),
+    mountainSlots: MTN.map(m => m.slots.map(x => x.join(''))), decor: MTN.map(m => m.decor.join('')), flags: MTN.map(m => m.flag), hpStock: Object.assign({}, S.hpStock),
     oled: oled.slice(), crashed: fwCrashed, unplugged, battery: batteryVolts(), final: S.final || null }),
   balls: () => S.balls.map(b => ({ x: b.x, y: b.y, c: b.c, v: Math.hypot(b.vx, b.vy) })),   // e2e driver scripts (sim/test/e2e)
   logs: [] };                                                       // every log line ("12.34 text"), for the e2e scripts

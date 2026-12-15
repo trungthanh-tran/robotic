@@ -3,17 +3,19 @@
 // The chute is a straight ramp that ends in a lip `over` mm ahead of the front face, `lipH` mm up, sloping
 // down towards the lip at `slope` degrees; a released ball starts at rest `drop` mm (vertical) above the
 // lip, rolls down (hollow plastic ball: v = sqrt(2 g h / (1 + 2/3))) and flies from the lip.
-// Mountain cut from its edge (depth mm -> top of that tier): Slot 1 groove, the 50 mm decorative tier,
-// Slot 2, Slot 3, summit. A ball rests on the tier it first touches (a riser it hits stops it on the
-// tier below); the decorative tier rolls it out to Slot 1, the summit down to Slot 3.
+// Mountain cut from its edge (depth mm -> top of that tier): Slot 1 groove (15 mm), the 50 mm decorative
+// tier, Slot 2 (95), Slot 3 (130), summit (160, rules V4). A ball rests on the tier it first touches (a riser
+// it hits stops it on the tier below). A ball on the decorative tier stays there (slot DECOR): rules V4 give
+// a green there 0 points and an orange there -3. The summit rolls it down to Slot 3 (assumption).
 const RampModel = (() => {
   const BALL_R = 20, G = 9810, ROLL = 1 + 2 / 3;                     // mm, mm/s^2, hollow sphere
+  const DECOR = 4;                                                   // slot code for the decorative tier
   const TIERS = [                                                    // [from depth, to depth, height, slot]
-    [0, 35, 15, 1], [35, 70, 50, 1], [70, 105, 95, 2], [105, 140, 130, 3], [140, 200, 165, 3],
-  ];                                                                 // summit height 165: assumption (not in the rules text we have)
+    [0, 35, 15, 1], [35, 70, 50, DECOR], [70, 105, 95, 2], [105, 140, 130, 3], [140, 200, 160, 3],
+  ];                                                                 // tier widths (35 mm) are an assumption; heights from rules V4
   const DEFAULT = { lipH: 175, over: 140, slope: 20, drop: 30 };
   const LIMITS = { lipH: [100, 300], over: [40, 200], slope: [5, 45], drop: [10, 120] };
-  const ROBOT_L = 280, ROBOT_MAX = 500, CHUTE_T = 6;                 // body length (sim), size limit, chute floor thickness
+  const ROBOT_L = 280, ROBOT_MAX = 500, ROBOT_H_MAX = 850, CHUTE_T = 6;   // body length (sim), length limit in play, height limit (rules V4), chute floor thickness
   function heightAt(depth) {                                         // mountain top at this depth (0 outside)
     for (const t of TIERS) if (depth >= t[0] && depth < t[1]) return t[2];
     return 0;
@@ -21,7 +23,7 @@ const RampModel = (() => {
   function tierAt(depth) { return TIERS.find(t => depth >= t[0] && depth < t[1]) || null; }
   function exitSpeed(d) { return Math.sqrt(2 * G * d.drop / ROLL); }   // mm/s at the lip
   // Ball path for a robot whose front face is `dist` mm from the mountain wall (dist = Infinity: open floor).
-  // Returns { x (landing, mm ahead of the front face), depth, slot (1..3, 0 = floor), path [[x, y]...] }.
+  // Returns { x (landing, mm ahead of the front face), depth, slot (1..3, DECOR, 0 = floor), path [[x, y]...] }.
   // cosA: the robot faces the wall askew (1 = square): depth into the mountain = (x - dist) * cosA.
   function land(d, dist, cosA = 1) {
     const a = d.slope * Math.PI / 180, v = exitSpeed(d);
@@ -50,9 +52,10 @@ const RampModel = (() => {
     }
     return 400;
   }
-  // Slot by robot distance from the wall, 0..maxDist mm (1 mm steps): contiguous ranges per slot.
+  // Slot by robot distance from the wall, 0..maxDist mm (1 mm steps): contiguous ranges per slot
+  // (out[DECOR]: where it lands on the decorative tier, which scores nothing).
   function ranges(d, maxDist = 260) {
-    const lo = minDist(d), out = { 1: null, 2: null, 3: null, minDist: lo };
+    const lo = minDist(d), out = { 1: null, 2: null, 3: null, [DECOR]: null, minDist: lo };
     for (let dist = lo; dist <= maxDist; dist++) {
       const s = land(d, dist).slot;
       if (!s) continue;
@@ -68,13 +71,13 @@ const RampModel = (() => {
   function size(d) {
     const gateX = d.over - d.drop / Math.tan(d.slope * Math.PI / 180);   // where the chute starts (may be inside the body)
     return { length: ROBOT_L + d.over, lengthOk: ROBOT_L + d.over <= ROBOT_MAX, gateH: d.lipH + d.drop, gateX,
-             heightOk: d.lipH + d.drop + 2 * BALL_R <= ROBOT_MAX };
+             heightOk: d.lipH + d.drop + 2 * BALL_R <= ROBOT_H_MAX };
   }
   function clamp(d) {                                               // a design with every number inside LIMITS
     const o = {};
     for (const k of Object.keys(DEFAULT)) { const v = +d[k]; o[k] = isFinite(v) ? Math.max(LIMITS[k][0], Math.min(LIMITS[k][1], v)) : DEFAULT[k]; }
     return o;
   }
-  return { clamp, BALL_R, TIERS, DEFAULT, LIMITS, ROBOT_L, ROBOT_MAX, heightAt, exitSpeed, land, minDist, ranges, suggest, size };
+  return { clamp, BALL_R, DECOR, TIERS, DEFAULT, LIMITS, ROBOT_L, ROBOT_MAX, ROBOT_H_MAX, heightAt, exitSpeed, land, minDist, ranges, suggest, size };
 })();
 if (typeof module !== 'undefined') module.exports = RampModel;

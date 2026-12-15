@@ -47,7 +47,7 @@ Chỉ chạy khi robot có cảm biến khoảng cách phía trước (`HAS_DIST
 4. Nhả xong: tay cầm rung ngắn, robot đứng yên. Thả R3 rồi lái tiếp. Muốn nhả lần nữa: thả R3 rồi giữ lại.
 
 **Nhả theo bậc (để được cờ 40 điểm):** đang giữ R3, bấm **D-pad ↓** trước khi robot bắt đầu nhả. Bóng rơi càng xa tâm núi khi robot đứng càng xa, nên robot:
-1. đứng ở `APPROACH_SLOT1_MM` (≈ 15 cm), nhả **1** bóng → Slot 1;
+1. đứng ở `APPROACH_SLOT1_MM` (≈ 21 cm, xa hơn bậc trang trí: bóng nằm trên bậc trang trí không được điểm), nhả **1** bóng → Slot 1;
 2. tiến tới `APPROACH_SLOT2_MM` (≈ 10 cm), nhả **1** bóng → Slot 2;
 3. tiến tới `APPROACH_TARGET_MM` (≈ 5 cm), nhả **hết** số còn lại → Slot 3.
 
@@ -145,7 +145,7 @@ Chọn profile, màu mục tiêu, lọc màu, và chỉnh **khoảng cách nhả
 5. **Reset sau khi kiểm tra:** đồng hồ trận đã chạy từ lần chạm cần đầu tiên. **Giữ SELECT + START 2 giây** (dùng được khi đồng hồ robot đã chạy; trước đó robot chưa có gì để reset và tổ hợp này không làm gì). Chỉ tắt/bật nguồn thì **không** đủ: robot nhớ đồng hồ qua lần khởi động lại và sẽ rung 3 nhịp. Khi đó giữ SELECT + START 2 giây.
 
 **Trên sân:**
-1. Đặt robot trong khu xuất phát, kích thước ≤ 300 × 300 × 500 mm, cờ dựng (tay cờ ở △).
+1. Đặt robot trong khu xuất phát, kích thước ≤ 300 × 300 × 850 mm, cờ dựng (tay cờ ở △).
 2. 10 giây chuẩn bị: **không chạm tay cầm**. Chạm cần là đồng hồ 3:00 của robot bắt đầu chạy.
 3. Khi trọng tài cho bắt đầu: đẩy cần, đồng hồ robot chạy cùng đồng hồ trận.
 4. Còn 0:30 (rung): đi về thanh leo của đội mình, bắt đầu từ **vùng Đất**.

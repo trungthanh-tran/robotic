@@ -92,7 +92,7 @@ Khi cảm biến màu mất (log `colour sensor lost`), robot tự chuyển sang
 | Tự tới núi báo `timeout` khi bắt đầu xa | `APPROACH_TIMEOUT_MS` | Tăng (5000), hoặc bắt đầu gần hơn |
 | Bò tới vạch nhưng không dừng ở vạch | `LINE_ACTIVE_LOW`, biến trở trên module | Xem đèn báo trên module khi đặt tay robot lên vạch. Đèn sáng ngược (sáng trên sàn, tắt trên vạch): đổi `LINE_ACTIVE_LOW`. |
 | Xoay vuông góc xong vẫn còn lệch | `LINE_PIVOT` | Xem bảng cảm biến vạch ở trên |
-| Nhả theo bậc: bóng "Slot 1" hoặc "Slot 2" rơi nhầm slot | `APPROACH_SLOT1_MM`, `APPROACH_SLOT2_MM` | Rơi vào slot cao hơn: tăng. Rơi xuống slot thấp hơn hoặc ra sàn: giảm. |
+| Nhả theo bậc: bóng "Slot 1" hoặc "Slot 2" rơi nhầm slot | `APPROACH_SLOT1_MM`, `APPROACH_SLOT2_MM` | Rơi vào slot cao hơn hoặc nằm trên bậc trang trí: tăng. Rơi xuống slot thấp hơn hoặc ra sàn: giảm. |
 | Nhả theo bậc: robot lắc qua lại, không chịu nhả | `APPROACH_STEP_TOL_MM` | Tăng (12–15), miễn là vẫn nằm trong dải của slot |
 
 ### Tự tới núi (`HAS_DISTANCE`)
@@ -113,7 +113,7 @@ Khoảng cách tính từ cảm biến (mặt trước robot) tới thành núi.
 | `APPROACH_LOST_MS` | 200 | Mất số đo liên tục bao lâu thì coi là mất mục tiêu |
 | `APPROACH_RELEASE_MS` | 8000 | Giới hạn thời gian nhả |
 | `APPROACH_SLOT2_MM` | 102 | Nhả theo bậc (R3 + D-pad ↓): khoảng cách nhả 1 bóng vào Slot 2 |
-| `APPROACH_SLOT1_MM` | 155 | Nhả theo bậc: khoảng cách nhả 1 bóng vào Slot 1 |
+| `APPROACH_SLOT1_MM` | 213 | Nhả theo bậc: khoảng cách nhả 1 bóng vào Slot 1 (xa hơn bậc trang trí, nơi bóng không được điểm) |
 | `APPROACH_STEP_TOL_MM` | 10 | ± cho hai bậc trên (dải của mỗi slot hẹp, ≈ 35 mm) |
 
 Đo trên núi thật: đặt robot vuông góc với núi, mở cổng, đẩy từng bóng ra ở nhiều khoảng cách, ghi lại bóng nằm ở slot nào. Lấy **giữa** dải của mỗi slot. Trình mô phỏng (máng nhả mặc định): Slot 3 khi robot cách núi 10–89 mm, Slot 2 từ 90 đến 139 mm, Slot 1 từ 140 đến 234 mm, xa hơn thì bóng rơi xuống sàn. Thiết kế máng khác thì các dải này khác: tab **Máng nhả** của trình mô phỏng tính dải và đề xuất ba giá trị ([layout.md](layout.md) mục 5).

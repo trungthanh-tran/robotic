@@ -1,8 +1,9 @@
 # Bố trí linh kiện trên robot
 
-Kích thước theo luật:
-- Lúc xuất phát: ≤ 300 × 300 × 500 mm (không tính cờ).
-- Khi thi đấu: **một** chiều được vươn tới 500 mm, chiều kia ≤ 300 mm, cao ≤ 500 mm **kể cả móc leo**.
+Kích thước theo luật (bản V4, cập nhật 07/11/2026):
+- Lúc xuất phát: ≤ 300 × 300 × 850 mm (không tính cờ), tự giữ kích thước, không dựa vào rào.
+- Khi thi đấu: **một** chiều được vươn tới 500 mm, chiều kia ≤ 300 mm, cao ≤ 850 mm.
+- Khi leo: vẫn cao ≤ 850 mm, **tính cả cơ cấu bám**. Thanh leo cao 650 mm, nên móc chạm được thanh khi bánh còn trên sàn.
 
 Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện thật.
 
@@ -35,7 +36,7 @@ Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện 
 | Cổ hút + cảm biến màu | Ngay sau roller, chính giữa, rộng vừa **một** bóng (≈ 44 mm) | Mọi bóng vào và ra đều đi qua cảm biến: lọc khi hút và chọn màu khi nhả. Cảm biến cách bóng 5–10 mm, có ống che sáng màu đen. |
 | Cổng phễu (S3) | Giữa phễu và cổ hút | Đóng: bóng ở yên trong phễu. Mở + roller quay ngược: từng bóng lăn xuống cảm biến rồi ra ngoài. |
 | Phễu | Giữa thân, đáy dốc về phía cổ hút | Bóng tự lăn tới cổng. Đáy phẳng là nguyên nhân chính của lỗi "hopper empty" giả. |
-| Tay cờ (MG996R 180°, S1) | Trục quay ở giữa, hơi về phía trước, trên phễu | Tay quay ra trước để cắm cờ. Khi cắm, đầu tay vươn ra trước: tổng chiều dài robot phải ≤ 500 mm. |
+| Tay cờ (MG996R 180°, S1) | Trục quay ở giữa, hơi về phía trước, trên phễu | Tay quay ra trước để cắm cờ. Khi cắm, đầu tay vươn ra trước: tổng chiều dài robot phải ≤ 500 mm (chiều kia ≤ 300 mm). |
 | Board (Mega/ThingBot) | Giữa thân, phía trên pin | Dây tới 4 góc ngắn như nhau. Cổng USB quay ra mép để nạp code không cần tháo. |
 | Bộ thu PS2 | Cao, xa động cơ, không bị kim loại che | Giảm mất tín hiệu. |
 | Màn OLED (tuỳ chọn, `HAS_DISPLAY 1`) | Mặt trên, phía sau, mặt màn quay lên / về phía người lái | Đọc được trong Pit mà không cần máy tính. Không đặt ở chỗ bóng hoặc tay cờ đập vào. Dây I²C chung bus với cảm biến màu. |
@@ -50,7 +51,7 @@ Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện 
 ## 2. Nhìn từ bên cạnh
 
 ```
-     cao ≤ 500 mm (kể cả móc)
+     cao ≤ 850 mm (kể cả móc)
             ┌─┐ ◄ MÓC LEO + công tắc trong móc
             │ │   bánh trượt (MG996R 360°, S5) chạy trên thanh
             │ │
@@ -73,7 +74,7 @@ Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện 
 | Công tắc móc | Đáy trong của móc | Chỉ đóng khi thanh nằm đúng trong móc, để code biết khi nào được kéo tời. |
 | Công tắc đỉnh (tuỳ chọn, `HAS_LIFT_LIMIT`) | Đầu trên cột leo, cụm móc đè vào khi tới điểm chặn trên | Công tắc hành trình thường mở, nối xuống GND. Đóng **trước** điểm chặn cơ khí vài mm để tời dừng mà không kẹt. Mega: chân 37. ThingBot: chân P2 của module PCF8574 (cổng I²C), **không** dùng IO0 (chân khởi động: nếu công tắc đang đóng lúc board khởi động lại, board không chạy). |
 
-**Chưa giải quyết được:** luật giới hạn cao 500 mm (kể cả móc), nhưng thanh leo cao 650 mm. Robot không thể chạm thanh khi bánh còn trên sàn nếu tuân theo luật viết. **Hỏi BTC trước khi làm cơ cấu leo** (robot-features.md §6).
+**Chiều cao cột leo:** luật V4 cho robot cao tới 850 mm (kể cả móc), thanh leo cao 650 mm: đỉnh móc cần cao hơn 650 mm một chút để móc qua thanh, và không quá 850 mm ở mọi tư thế.
 
 ## 3. Đi dây
 
@@ -100,7 +101,7 @@ Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện 
 5. **Không để nhiều servo MG996R kẹt cùng lúc** (tay cờ, tời, trượt). Mỗi cái kẹt kéo ~ 2.5 A, đủ làm sụt áp và khởi động lại board giữa trận.
 6. **Dễ thay thế:** động cơ và servo bắt bằng vít, không dán keo, để thay trong Pit trong 5 phút.
 7. **Trọng tâm thấp:** pin và board thấp nhất có thể. Robot bị đẩy (luật cho phép va chạm) không bị lật.
-8. **Kiểm tra kích thước ở mọi tư thế:** tay cờ ở △, ✕, ○ và khi treo. Dùng khung đo 300 × 300 × 500 mm.
+8. **Kiểm tra kích thước ở mọi tư thế:** tay cờ ở △, ✕, ○ và khi treo. Dùng khung đo 300 × 300 × 850 mm (lúc xuất phát) và thước 500 mm cho chiều vươn ra.
 9. **Đo `APPROACH_TARGET_MM` trên robot thật:** đặt robot sát núi ở chỗ nhả bóng rơi đúng vào slot, đọc khoảng cách (log), ghi vào `config.h`. Làm tương tự cho `APPROACH_SLOT2_MM` và `APPROACH_SLOT1_MM` (nhả theo bậc).
 10. **Cửa nhả bóng lên núi phải cao hơn Slot 3 (130 mm) và vươn qua mép núi.** Theo sơ đồ trên, bóng ra ở roller hút sát sàn, nên chỉ tới được sàn hoặc Slot 1. Muốn ghi Slot 2/3 (10/15 điểm) cần máng nhả trên cao: thiết kế đề xuất ở mục 5.
 11. Chừa chỗ cho **IMU** ở chính giữa thân (giữ hướng, lái theo sân: đã có code, bật bằng `HAS_IMU`) và **2 cảm biến IR** dưới đầu robot (đã có code: macro R3 xoay vuông góc với vạch và dừng ở vạch, bật bằng `HAS_LINE_SENSORS`; xem bảng trên).
@@ -132,11 +133,11 @@ Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện 
 
 | | Giá trị | Ghi chú |
 |---|---|---|
-| Độ cao mép máng | 175 mm | Cao hơn đỉnh núi (giả định 165 mm), nên robot áp sát núi được mà máng không chạm |
+| Độ cao mép máng | 175 mm | Cao hơn đỉnh núi (160 mm theo luật V4), nên robot áp sát núi được mà máng không chạm |
 | Máng thò ra trước mặt robot | 140 mm | Robot dài 280 + 140 = 420 mm ≤ 500. Tay cờ khi cắm cũng vươn ra trước: đo cả hai ở tư thế dài nhất |
 | Độ dốc máng | 20° | |
 | Bóng lăn từ cao hơn mép | 30 mm | Cổng nhả cao 205 mm. Bóng rời mép máng ≈ 0.6 m/s |
-| Dải khoảng cách | Slot 3: 10–89 mm, Slot 2: 90–139 mm, Slot 1: 140–234 mm | Khớp với `APPROACH_TARGET_MM` 50, `APPROACH_SLOT2_MM` 102, `APPROACH_SLOT1_MM` 155 đang dùng (kể cả ± dung sai) |
+| Dải khoảng cách | Slot 3: 10–89 mm, Slot 2: 90–139 mm, bậc trang trí: 140–190 mm (0 điểm), Slot 1: 191–234 mm | Khớp với `APPROACH_TARGET_MM` 50, `APPROACH_SLOT2_MM` 102, `APPROACH_SLOT1_MM` 213 đang dùng (kể cả ± dung sai) |
 
 **Dùng tab Máng nhả:**
 - Kéo 4 thanh trượt: hình nhìn ngang vẽ robot, phễu cao, máng, núi cắt ngang, đường bay của bóng ở khoảng cách đang xem (đậm) và ở ba khoảng cách nhả của chương trình (mờ). Màu đường bay = Slot bóng vào (xanh lá Slot 3, xanh dương Slot 2, cam Slot 1, xám sàn).
@@ -146,8 +147,8 @@ Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện 
 - Mọi lần nhả bóng trong trận mô phỏng dùng thiết kế đang chọn (tính đường bay, cả khi robot đứng lệch). Thiết kế lưu trong trình duyệt, không vào repo.
 
 **Giả định của mô hình (`sim/ramp.js`), phải đo trên núi thật:**
-- Độ cao các bậc: Slot 1 15 mm, bậc trang trí 50 mm, Slot 2 95 mm, Slot 3 130 mm, **đỉnh 165 mm (đoán)**. Mỗi bậc rộng 35 mm, đỉnh từ 140 mm vào trong.
-- Bóng nằm ở bậc chạm đầu tiên; đập vào thành bậc cao hơn thì nằm ở bậc dưới. Bậc trang trí lăn ra Slot 1, đỉnh lăn về Slot 3. Chưa kiểm chứng bóng có nảy ra khỏi rãnh không.
+- Độ cao các bậc (luật V4): Slot 1 15 mm, bậc trang trí 50 mm, Slot 2 95 mm, Slot 3 130 mm, đỉnh 160 mm. Độ rộng mỗi bậc **35 mm là đoán**, đỉnh từ 140 mm vào trong.
+- Bóng nằm ở bậc chạm đầu tiên; đập vào thành bậc cao hơn thì nằm ở bậc dưới. Bóng nằm lại trên bậc trang trí: luật V4 tính bóng xanh ở đó **0 điểm**, bóng cam **−3**. Đỉnh lăn về Slot 3 (đoán). Chưa kiểm chứng bóng có nảy ra khỏi rãnh không.
 - Bóng nhựa rỗng Ø40 lăn không trượt trên máng, không tính ma sát, không tính bóng va nhau trên máng.
 
 **Còn phải làm trên robot thật:**
