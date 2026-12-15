@@ -78,6 +78,7 @@ Với quả bóng cách Fire Zone dưới 650 mm mà đường thẳng tới nó
 Cùng cách dò (24 cách xếp, 40 bộ số, kiểm tra trên 24 cách xếp mới):
 - **P1:** không có bộ nào tốt hơn trên cách xếp mới (bộ tốt nhất lúc dò: −30 ± 14 khi kiểm tra), giữ số cũ.
 - **P2:** `roundS` 20 → 34, `climbAt` 160 → 165: +38 ± 9 điểm mỗi trận trên 24 cách xếp mới (48 cách xếp: +33 ± 8). Phần lớn nhờ đi leo muộn hơn: chỉ đổi `roundS` 34, giữ `climbAt` 160 thì +14 ± 8. Ở 165 s, P2 cần ≈ 7 s tới thanh và móc, ≈ 5 s lên vùng Nước: còn ≈ 3 s dư. Robot thật cần đo thời gian leo trước khi dùng mốc này.
+- **P1, kế hoạch điểm/giây** (`--plan rate`, 24 cách xếp, 40 bộ số): bộ tốt nhất lúc dò (`margin` 9,5, `spitK` 0,61, `pushK` 0, `flag` 1, `away` 1) hơn +18 ± 14 nhưng trên 24 cách xếp mới chỉ 126,8 so với 133,5 của kế hoạch số cố định: −6,7 ± 12,3, không khác rõ. P1 giữ `plan: 'fixed'`.
 
 ## Giới hạn
 
