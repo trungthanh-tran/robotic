@@ -2246,13 +2246,16 @@ $('btnUnplug').onclick = () => { unplugged = !unplugged; $('btnUnplug').setAttri
 //   load, flag and margin: s spare before 3:00 when it leaves for the bar; spitK / pushK: weight of the greens it
 //   would push into a Fire Zone). On 24 new layouts 'rate' was not better (P1 -28 +- 14, P2 -4 +- 38,
 //   2026-12-15), so 'fixed' stays the default.
+//   away: 1 = push-away approach near the Fire Zones (aAwayPlan), either plan. Not better on 24 new layouts
+//   (P1 -12 +- 14, P2 -49 +- 20, 2026-12-15): it pushes fewer greens in (P1 58 -> 51 a match) but fewer oranges
+//   too (12 -> 7), and the detours cost time. Off by default.
 const AUTO_TUNE_DEFAULT = {
-  sort: { plan: 'fixed', climbAt: 160, unloadS: 6, roundS: 62, load: 11, flag: 1, margin: 10, spitK: 1, pushK: 0 },
-  all: { plan: 'fixed', climbAt: 160, unloadS: 21, roundS: 20, load: 11, flag: 0, margin: 10, spitK: 1, pushK: 0 },
+  sort: { plan: 'fixed', climbAt: 160, unloadS: 6, roundS: 62, load: 11, flag: 1, margin: 10, spitK: 1, pushK: 0, away: 0 },
+  all: { plan: 'fixed', climbAt: 160, unloadS: 21, roundS: 20, load: 11, flag: 0, margin: 10, spitK: 1, pushK: 0, away: 0 },
 };
 let AUTO_TUNE_SET = null;                           // numbers set by __sim.autoTune (tune.js), over the defaults
 const autoTuneOf = kind => Object.assign({}, AUTO_TUNE_DEFAULT[kind], AUTO_TUNE_SET || {});
-const AUTO = { on: false, gen: null, pad: { lx: 0, ly: 0, rx: 0, held: 0 }, what: '', avoidFire: false, segs: [], seg: null };
+const AUTO = { on: false, gen: null, pad: { lx: 0, ly: 0, rx: 0, held: 0 }, what: '', avoidFire: false, away: false, awayN: 0, segs: [], seg: null };
 const aT = () => S.phase === 'run' ? S.phaseT : (S.phase === 'settle' || S.phase === 'done' ? 999 : -1);
 const aSt = () => (fw && fw.status && fw.status()) || {};
 const aClamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -2362,6 +2365,26 @@ const aNearest = c => {                              // the fixed plan's choice:
   const r = S.r, cost = b => Math.hypot(b.x - r.x, b.y - r.y) * (aClear(r.x, r.y, b.x, b.y) ? 1 : 2);
   return c.slice().sort((a, b) => cost(a) - cost(b))[0];
 };
+// Push-away approach (plan option away: 1): a ball within AWAY_NEAR_MM of a Fire Zone, that the robot would
+// reach heading within 60 deg of the zone, is taken while driving AWAY from the zone. The robot first moves (mecanum: sideways or backwards, heading held) to a point
+// AWAY_BACK_MM from the ball on the zone side, facing away from the zone, then drives forward over it: the
+// greens the intake spits forward and the balls its body pushes go away from the zone, not into it.
+const AWAY_NEAR_MM = 650, AWAY_BACK_MM = 230;
+function aAwayPlan(b) {
+  let best = null;
+  for (const z of FIRE) {                            // nearest point of the nearest Fire Zone
+    const px = Math.max(z.x, Math.min(z.x + z.w, b.x)), py = Math.max(z.y, Math.min(z.y + z.h, b.y)), d = Math.hypot(b.x - px, b.y - py);
+    if (!best || d < best.d) best = { d, px, py };
+  }
+  if (!best || best.d < 1 || best.d > AWAY_NEAR_MM) return null;
+  const ax = (b.x - best.px) / best.d, ay = (b.y - best.py) / best.d;   // away from the zone
+  const sx = b.x - ax * AWAY_BACK_MM, sy = b.y - ay * AWAY_BACK_MM, m = RH + 10;
+  if (sx < m || sx > F - m || sy < m || sy > F - m || aBlocked(sx, sy)) return null;   // no room behind it: take it straight
+  const r = S.r, ex = r.x - b.x, ey = r.y - b.y, along = -(ex * ax + ey * ay), side = Math.abs(ex * ay - ey * ax), L = Math.hypot(ex, ey);
+  if (L > 1 && (ex * ax + ey * ay) / L > -0.5) return null;   // the straight way in does not head within 60 deg of the zone: take it straight
+  const h = Math.atan2(ax, -ay) * 180 / Math.PI, he = Math.abs(aWrap(h - r.h * 180 / Math.PI));
+  return { sx, sy, h, lined: along > AWAY_BACK_MM * 0.6 && side < 45 && he < 12 };   // behind the ball, on its line, facing away
+}
 function* aCollectIn(colour, count, until, pick = aNearest) {
   let target = null, since = 0, idle = 0, last = [S.r.x, S.r.y], lastT = aT();
   const black = [];
@@ -2370,7 +2393,7 @@ function* aCollectIn(colour, count, until, pick = aNearest) {
     if (target) {                                    // follow the same ball (it may roll)
       const b = S.balls.filter(b => b.c === target.c).sort((a, c) => Math.hypot(a.x - target.x, a.y - target.y) - Math.hypot(c.x - target.x, c.y - target.y))[0];
       if (!b || Math.hypot(b.x - target.x, b.y - target.y) > 80) target = null; else { target.x = b.x; target.y = b.y; }
-      if (target && aT() - since > 5) { black.push([target.x, target.y]); target = null; }
+      if (target && aT() - since > (AUTO.away ? 8 : 5)) { black.push([target.x, target.y]); target = null; }   // the push-away detour takes longer
     }
     if (!target) {
       const c = aCandidates(colour, black), b = c.length ? pick(c) : null;
@@ -2378,8 +2401,11 @@ function* aCollectIn(colour, count, until, pick = aNearest) {
       idle = 0;
       target = { x: b.x, y: b.y, c: b.c }; since = aT();
     }
+    const aw = AUTO.away && !target.lined ? aAwayPlan(target) : null;
+    if (aw && aw.lined) { target.lined = true; AUTO.awayN++; }   // lined up once: drive over it (the ball may roll a little)
     const [wx, wy] = aNext(target.x, target.y);
-    if (wx !== target.x || wy !== target.y) aSteer(wx, wy, undefined, { tol: 60, slow: 250 });   // round a mountain first
+    if (aw && !aw.lined) { const [sx, sy] = aNext(aw.sx, aw.sy); aSteer(sx, sy, aw.h, { tol: 25, htol: 6, slow: 300 }); }   // to the zone side, facing away
+    else if (wx !== target.x || wy !== target.y) aSteer(wx, wy, undefined, { tol: 60, slow: 250 });   // round a mountain first
     else {                                           // face the ball and drive over it (intake at the front)
       const [lf, lr] = local(r, target.x, target.y), e = Math.atan2(lr, lf) * 180 / Math.PI;
       aStick(aClamp(lr / 400, -0.3, 0.3), Math.abs(e) < 25 ? aClamp(lf / 300, 0.3, 0.9) : 0.05, aClamp(e / 40, -1, 1));
@@ -2560,6 +2586,7 @@ function* autoPlan() {
   aAct('collect');
   yield* aIntakeOn();                                // at once: the robot's 3:00 timer starts at its first input, like a driver's
   const T = autoTuneOf(aSt().sortAtIntake === false ? 'all' : 'sort');
+  AUTO.away = !!T.away;
   if (T.plan === 'rate') yield* aRatePlan(T);
   else while (aT() < T.climbAt - T.unloadS && S.phase === 'run') {
     if (!fw) { yield; continue; }                    // board restarting (brown-out)
@@ -2594,7 +2621,7 @@ function autoPad() {
   return { lx: AUTO.pad.lx, ly: AUTO.pad.ly, rx: AUTO.pad.rx, held: AUTO.pad.held };
 }
 function setAuto(on) {
-  AUTO.on = on; AUTO.gen = null; AUTO.what = ''; AUTO.avoidFire = false; AUTO.segs = []; AUTO.seg = null; AUTO.pad = { lx: 0, ly: 0, rx: 0, held: 0 }; $('autoWhat').textContent = on ? 'Tự chơi: chờ trận bắt đầu' : '';
+  AUTO.on = on; AUTO.gen = null; AUTO.what = ''; AUTO.avoidFire = false; AUTO.away = false; AUTO.awayN = 0; AUTO.segs = []; AUTO.seg = null; AUTO.pad = { lx: 0, ly: 0, rx: 0, held: 0 }; $('autoWhat').textContent = on ? 'Tự chơi: chờ trận bắt đầu' : '';
   $('btnAuto').setAttribute('aria-pressed', on); $('btnAuto').textContent = on ? 'Dừng tự chơi' : 'Tự chơi';
   if (on) { log('auto: on (the page drives the robot; your keys are ignored)'); if (S.phase === 'ready') startMatch(); if (S.paused) togglePause(); }
   else log('auto: off');
@@ -2765,7 +2792,7 @@ window.__sim = { step(sec) { for (let i = 0; i < sec * 240; i++) simStep(1 / 240
   // a ball released from the chute with the front face `dist` mm from mountain m (square on): where it lands
   release(m, col, dist) { const res = RampModel.land(RAMP, dist); return res.slot ? dropOnMountain(MTN[m], col, res.slot - 1) && res.slot : 0; },
   auto(on) { if (on !== undefined) setAuto(!!on); return { on: AUTO.on, what: AUTO.what }; },   // "Tự chơi" autopilot
-  autoLog: () => ({ segs: AUTO.segs.map(g => ({ act: g.act, t0: g.t0, t1: g.t1, pts: g.pts, balls: g.balls, or: g.or, gr: g.gr })), times: autoTimes() }),   // its time log
+  autoLog: () => ({ segs: AUTO.segs.map(g => ({ act: g.act, t0: g.t0, t1: g.t1, pts: g.pts, balls: g.balls, or: g.or, gr: g.gr })), times: autoTimes(), away: AUTO.awayN }),   // its time log (away: push-away approaches made)
   autoTune(t, kind = 'sort') { if (t !== undefined) AUTO_TUNE_SET = t && Object.assign({}, t); return autoTuneOf(kind); },   // its plan numbers (tune.js)
   ramp(d) { if (d) { setRamp(Object.assign({}, RAMP, d)); renderRamp(); } return Object.assign({ minDist: rampMin }, RAMP); },   // outlet design
   robotHalf: RH,

@@ -25,12 +25,14 @@ const FIXED_SPACE = {
   roundS: [15, 70, true],
   load: [4, 12, true],
   flag: [0, 1, true],
+  away: [0, 1, true],
 };
 const RATE_SPACE = {
   margin: [2, 16, false],
   spitK: [0, 1.5, false],
   pushK: [0, 0.5, false],
   flag: [0, 1, true],
+  away: [0, 1, true],
 };
 
 if (!isMainThread) {                                    // worker: play the matches it is sent
@@ -79,7 +81,7 @@ function nearT(t) {                                     // a small change: each 
   const o = {};
   for (const [k, [lo, hi]] of Object.entries(SPACE)) {
     const g = Math.sqrt(-2 * Math.log(Math.random() + 1e-12)) * Math.cos(2 * Math.PI * Math.random());
-    o[k] = k === 'flag' ? (Math.random() < 0.15 ? 1 - t[k] : t[k]) : t[k] + g * 0.15 * (hi - lo);
+    o[k] = k === 'flag' || k === 'away' ? (Math.random() < 0.15 ? 1 - t[k] : t[k]) : t[k] + g * 0.15 * (hi - lo);
   }
   return clampT(o);
 }

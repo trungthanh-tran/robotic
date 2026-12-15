@@ -52,6 +52,12 @@ check(r.climb === 'vùng Nước', 'P2 autopilot climbed into Water (' + r.climb
   check(!q.crashed && q.errors.length === 0 && q.added > 100 && q.slots.some(n => n > 0), 'plan rate: P2 put greens on a mountain (added ' + q.added + ')');
   check(q.climb === 'vùng Nước' && q.time.segs.some(g => g.act === 'lift'), 'plan rate: climbed into Water (' + q.climb + ')');
 }
+// the push-away approach plays a P1 match through and is used
+{
+  const q = play({ seed: 11, profile: 1, tune: { away: 1 } });
+  check(!q.crashed && q.errors.length === 0 && q.fireOr > 0 && q.climb === 'vùng Nước', 'away: P1 match with the push-away approach scores and climbs (added ' + q.added + ')');
+  check(q.time.away > 0 && r.time.away === 0, 'away: push-away approaches made only when asked (' + q.time.away + ')');
+}
 const again = play({ seed: 11, profile: 2 });
 check(again.added === r.added && again.pts === r.pts, 'same seed, same match (deterministic)');
 console.log(fails ? fails + ' FAILED' : 'headless match ok (P2 seed 11: added ' + r.added + ', ' + r.ms + ' ms)');

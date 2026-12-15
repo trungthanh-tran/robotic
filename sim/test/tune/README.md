@@ -49,6 +49,12 @@ Trước mỗi quả bóng, kế hoạch tính lại: quả nào cho nhiều đi
 
 **Kết quả: không tốt hơn kế hoạch số cố định**, nên mặc định vẫn là `plan: 'fixed'`. Trên 24 cách xếp mới: P1 −28 ± 14 điểm mỗi trận (kém hơn), P2 −4 ± 38 (không khác rõ). Lý do: điểm phụ thuộc chủ yếu vào vật lý đẩy bóng và lượng bóng cam ít, không phải vào thứ tự quyết định; phạt "đẩy bóng vào Fire Zone" (`pushK`) làm robot bỏ gần hết bóng trong đống và còn kém hơn. Bật để thử: `__sim.autoTune({ plan: 'rate' })` hoặc `--plan rate`.
 
+## Tiếp cận đẩy ra xa (`away: 1`)
+
+Với quả bóng cách Fire Zone dưới 650 mm mà đường thẳng tới nó hướng vào Fire Zone (trong 60°), robot (mecanum) đi ngang/lùi tới một điểm phía Fire Zone của quả bóng, quay mặt **ra xa** Fire Zone, rồi tiến qua quả bóng: bóng sai màu bị nhổ ra phía trước và bóng bị thân robot đẩy đi ra xa Fire Zone. Dùng được với cả hai kế hoạch.
+
+**Kết quả: không tốt hơn, nên tắt theo mặc định.** Trên 24 cách xếp mới: P1 −12 ± 14 điểm mỗi trận (không khác rõ), P2 −49 ± 20 (kém hơn). Nhật ký thời gian (24 cách xếp): P1 đẩy ít bóng xanh vào Fire Zone hơn (58 → 51 mỗi trận) nhưng cũng ít bóng cam hơn (12 → 7), và đi vòng tốn thời gian; P2 vốn ít đẩy bóng xanh vào (9 mỗi trận) nên chỉ mất thời gian. Phần lớn bóng xanh vào Fire Zone theo đường khác (bóng nhổ ra, đẩy dây chuyền trong đống bóng), không phải lúc tiếp cận gần Fire Zone. Bật để thử: `__sim.autoTune({ away: 1 })`, hoặc `--eval away=1`.
+
 ## Các số được dò
 
 | Số | Ý nghĩa | Khoảng dò |
@@ -58,6 +64,7 @@ Trước mỗi quả bóng, kế hoạch tính lại: quả nào cho nhiều đi
 | `roundS` | Một lượt gom dài nhất (giây) | 15–70 |
 | `load` | Số bóng mỗi chuyến | 4–12 |
 | `flag` | 1: cắm cờ khi hết bóng để gom, 0: không cắm | 0 / 1 |
+| `away` | 1: tiếp cận đẩy ra xa Fire Zone (xem dưới) | 0 / 1 |
 
 ## Cách dò, và cách đọc kết quả
 
