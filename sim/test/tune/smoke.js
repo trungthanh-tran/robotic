@@ -36,6 +36,22 @@ check(r.picked === 2, 'quick config picked P2 (' + r.picked + ')');
 check(!r.crashed && r.errors.length === 0, 'no crash, no page error');
 check(r.added > 100 && r.slots.some(n => n > 0), 'P2 autopilot put greens on a mountain (added ' + r.added + ', slots ' + r.slots.join('/') + ')');
 check(r.climb === 'vùng Nước', 'P2 autopilot climbed into Water (' + r.climb + ')');
+// the time log covers the 3:00 with no gap, one segment after the other
+{
+  const segs = r.time.segs, acts = ['collect', 'fire', 'purge', 'mountain', 'flag', 'climb', 'lift', 'hang'];
+  check(segs.length > 3 && segs.every(g => acts.includes(g.act)), 'time log: known activities (' + segs.map(g => g.act).join(' ') + ')');
+  check(segs[0].t0 < 0.5 && Math.abs(segs[segs.length - 1].t1 - 180) < 0.1 && segs.every((g, i) => !i || Math.abs(g.t0 - segs[i - 1].t1) < 1e-9),
+    'time log: from 0:00 to 3:00 without gaps');
+  const sum = Object.values(r.time.times).reduce((a, t) => a + t.s, 0);
+  check(Math.abs(sum - 180) < 0.6, 'time log: per-activity seconds add up to the 3:00 (' + sum.toFixed(1) + ')');
+  check(r.time.times.lift && r.time.times.lift.s > 2 && r.time.times.lift.s < 10, 'time log: START at the bar to Water in ' + (r.time.times.lift && r.time.times.lift.s.toFixed(1)) + ' s');
+}
+// the points-per-second plan plays a match through, delivers and climbs in time
+{
+  const q = play({ seed: 11, profile: 2, tune: { plan: 'rate' } });
+  check(!q.crashed && q.errors.length === 0 && q.added > 100 && q.slots.some(n => n > 0), 'plan rate: P2 put greens on a mountain (added ' + q.added + ')');
+  check(q.climb === 'vùng Nước' && q.time.segs.some(g => g.act === 'lift'), 'plan rate: climbed into Water (' + q.climb + ')');
+}
 const again = play({ seed: 11, profile: 2 });
 check(again.added === r.added && again.pts === r.pts, 'same seed, same match (deterministic)');
 console.log(fails ? fails + ' FAILED' : 'headless match ok (P2 seed 11: added ' + r.added + ', ' + r.ms + ' ms)');

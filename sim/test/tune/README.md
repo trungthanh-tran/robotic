@@ -6,8 +6,9 @@ Thư mục này chạy trang mô phỏng (`sim/index.html`) bằng Node thuần,
 |---|---|
 | `headless.js` | Nạp trang trong Node với DOM giả: phần tử giữ giá trị được ghi vào, canvas không vẽ, không có vòng khung hình, `Math.random` có seed như trình chạy e2e (cùng seed = cùng cách xếp bóng), nút bấm qua tay cầm giả. |
 | `match.js` | Một trận Tự chơi: chọn profile bằng quick config, chờ 10 s dọn sân, rồi autopilot lái cả 3:00. Trả về điểm. `node sim/test/tune/match.js 11 1` = seed 11, P1. |
-| `tune.js` | Dò các số kế hoạch qua nhiều trận, chạy song song. |
-| `smoke.js` | Kiểm tra nhanh (~5 s), nằm trong `run_all.sh`: trang chạy được trong Node, một trận P2 có điểm và leo được, cùng seed cho cùng kết quả. |
+| `tune.js` | Dò các số kế hoạch qua nhiều trận, chạy song song. `--plan rate`: dò số của kế hoạch điểm/giây và so với kế hoạch mặc định. |
+| `timelog.js` | Nhật ký thời gian: 3:00 của Tự chơi đi vào việc gì (gom, nhả, cắm cờ, leo, treo chờ), trung bình qua nhiều cách xếp bóng. |
+| `smoke.js` | Kiểm tra nhanh (~10 s), nằm trong `run_all.sh`: trang chạy được trong Node, bóng trên bậc trang trí tính đúng luật V4, một trận P2 có điểm và leo được, nhật ký thời gian phủ đủ 3:00, kế hoạch điểm/giây chơi hết trận, cùng seed cho cùng kết quả. |
 
 Một trận mất khoảng 3 s (Edge: 13–40 s). Trên máy 20 nhân, 1000 trận mất khoảng 3 phút.
 
@@ -20,6 +21,33 @@ node sim/test/tune/tune.js --profile 1 --eval climbAt=150,load=8   # chỉ chấ
 ```
 
 `--jobs N`: số trận chạy cùng lúc (mặc định: số nhân CPU − 1).
+
+```sh
+node sim/test/tune/timelog.js --profile 1 --seeds 12              # 3:00 của P1 đi vào đâu
+node sim/test/tune/timelog.js --profile 2 --plan rate             # kế hoạch điểm/giây
+node sim/test/tune/tune.js --plan rate --profile 2 --seeds 24 --budget 24 --check 24
+```
+
+## Nhật ký thời gian (`timelog.js`)
+
+Mỗi trận Tự chơi ghi một đoạn cho mỗi việc (`__sim.autoLog()`; cuối trận trang ghi một dòng `auto time: ...` vào log): `collect` (đi gom bóng), `fire` (tới Fire Zone, nhả R2, lùi ra), `purge` (xả bóng sai màu bằng L2), `mountain` (tới núi, giữ R3), `flag`, `climb` (tới thanh leo, móc, START), `lift` (từ START tới khi treo ở vùng Nước), `hang` (treo chờ hết giờ). Mỗi đoạn có: số giây, điểm sân tăng/giảm, số bóng vào phễu, số bóng cam / xanh thêm vào Fire Zone.
+
+Kết quả (12 cách xếp, 2026-12-15, kế hoạch mặc định):
+
+| | P1 (gom cam, lọc màu) | P2 (gom mọi màu) |
+|---|---|---|
+| Gom bóng | 118 s (66 %), 2,2 s mỗi bóng | 47 s (26 %), 0,6 s mỗi bóng |
+| Nhả bóng | 40 s, 5 chuyến | 100 s, 14 chuyến (núi + Fire Zone) |
+| Treo chờ cuối trận | 12–17 s | 13–26 s |
+| Leo (tới thanh + START → vùng Nước) | ≈ 5 + 4,4 s | ≈ 7 + 4,4 s |
+
+Phát hiện: khi gom bóng cam ở P1, robot đẩy trung bình **49 bóng xanh vào Fire Zone mỗi trận (−147 điểm)** (bóng sai màu bị nhổ ra phía trước rồi bị thân robot đẩy tiếp, bóng bị đẩy lăn ≈ 0,5 m), nhưng cũng đẩy cả bóng cam vào (+). Điểm của Tự chơi vì vậy phụ thuộc nhiều vào việc đẩy bóng ngẫu nhiên trong đống bóng.
+
+## Kế hoạch điểm/giây (`plan: 'rate'`)
+
+Trước mỗi quả bóng, kế hoạch tính lại: quả nào cho nhiều điểm nhất mỗi giây (trừ 3 điểm cho mỗi bóng xanh sẽ bị đẩy vào Fire Zone), gom thêm hay đi nhả (quy tắc "giá trị biên": gom thêm khi điểm/giây của quả tiếp theo ≥ điểm/giây của cả chuyến tính cả lúc nhả), khi nào cắm cờ, và giờ đi leo tính ngược từ 3:00 (thời gian tới thanh + 4,5 s leo + `margin`). Thời gian ước lượng theo số đo ở nhật ký thời gian.
+
+**Kết quả: không tốt hơn kế hoạch số cố định**, nên mặc định vẫn là `plan: 'fixed'`. Trên 24 cách xếp mới: P1 −28 ± 14 điểm mỗi trận (kém hơn), P2 −4 ± 38 (không khác rõ). Lý do: điểm phụ thuộc chủ yếu vào vật lý đẩy bóng và lượng bóng cam ít, không phải vào thứ tự quyết định; phạt "đẩy bóng vào Fire Zone" (`pushK`) làm robot bỏ gần hết bóng trong đống và còn kém hơn. Bật để thử: `__sim.autoTune({ plan: 'rate' })` hoặc `--plan rate`.
 
 ## Các số được dò
 

@@ -110,7 +110,7 @@ Nút **Tự chơi** (cạnh **Bắt đầu trận**) cho trang tự lái robot c
 
 Tự chơi chỉ để xem và thử, không phải chương trình tự hành của robot thật.
 
-Các số kế hoạch của Tự chơi (khi nào đi leo, bao nhiêu bóng mỗi chuyến, ...) được dò bằng cách chơi hàng trăm trận trong Node, không cần trình duyệt: xem `sim/test/tune/README.md`.
+Các số kế hoạch của Tự chơi (khi nào đi leo, bao nhiêu bóng mỗi chuyến, ...) được dò bằng cách chơi hàng trăm trận trong Node, không cần trình duyệt: xem `sim/test/tune/README.md`. Cuối mỗi trận Tự chơi, log ghi một dòng `auto time: ...`: số giây cho từng việc (gom, nhả, cắm cờ, leo, treo chờ) và điểm mỗi việc mang lại.
 | ↑ / ← → | D-pad | kéo tời / trượt dọc thanh (khi leo) |
 | C + Enter (giữ 2 s) | SELECT + START | đặt lại trận |
 | P / R | | tạm dừng / đặt lại sân |

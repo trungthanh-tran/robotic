@@ -2242,18 +2242,38 @@ $('btnUnplug').onclick = () => { unplugged = !unplugged; $('btnUnplug').setAttri
 //   climbAt: s into the 3:00: leave for the bar   unloadS: s kept before climbAt to unload the hopper
 //   roundS: longest collecting round, s            load: balls per trip (the hopper holds 12)
 //   flag: 1 = plant the flag when nothing is left to pick up, 0 = never
+//   plan: 'fixed' (these numbers) or 'rate' (aRatePlan: points per second, decided before every ball; it uses
+//   load, flag and margin: s spare before 3:00 when it leaves for the bar; spitK / pushK: weight of the greens it
+//   would push into a Fire Zone). On 24 new layouts 'rate' was not better (P1 -28 +- 14, P2 -4 +- 38,
+//   2026-12-15), so 'fixed' stays the default.
 const AUTO_TUNE_DEFAULT = {
-  sort: { climbAt: 160, unloadS: 6, roundS: 62, load: 11, flag: 1 },
-  all: { climbAt: 160, unloadS: 21, roundS: 20, load: 11, flag: 0 },
+  sort: { plan: 'fixed', climbAt: 160, unloadS: 6, roundS: 62, load: 11, flag: 1, margin: 10, spitK: 1, pushK: 0 },
+  all: { plan: 'fixed', climbAt: 160, unloadS: 21, roundS: 20, load: 11, flag: 0, margin: 10, spitK: 1, pushK: 0 },
 };
 let AUTO_TUNE_SET = null;                           // numbers set by __sim.autoTune (tune.js), over the defaults
 const autoTuneOf = kind => Object.assign({}, AUTO_TUNE_DEFAULT[kind], AUTO_TUNE_SET || {});
-const AUTO = { on: false, gen: null, pad: { lx: 0, ly: 0, rx: 0, held: 0 }, what: '', avoidFire: false };
+const AUTO = { on: false, gen: null, pad: { lx: 0, ly: 0, rx: 0, held: 0 }, what: '', avoidFire: false, segs: [], seg: null };
 const aT = () => S.phase === 'run' ? S.phaseT : (S.phase === 'settle' || S.phase === 'done' ? 999 : -1);
 const aSt = () => (fw && fw.status && fw.status()) || {};
 const aClamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const aWrap = a => { while (a > 180) a -= 360; while (a < -180) a += 360; return a; };
 function aStick(lx, ly, rx) { AUTO.pad.lx = lx; AUTO.pad.ly = ly; AUTO.pad.rx = rx; }
+// Time log: what the autopilot spent each second of the 3:00 on. A segment per activity: collect (driving
+// to balls and picking them up), fire (to a Fire Zone, unload with R2, back), purge (wrong colour into a Fire
+// Zone, L2), mountain (to a mountain, R3 release, back off), flag, climb (to the bar, hook, START), hang (on the
+// bar till the end), lift (START at the bar to hanging in Water). pts: field points gained in it; balls: hopper count gained; or / gr: oranges / greens
+// gained in the Fire Zones (a green there is -3).
+function aAct(act) {
+  if (AUTO.seg && AUTO.seg.act === act) return;
+  const t = Math.min(aT(), 180), sc = scoreNow(), hop = aSt().hopper || 0;
+  if (AUTO.seg) { const g = AUTO.seg; AUTO.segs.push(Object.assign(g, { t1: t, pts: sc.pts - g.pts0, balls: Math.max(0, hop - g.hop0), or: sc.fireOr - g.or0, gr: sc.fireGr - g.gr0 })); }
+  AUTO.seg = act ? { act, t0: t, pts0: sc.pts, hop0: hop, or0: sc.fireOr, gr0: sc.fireGr } : null;
+}
+function autoTimes() {                              // per activity: seconds, segments, points, balls
+  const out = {};
+  for (const g of AUTO.segs) { const o = out[g.act] = out[g.act] || { s: 0, n: 0, pts: 0, balls: 0, or: 0, gr: 0 }; o.s += g.t1 - g.t0; o.n++; o.pts += g.pts; o.balls += g.balls; o.or += g.or; o.gr += g.gr; }
+  return out;
+}
 function aSay(what) { if (what !== AUTO.what) { AUTO.what = what; log('auto: ' + what); $('autoWhat').textContent = 'Tự chơi: ' + what; } }
 function* aWait(sec) { for (let n = Math.max(1, Math.round(sec / 0.02)); n > 0; n--) yield; }
 function* aTap(btn, sec = 0.1) { AUTO.pad.held |= btn; yield* aWait(sec); AUTO.pad.held &= ~btn; yield* aWait(0.1); }
@@ -2331,11 +2351,18 @@ function* aGo(x, y, hDeg, o = {}) {
 }
 // collect balls of colour ('or' / 'gr' / 'any') until the robot counts `count`, the clock reaches `until`,
 // or nothing is left to pick up; skips balls in a Fire Zone (they score there), near walls and mountains
-function* aCollect(colour, count, until) {           // returns false when nothing was left to pick up
+function* aCollect(colour, count, until, pick) {     // returns false when nothing was left to pick up
   AUTO.avoidFire = true;
-  try { return yield* aCollectIn(colour, count, until); } finally { AUTO.avoidFire = false; }
+  try { return yield* aCollectIn(colour, count, until, pick); } finally { AUTO.avoidFire = false; }
 }
-function* aCollectIn(colour, count, until) {
+// the balls worth going for: the colour wanted, at rest, not in a Fire Zone (they score there), not given up on
+const aCandidates = (colour, black) => S.balls.filter(b => (colour === 'any' || b.c === colour) && Math.hypot(b.vx, b.vy) < 40 &&
+  !FIRE.some(z => inRect(z, b.x, b.y, RH)) && !black.some(([x, y]) => Math.hypot(b.x - x, b.y - y) < 60));
+const aNearest = c => {                              // the fixed plan's choice: the nearest (round a mountain: further than it looks)
+  const r = S.r, cost = b => Math.hypot(b.x - r.x, b.y - r.y) * (aClear(r.x, r.y, b.x, b.y) ? 1 : 2);
+  return c.slice().sort((a, b) => cost(a) - cost(b))[0];
+};
+function* aCollectIn(colour, count, until, pick = aNearest) {
   let target = null, since = 0, idle = 0, last = [S.r.x, S.r.y], lastT = aT();
   const black = [];
   while (aT() < until && (aSt().hopper || 0) < count && S.phase === 'run') {
@@ -2346,13 +2373,10 @@ function* aCollectIn(colour, count, until) {
       if (target && aT() - since > 5) { black.push([target.x, target.y]); target = null; }
     }
     if (!target) {
-      const c = S.balls.filter(b => (colour === 'any' || b.c === colour) && Math.hypot(b.vx, b.vy) < 40 &&
-        !FIRE.some(z => inRect(z, b.x, b.y, RH)) && !black.some(([x, y]) => Math.hypot(b.x - x, b.y - y) < 60));
-      if (!c.length) { aStick(0, 0, 0); yield* aWait(0.5); if ((idle += 0.5) >= 3) return false; continue; }
+      const c = aCandidates(colour, black), b = c.length ? pick(c) : null;
+      if (!b) { aStick(0, 0, 0); yield* aWait(0.5); if ((idle += 0.5) >= 3) return false; continue; }
       idle = 0;
-      const cost = b => Math.hypot(b.x - r.x, b.y - r.y) * (aClear(r.x, r.y, b.x, b.y) ? 1 : 2);   // round a mountain: further than it looks
-      c.sort((a, b) => cost(a) - cost(b));
-      target = { x: c[0].x, y: c[0].y, c: c[0].c }; since = aT();
+      target = { x: b.x, y: b.y, c: b.c }; since = aT();
     }
     const [wx, wy] = aNext(target.x, target.y);
     if (wx !== target.x || wy !== target.y) aSteer(wx, wy, undefined, { tol: 60, slow: 250 });   // round a mountain first
@@ -2378,7 +2402,7 @@ function* aIntakeOn() {                              // R1 if the roller is not 
   if (S.r.roller < 0.5) yield* aTap(BTN.R1);
 }
 function* aFireZone(btn) {                           // release into the nearer Fire Zone: R2 (target) or L2 (wrong colour)
-  aSay(btn === BTN.R2 ? 'nhả bóng cam vào Fire Zone (R2)' : 'xả bóng cam vào Fire Zone (L2)');
+  aSay(btn === BTN.R2 ? 'nhả bóng cam vào Fire Zone (R2)' : 'xả bóng cam vào Fire Zone (L2)'); aAct(btn === BTN.R2 ? 'fire' : 'purge');
   const right = S.r.x > F / 2, zx = right ? F - 330 : 330;   // the nearer one: top-left or top-right
   yield* aIntakeOff();                               // a running intake would spit greens met on the way into the zone
   if (S.r.y > 900) yield* aGo(zx, 900, undefined, { tol: 80, slow: 250, timeout: 15 });   // up the side, not across the top
@@ -2389,7 +2413,7 @@ function* aFireZone(btn) {                           // release into the nearer 
 }
 function* aMountain() {                              // hold R3 at the north face of the nearer top mountain
   const m = MTN[Math.abs(S.r.x - MTN[0].x) <= Math.abs(S.r.x - MTN[1].x) ? 0 : 1];
-  aSay('nhả bóng xanh lên núi (giữ R3)');
+  aSay('nhả bóng xanh lên núi (giữ R3)'); aAct('mountain');
   yield* aGo(m.x, m.y - 200 - 270, 180, { tol: 15, htol: 3, timeout: 15 });
   const start = aT();
   AUTO.pad.held |= BTN.R3;
@@ -2402,7 +2426,7 @@ function* aMountain() {                              // hold R3 at the north fac
   aStick(0, -0.5, 0); yield* aWait(0.5); aStick(0, 0, 0);
 }
 function* aFlag() {                                  // plant the flag on a bottom mountain from its south side (as pilot.js does)
-  aSay('cắm cờ lên núi (✕)');
+  aSay('cắm cờ lên núi (✕)'); aAct('flag');
   const m = MTN[S.r.x < F / 2 ? 2 : 3], x = m.x, y = m.y + 450;
   yield* aIntakeOff();
   yield* aGo(x, y, 0, { tol: 15, htol: 2, timeout: 12, slow: 500 });
@@ -2416,7 +2440,7 @@ function* aFlag() {                                  // plant the flag on a bott
   yield* aIntakeOn();
 }
 function* aClimb() {                                 // red bar, Land side (300 mm from its Land end), auto-climb
-  aSay('đi tới thanh leo, tự leo (L2+R2, START)');
+  aSay('đi tới thanh leo, tự leo (L2+R2, START)'); aAct('climb');
   yield* aIntakeOff();                               // the bar is beside a Fire Zone: no greens spat into it on the way
   const B = BARS[0], s = 300, u = [(B.b[0] - B.a[0]) / Math.hypot(B.b[0] - B.a[0], B.b[1] - B.a[1]), (B.b[1] - B.a[1]) / Math.hypot(B.b[0] - B.a[0], B.b[1] - B.a[1])];
   yield* aGo(B.a[0] + u[0] * s, B.a[1] + u[1] * s, undefined, { tol: 15, slow: 500, timeout: 20 });
@@ -2424,14 +2448,123 @@ function* aClimb() {                                 // red bar, Land side (300 
   yield* aWait(0.2);
   yield* aTap(BTN.START);
 }
+// ---- points-per-second plan (plan: 'rate') ----
+// Before every ball it decides again, from estimates of time and points:
+//  - which ball: the most points per second. A ball is worth what it scores when delivered (orange 5; green
+//    the next free slot of the mountain it goes to: 15, 10, then 5), minus 3 for every green on the way that
+//    the robot would push into a Fire Zone (sorting at the intake spits greens forward, and the robot drives
+//    on into them: the time log showed ~49 greens a match pushed into the Fire Zones, -147 points);
+//  - when to deliver (the "marginal value" rule of foraging): one more ball while its points per second are at
+//    least the whole trip's (points on board / (time collecting so far + time to deliver));
+//  - the flag: when its points per second beat the robot's rate so far, or when only it still fits;
+//  - when to climb: back from 3:00: time to the bar + A_LIFT_S + the margin.
+// Time model (measured with sim/test/tune/timelog.js, 2026-12-15): speed along a route A_V, A_PICK_S per
+// ball on top, a delivery A_REL_S[0] + A_REL_S[1] per ball plus its drive, the flag A_FLAG_S plus its drive.
+const A_V = 380, A_PICK_S = 0.4, A_REL_S = [3.5, 0.35], A_FLAG_S = 7, A_LIFT_S = 4.5, A_SPIT_MM = 600;
+const aDist = (ax, ay, bx, by) => Math.hypot(bx - ax, by - ay) * (aClear(ax, ay, bx, by) ? 1 : 1.5);
+const aTime = (ax, ay, bx, by) => aDist(ax, ay, bx, by) / A_V;
+const aFireSite = x => [x > F / 2 ? F - 330 : 330, 330];
+const aMtnOf = x => MTN[Math.abs(x - MTN[0].x) <= Math.abs(x - MTN[1].x) ? 0 : 1];
+const aMtnSite = m => [m.x, m.y - 470];
+// points for the next k greens released on mountain m: Slot 3 first, then 2, then 1 (overflow), 0 when full
+function aGreenPts(m, k, skip = 0) {
+  let pts = 0, n = 0;
+  for (let i = 2; i >= 0; i--) for (let free = SLOT_CAP[i] - m.slots[i].length; free > 0; free--, n++) if (n >= skip && n < skip + k) pts += SLOT_PTS[i];
+  return pts;
+}
+// the hopper's delivery from (x, y): { pts, t } (greens to the mountain first, then oranges to a Fire Zone)
+function aDelivery(x, y, nOr, nGr) {
+  let pts = 0, t = 0;
+  if (nGr > 0) { const m = aMtnOf(x), [mx, my] = aMtnSite(m); pts += aGreenPts(m, nGr); t += aTime(x, y, mx, my) + A_REL_S[0] + A_REL_S[1] * nGr; x = mx; y = my; }
+  if (nOr > 0) { const [fx, fy] = aFireSite(x); pts += 5 * nOr; t += aTime(x, y, fx, fy) + A_REL_S[0] + A_REL_S[1] * nOr; x = fx; y = fy; }
+  return { pts, t, x, y };
+}
+const aBarSite = () => { const B = BARS[0], L = Math.hypot(B.b[0] - B.a[0], B.b[1] - B.a[1]); return [B.a[0] + (B.b[0] - B.a[0]) * 300 / L, B.a[1] + (B.b[1] - B.a[1]) * 300 / L]; };
+const aClimbFrom = (x, y) => { const [bx, by] = aBarSite(); return aTime(x, y, bx, by) + A_LIFT_S; };
+// greens the robot would push into a Fire Zone going from (ax, ay) to ball b (sorting at the intake only):
+// the greens in its path (intake width), each one carried on A_SPIT_MM past the ball
+function aSpitRisk(ax, ay, b, greens) {
+  const dx = b.x - ax, dy = b.y - ay, L = Math.hypot(dx, dy);
+  if (L < 1) return 0;
+  const ux = dx / L, uy = dy / L, ex = b.x + ux * A_SPIT_MM, ey = b.y + uy * A_SPIT_MM;
+  if (!FIRE.some(z => inRect(z, ex, ey, BR) || inRect(z, (b.x + ex) / 2, (b.y + ey) / 2, BR))) return 0;
+  let n = 0;
+  for (const g of greens) { const along = (g.x - ax) * ux + (g.y - ay) * uy, side = Math.abs((g.x - ax) * uy - (g.y - ay) * ux); if (along > 0 && along < L + 40 && side < 70) n++; }
+  return n;
+}
+// greens near ball b (250 mm) that are close to a Fire Zone (450 mm) but not in it: picking b, the robot's
+// body pushes such balls about (a pushed ball rolls ~0.5 m in the simulator) and some roll in
+const aFireGap = (x, y) => Math.min(...FIRE.map(z => Math.hypot(Math.max(z.x - x, 0, x - z.x - z.w), Math.max(z.y - y, 0, y - z.y - z.h))));
+function aPushRisk(b, greens) {
+  let n = 0;
+  for (const g of greens) if (Math.abs(g.x - b.x) < 250 && Math.abs(g.y - b.y) < 250 && g.gap > 0 && g.gap < 450) n++;
+  return n;
+}
+// the ball worth the most points per second (null: none worth anything), given what is on board
+function aBestBall(c, nOr, nGr, sorting, T) {
+  const r = S.r, greens = S.balls.filter(b => b.c === 'gr');
+  for (const g of greens) g.gap = aFireGap(g.x, g.y);
+  const near = c.slice().sort((a, b) => Math.hypot(a.x - r.x, a.y - r.y) - Math.hypot(b.x - r.x, b.y - r.y)).slice(0, 24);
+  let best = null;
+  for (const b of near) {
+    const v = (b.c === 'or' ? 5 : aGreenPts(aMtnOf(r.x), 1, nGr)) - 3 * T.spitK * (sorting ? aSpitRisk(r.x, r.y, b, greens) : 0) - 3 * T.pushK * aPushRisk(b, greens);
+    const t = aTime(r.x, r.y, b.x, b.y) + A_PICK_S, rate = v / t;
+    if (v > 0 && (!best || rate > best.rate)) best = { b, v, t, rate };
+  }
+  return best;
+}
+function* aRatePlan(T) {
+  let tripT = aT();                                   // when this trip's collecting started
+  const t0 = aT(), base = scoreNow().pts, margin = T.margin;
+  let flagWanted = T.flag, misses = 0;
+  while (S.phase === 'run') {
+    yield;                                            // every decision on a new tick: a plan that finds nothing to do must not freeze the page
+    if (!fw) continue;                               // board restarting (brown-out)
+    const s = aSt(), orange = s.targetOrange, sorting = s.sortAtIntake !== false;
+    const colour = sorting ? (orange ? 'or' : 'gr') : 'any', r = S.r;
+    const nOr = s.nOrange || 0, nGr = s.nGreen || 0, hop = nOr + nGr;   // balls the robot can deliver (counted by colour)
+    const del = aDelivery(r.x, r.y, nOr, nGr), left = 180 - aT();
+    const climbNow = aClimbFrom(r.x, r.y) + margin, climbAfter = del.t + aClimbFrom(del.x, del.y) + margin;
+    const rateSoFar = Math.max(0.5, (scoreNow().pts - base) / Math.max(10, aT() - t0));
+    // the flag: 20 points (the bottom mountains get no greens from this plan)
+    let flagT = Infinity;
+    if (flagWanted && S.r.flag === 'robot') { const m = MTN[r.x < F / 2 ? 2 : 3]; flagT = aTime(r.x, r.y, m.x, m.y + 450) + A_FLAG_S; }
+    const flagFits = flagT + (hop ? climbAfter : climbNow) < left;
+    // time's up: deliver what fits, then climb
+    if ((s.hopper || 0) >= T.load && !hop) { yield* aFireZone(BTN.L2); continue; }   // full of balls it cannot name: empty it
+    if (hop && left < climbAfter + 2) { if (left < climbNow + 1 + 0.5 * del.t) break; aAct(nGr ? 'mountain' : 'fire'); yield* aDeliver(orange, nOr, nGr); tripT = aT(); continue; }
+    if (!hop && left < climbNow + 2) break;
+    const best = aBestBall(aCandidates(colour, []), nOr, nGr, sorting, T);
+    const tripRate = hop ? del.pts / (aT() - tripT + del.t) : 0;
+    if (flagFits && (20 / flagT > Math.max(rateSoFar, best ? best.rate * 0.5 : 0) || !best)) { yield* aFlag(); flagWanted = false; continue; }
+    const fits = best && aT() + best.t + aDelivery(best.b.x, best.b.y, nOr + (best.b.c === 'or'), nGr + (best.b.c === 'gr')).t + climbAfter - del.t < 180 - 1;
+    if (best && (s.hopper || 0) < T.load && misses < 2 && fits && (!hop || best.rate >= tripRate)) {   // T.load: the count can miss a ball, so not 12
+      aSay('gom bóng ' + (colour === 'or' ? 'cam' : colour === 'gr' ? 'xanh' : '(mọi màu)') + ' (điểm/giây)'); aAct('collect');
+      if (!hop) tripT = aT();
+      const target = best.b, had = s.hopper || 0;
+      yield* aCollect(colour, (s.hopper || 0) + 1, Math.min(aT() + 8, 180 - climbNow), c => c.includes(target) ? target : aBestBall(c, nOr, nGr, sorting, T)?.b);
+      misses = (aSt().hopper || 0) > had ? 0 : misses + 1;   // two tries in a row with nothing gained: deliver (a full hopper the count missed)
+    } else if (hop) { yield* aDeliver(orange, nOr, nGr); tripT = aT(); misses = 0; }
+    else if (flagFits) { yield* aFlag(); flagWanted = false; }
+    else break;                                       // nothing worth picking up: climb early
+    yield* aIntakeOn();
+  }
+}
+function* aDeliver(orange, nOr, nGr) {               // what the fixed plan does after a round
+  if (orange && nOr > 0) yield* aFireZone(BTN.R2);
+  if (!orange && nGr > 0) yield* aMountain();
+  if (!orange && aSt().nOrange > 0) yield* aFireZone(BTN.L2);
+}
 function* autoPlan() {
   while (S.phase !== 'run') { aStick(0, 0, 0); AUTO.pad.held = 0; yield; }
+  aAct('collect');
   yield* aIntakeOn();                                // at once: the robot's 3:00 timer starts at its first input, like a driver's
   const T = autoTuneOf(aSt().sortAtIntake === false ? 'all' : 'sort');
-  while (aT() < T.climbAt - T.unloadS && S.phase === 'run') {
+  if (T.plan === 'rate') yield* aRatePlan(T);
+  else while (aT() < T.climbAt - T.unloadS && S.phase === 'run') {
     if (!fw) { yield; continue; }                    // board restarting (brown-out)
     const s = aSt(), orange = s.targetOrange, colour = s.sortAtIntake ? (orange ? 'or' : 'gr') : 'any';
-    aSay('gom bóng ' + (colour === 'or' ? 'cam' : colour === 'gr' ? 'xanh' : '(mọi màu)'));
+    aSay('gom bóng ' + (colour === 'or' ? 'cam' : colour === 'gr' ? 'xanh' : '(mọi màu)')); aAct('collect');
     const more = yield* aCollect(colour, T.load, Math.min(aT() + T.roundS, T.climbAt - T.unloadS));   // a part load is delivered too
     const s2 = aSt();
     if (orange && s2.nOrange > 0) yield* aFireZone(BTN.R2);
@@ -2445,16 +2578,23 @@ function* autoPlan() {
   }
   if (S.phase === 'run') yield* aClimb();
   aStick(0, 0, 0); AUTO.pad.held = 0;
+  if (S.phase === 'run') { aAct('lift'); while (S.phase === 'run' && scoreNow().climb < 0.2) yield; }   // START to hanging in Water
+  aAct(S.phase === 'run' ? 'hang' : null);
   aSay(S.phase === 'run' ? 'đang leo, chờ hết giờ' : 'hết trận');
   for (;;) yield;
 }
 function autoPad() {
+  if (AUTO.seg && S.phase !== 'run') {               // 3:00: close the log, one summary line
+    aAct(null);
+    const t = autoTimes();
+    log('auto time: ' + Object.keys(t).map(k => k + ' ' + t[k].s.toFixed(1) + ' s' + (t[k].pts ? ' (' + (t[k].pts > 0 ? '+' : '') + t[k].pts + ' pts)' : '')).join(', '));
+  }
   if (!AUTO.gen) AUTO.gen = autoPlan();
   try { AUTO.gen.next(); } catch (e) { log('auto: stopped, ' + e.message); setAuto(false); }
   return { lx: AUTO.pad.lx, ly: AUTO.pad.ly, rx: AUTO.pad.rx, held: AUTO.pad.held };
 }
 function setAuto(on) {
-  AUTO.on = on; AUTO.gen = null; AUTO.what = ''; AUTO.avoidFire = false; AUTO.pad = { lx: 0, ly: 0, rx: 0, held: 0 }; $('autoWhat').textContent = on ? 'Tự chơi: chờ trận bắt đầu' : '';
+  AUTO.on = on; AUTO.gen = null; AUTO.what = ''; AUTO.avoidFire = false; AUTO.segs = []; AUTO.seg = null; AUTO.pad = { lx: 0, ly: 0, rx: 0, held: 0 }; $('autoWhat').textContent = on ? 'Tự chơi: chờ trận bắt đầu' : '';
   $('btnAuto').setAttribute('aria-pressed', on); $('btnAuto').textContent = on ? 'Dừng tự chơi' : 'Tự chơi';
   if (on) { log('auto: on (the page drives the robot; your keys are ignored)'); if (S.phase === 'ready') startMatch(); if (S.paused) togglePause(); }
   else log('auto: off');
@@ -2625,6 +2765,7 @@ window.__sim = { step(sec) { for (let i = 0; i < sec * 240; i++) simStep(1 / 240
   // a ball released from the chute with the front face `dist` mm from mountain m (square on): where it lands
   release(m, col, dist) { const res = RampModel.land(RAMP, dist); return res.slot ? dropOnMountain(MTN[m], col, res.slot - 1) && res.slot : 0; },
   auto(on) { if (on !== undefined) setAuto(!!on); return { on: AUTO.on, what: AUTO.what }; },   // "Tự chơi" autopilot
+  autoLog: () => ({ segs: AUTO.segs.map(g => ({ act: g.act, t0: g.t0, t1: g.t1, pts: g.pts, balls: g.balls, or: g.or, gr: g.gr })), times: autoTimes() }),   // its time log
   autoTune(t, kind = 'sort') { if (t !== undefined) AUTO_TUNE_SET = t && Object.assign({}, t); return autoTuneOf(kind); },   // its plan numbers (tune.js)
   ramp(d) { if (d) { setRamp(Object.assign({}, RAMP, d)); renderRamp(); } return Object.assign({ minDist: rampMin }, RAMP); },   // outlet design
   robotHalf: RH,

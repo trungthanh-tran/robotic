@@ -2,7 +2,7 @@
 // setup played out, then the autopilot drives the whole 3:00.
 //   const { play } = require('./match.js');
 //   play({ seed: 11, profile: 1, tune: { climbAt: 135 } })
-//     -> { seed, profile, added, total, pts, fireOr, fireGr, slots, flags, climb, crashed, errors, ms }
+//     -> { seed, profile, added, total, pts, fireOr, fireGr, slots, flags, climb, crashed, errors, ms, time }
 // The steps follow the e2e pilot (sim/test/e2e/pilot.js: 25 ms control period, same quick config
 // and start), so a seed gives the same match as `node sim/test/e2e/run.js auto` in Edge.
 // "added" = points the robot added: the field's points at 3:00 minus those right after the setup
@@ -51,6 +51,7 @@ function play({ seed = 11, profile = 1, tune = null, patch = null } = {}) {
   return {
     seed, profile, picked, added: sc.pts - base, total: sc.total, pts: sc.pts, fireOr: sc.fireOr, fireGr: sc.fireGr,
     slots: sc.slot, flags: sc.flags, climb: sc.climbTxt, crashed: !!s.crashed, errors: page.errors.slice(), ms: Date.now() - t0,
+    time: sim.autoLog(),                               // the autopilot's time log: { segs, times } (timelog.js)
   };
 }
 module.exports = { play, profileKind };
