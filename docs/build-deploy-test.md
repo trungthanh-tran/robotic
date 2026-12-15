@@ -133,6 +133,9 @@ Trong tab **Trận đấu**, mở mục **Linh kiện của robot (bật/tắt c
 ### Thiết kế máng nhả (tab **Máng nhả**)
 Kéo các thanh trượt (độ cao mép máng, máng thò ra trước, độ dốc, bóng lăn từ cao bao nhiêu): hình nhìn ngang vẽ đường bay của bóng lên núi, bảng cho dải khoảng cách của từng Slot và đề xuất `APPROACH_TARGET_MM` / `APPROACH_SLOT2_MM` / `APPROACH_SLOT1_MM`. Nút **Áp dụng khoảng cách nhả vào chương trình** ghi ba số đó vào chương trình trong trang. Mọi lần nhả bóng trong trận đều dùng thiết kế đang chọn. Chi tiết: [layout.md](layout.md) mục 5.
 
+### Xem 3D (tab **Xem 3D**)
+Hình 3D của cùng trận đấu thay chỗ hình nhìn từ trên khi tab này mở. Kéo chuột để xoay, lăn chuột để phóng to / thu nhỏ; bốn góc camera: **Toàn sân**, **Từ trên**, **Theo robot**, **Thanh leo**. Bàn phím và tay cầm vẫn lái robot. Chỉ để xem: vật lý vẫn tính trên mặt phẳng (bóng không nảy lên cao); độ cao núi, thanh leo và tường lấy từ luật và mô hình 3D sân. Thư viện three.js (r149, giấy phép MIT, `sim/vendor/`) nằm sẵn trong trang, không cần mạng, và chỉ chạy lần đầu mở tab. Cần trình duyệt có WebGL (Edge / Chrome bản mới).
+
 ### Sửa chương trình ngay trong trang (tab **Mã robot**)
 - Ô lớn là chương trình robot (JavaScript, cùng tên với firmware C++). Sửa rồi bấm **Nạp vào robot** (Ctrl+S): robot khởi động lại với mã mới. Lỗi cú pháp hiện ngay dưới nút.
 - Phần `cfg` ở đầu là các cài đặt như `config.h`. Ví dụ đổi `HAS_HOPPER_BEAM: true` hoặc `HAS_IMU: true` để thử linh kiện tuỳ chọn, rồi nạp lại.

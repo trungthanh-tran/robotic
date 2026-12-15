@@ -4,8 +4,8 @@
 // robot program in the page's code tab (from -> to) and flashes it before the match.
 //
 // Field (mm, y down): red start zone x 500-1200 at the bottom, Fire Zones in both top
-// corners (0-600), mountains centred at (850|1550, 850|1550) with 200 mm half size,
-// red bar from (0, 897) to (941, 0), Land/Water mark 430 mm along it.
+// corners (0-586), mountains centred at about (820|1570, 817|1567) with 205 mm base half size,
+// red bar from (-27, 893) to (893, -27), Land/Water mark 477 mm along it (measured on the 3D field model).
 module.exports = {
   dbg: {
     seed: 11, profile: 1,
@@ -369,6 +369,33 @@ module.exports = {
       E.release('RIGHT');
       E.check('traverse by hand stops at the bar-end switch', s.status.barEnd && s.robot.out.trav === 0 && s.score.climbTxt === 'vùng Nước', 'bar ' + s.robot.barS + ' mm, ' + s.score.climbTxt);
       E.waitUntil(185);
+    },
+  },
+  // The 3D tab: three.js loads from the embedded text, the scene draws every ball, the camera presets work, and
+  // closing the tab gives the top view back. Without WebGL (some headless browsers) the tab says so, no JS error.
+  view3d: {
+    seed: 11, profile: 2,
+    run(E) {
+      E.tap('R1');                                      // first input at once: the robot's 3:00 timer starts with it
+      E.click('t-3d'); E.wait(0.5);
+      let s = window.__sim.view3d();
+      const top = document.getElementById('cv'), v3 = document.getElementById('cv3');
+      E.check('3D tab opens: three.js loaded (' + s.state + ')', s.state === 'ok' || s.state === 'nogl', JSON.stringify(s));
+      const shown = el => getComputedStyle(el).display !== 'none';
+      E.check('3D canvas replaces the top view', !shown(top) && shown(v3));
+      if (s.state === 'ok') {
+        E.check('3D scene drawn with every ball on the field', s.frames > 10 && s.balls >= 250, JSON.stringify(s));
+        E.stick(0, 0.6, 0); E.wait(2); E.stick(0, 0, 0);
+        const f0 = s.frames;
+        for (const c of ['top', 'follow', 'bar', 'overview']) {
+          document.querySelector('#v3Cams [data-cam=' + c + ']').click(); E.wait(0.3);
+          E.check('camera preset ' + c, window.__sim.view3d().mode === c);
+        }
+        s = window.__sim.view3d();
+        E.check('3D keeps drawing while the robot drives', s.frames > f0, JSON.stringify(s));
+      } else E.note('KNOWN no WebGL in this browser: ' + document.getElementById('v3Msg').textContent);
+      E.click('t-match'); E.wait(0.2);
+      E.check('match tab gives the top view back', shown(top) && !shown(v3));
     },
   },
 };

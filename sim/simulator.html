@@ -18,7 +18,7 @@ html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:15px/1.5 "Be Vietnam Pro",system-ui,sans-serif;overflow-x:clip}
 .app{display:grid;grid-template-columns:minmax(0,1fr) 420px;height:100%;gap:0}
 .stage{position:relative;display:grid;place-items:center;padding:12px;min-height:0}
-#cv{display:block;border-radius:10px;box-shadow:0 0 0 1px var(--line);touch-action:none;background:#111}
+#cv,#cv3{display:block;border-radius:10px;box-shadow:0 0 0 1px var(--line);touch-action:none;background:#111}
 .panel{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 .tabs{display:flex;border-bottom:1px solid var(--line)}
 .tabs button{flex:1;background:none;border:0;color:var(--dim);font:600 15px inherit;font-family:inherit;padding:14px 0;cursor:pointer;border-bottom:3px solid transparent}
@@ -69,6 +69,9 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
 #knob{position:absolute;width:56px;height:56px;border-radius:50%;background:#ffffff55;left:37px;top:37px}
 .tbtns{display:grid;grid-template-columns:repeat(3,58px);gap:6px}.tbtns button:nth-child(13){grid-column:span 3}
 .tbtns button{height:48px;border-radius:10px;border:1px solid #ffffff40;background:#0b1238cc;color:#fff;font:700 12px "Be Vietnam Pro",sans-serif;touch-action:none}
+#cv[hidden],#cv3[hidden]{display:none}
+#cv3{cursor:grab;background:#0b1238}#cv3:active{cursor:grabbing}
+#v3Cams button[aria-pressed=true]{border-color:var(--yel);color:var(--yel)}
 @media (pointer:coarse){.touch{display:flex}}
 @media (max-width:1000px){.app{grid-template-columns:minmax(0,1fr);height:auto}html,body{height:auto}.panel{border-left:0;border-top:1px solid var(--line)}.tab{overflow:visible}}
 </style>
@@ -79,6 +82,7 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
 <div class="app">
   <div class="stage" id="stage">
     <canvas id="cv" width="800" height="800" aria-label="Sân thi đấu, nhìn từ trên xuống"></canvas>
+    <canvas id="cv3" hidden aria-label="Sân thi đấu, hình 3D: kéo để xoay, lăn chuột để phóng to"></canvas>
     <div class="touch" aria-hidden="true">
       <div id="stick"><div id="knob"></div></div>
       <div class="tbtns">
@@ -95,6 +99,7 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
       <button role="tab" id="t-match" aria-selected="true">Trận đấu</button>
       <button role="tab" id="t-code" aria-selected="false">Mã robot</button>
       <button role="tab" id="t-ramp" aria-selected="false">Máng nhả</button>
+      <button role="tab" id="t-3d" aria-selected="false">Xem 3D</button>
     </div>
     <section class="tab on" id="p-match">
       <div class="clock"><b id="clock">3:00</b><span class="phase" id="phase">Bấm Bắt đầu</span></div>
@@ -159,6 +164,18 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
       <div class="row"><button class="b" id="rampApply">Áp dụng khoảng cách nhả vào chương trình</button><button class="b" id="rampDefault">Thiết kế mặc định</button></div>
       <div id="rampTable"></div>
       <p class="msg">Giả định của mô hình (chưa đo trên núi thật): bậc núi Slot 1 / trang trí / Slot 2 / Slot 3 / đỉnh cao 15 / 50 / 95 / 130 / 160 mm theo luật V4, sâu 53 / 30 / 50 / 47 / 50 mm tính từ mép đế (đo trên mô hình 3D sân); bóng nhựa rỗng Ø40 lăn không trượt trên máng; bóng nằm ở bậc chạm đầu tiên, đỉnh lăn về Slot 3. Bóng nằm lại trên bậc trang trí: bóng xanh ở đó 0 điểm, bóng cam −3 điểm (luật V4). Thiết kế lưu trong trình duyệt này, không vào repo.</p>
+    </section>
+    <section class="tab" id="p-3d">
+      <div class="clock"><b id="clock3">3:00</b><span class="phase" id="phase3"></span></div>
+      <div class="score"><b id="score3">0</b><span class="phase">điểm trận</span></div>
+      <div class="row" id="v3Cams">
+        <button class="b" data-cam="overview" aria-pressed="true">Toàn sân</button>
+        <button class="b" data-cam="top" aria-pressed="false">Từ trên</button>
+        <button class="b" data-cam="follow" aria-pressed="false">Theo robot</button>
+        <button class="b" data-cam="bar" aria-pressed="false">Thanh leo</button>
+      </div>
+      <p class="msg" id="v3Msg">Kéo chuột trên sân để xoay, lăn chuột để phóng to / thu nhỏ. Bàn phím và tay cầm vẫn lái robot như ở tab Trận đấu (nút Bắt đầu, Tự chơi… ở tab đó).</p>
+      <p class="msg">Hình 3D chỉ để xem, cùng một trận với hình nhìn từ trên. Vật lý vẫn tính trên mặt phẳng: bóng lăn trên sàn, không nảy lên cao. Độ cao lấy từ luật và mô hình 3D sân: bậc núi 15 / 50 / 95 / 130 / 160 mm, thanh leo ≈ 655 mm, tường ≈ 300 mm. Robot vẽ theo thiết kế ở tab Máng nhả (phễu cao, máng), tay cờ, cột leo; khi treo, robot được nâng theo tời.</p>
     </section>
     <section class="tab" id="p-code">
       <p class="msg">Đây là chương trình của robot: cùng logic và cùng tên tính năng như firmware Arduino (<code>src/features/…</code>), viết bằng JavaScript. Sửa rồi bấm <b>Nạp</b> (<kbd>Ctrl</kbd>+<kbd>S</kbd>): robot khởi động lại với mã mới ngay. Cài đặt robot (<code>cfg</code>) giữ tiếng Anh như trong <code>config.h</code>.</p>
@@ -1431,6 +1448,7 @@ function robot_status() { return st; }
 </script>
 
 <script>{{FILE:ramp.js}}</script>
+<script type="text/plain" id="three-src">{{FILE:vendor/three.min.js}}</script>
 <script>
 {
 // ===================== field geometry (mm, y down, dispenser at top) =====================
@@ -1467,6 +1485,9 @@ const VMAX = 680, LBASE = 198, FLAG_CAM = 25;              // mm/s, (base+track)
 let RAMP = (() => { try { return RampModel.clamp(JSON.parse(localStorage.getItem('robot.ramp') || 'null') || RampModel.DEFAULT); } catch (e) { return Object.assign({}, RampModel.DEFAULT); } })();
 let rampMin = RampModel.minDist(RAMP);             // closest the robot can stand before the chute touches the mountain
 function setRamp(d) { RAMP = RampModel.clamp(d); rampMin = RampModel.minDist(RAMP); store.set('robot.ramp', JSON.stringify(RAMP)); }
+
+// 3D view tab (sim/view3d.js), inside this block so it sees the field geometry above
+{{FILE:view3d.js}}
 
 // ===================== DOM =====================
 const $ = id => document.getElementById(id);
@@ -1894,7 +1915,8 @@ function tick(nowT) {
     const steps = 4, dt = real / steps;
     for (let i = 0; i < steps; i++) simStep(dt);
   }
-  render(); hud();
+  if (V3.on) V3.frame(); else render();
+  hud();
   requestAnimationFrame(tick);
 }
 function simStep(dt) {
@@ -1946,6 +1968,7 @@ function fit() {
   const size = Math.max(280, Math.floor(wide ? Math.min(st.clientWidth - 24, innerHeight - 24) : Math.min(innerWidth - 24, 900)));
   const dpr = Math.min(2, devicePixelRatio || 1);
   cv.style.width = cv.style.height = size + 'px';
+  if (V3.on) V3.fit(wide ? Math.max(280, st.clientWidth - 24) : size, wide ? Math.max(280, innerHeight - 24) : Math.round(size * 0.8));
   cv.width = cv.height = Math.round(size * dpr);
   px = cv.width / F; render();
 }
@@ -1974,7 +1997,7 @@ function render() {
   FIRE.forEach(z => { cx.fillStyle = '#2a1db0'; cx.fillRect(z.x, z.y, z.w, z.h); });
   cx.lineWidth = 14;
   LADDER.forEach(z => { cx.strokeStyle = '#f6b81a'; cx.strokeRect(z.x + 7, z.y + 7, z.w - 14, z.h - 14); });
-  cx.strokeStyle = '#24e08a'; cx.strokeRect(580, 580, 1240, 1240);
+  { const z = TAPED[0]; cx.strokeStyle = '#24e08a'; cx.strokeRect(z.x + 7, z.y + 7, z.w - 14, z.h - 14); }   // green square (taped)
   [['red', START.red], ['blue', START.blue]].forEach(([c, z]) => { cx.strokeStyle = c === 'red' ? '#e53935' : '#3b7bff'; cx.strokeRect(z.x + 7, z.y + 7, z.w - 14, z.h - 14); });
   [LOAD.red, LOAD.blue].forEach(z => { cx.strokeStyle = '#e8e8ee'; cx.strokeRect(z.x + 7, z.y + 7, z.w - 14, z.h - 14); });
   cx.fillStyle = '#8a8d96'; cx.fillRect(DISP.x, 0, DISP.w, 18);          // dispenser lip
@@ -2139,9 +2162,10 @@ function doFlash() { const prev = store.get('robot.fw') || DEFAULT_FW; if (flash
 $('btnFlash').onclick = doFlash;
 $('btnUndo').onclick = () => { if (undoSrc == null) return; codeEl.value = undoSrc; flash(undoSrc); undoSrc = null; $('btnUndo').disabled = true; };
 $('btnDefault').onclick = () => { undoSrc = codeEl.value; $('btnUndo').disabled = false; codeEl.value = DEFAULT_FW; flash(DEFAULT_FW); };
-['match', 'code', 'ramp'].forEach(n => $('t-' + n).onclick = () => {
+['match', 'code', 'ramp', '3d'].forEach(n => $('t-' + n).onclick = () => {
   if (n === 'ramp') renderRamp();
-  ['match', 'code', 'ramp'].forEach(o => { $('t-' + o).setAttribute('aria-selected', o === n); $('p-' + o).classList.toggle('on', o === n); });
+  if (V3.on !== (n === '3d')) V3.show(n === '3d');      // the 3D view takes the top view's place while its tab is open
+  ['match', 'code', 'ramp', '3d'].forEach(o => { $('t-' + o).setAttribute('aria-selected', o === n); $('p-' + o).classList.toggle('on', o === n); });
 });
 $('btnBrownout').onclick = brownout;
 { const mb = $('btnMenu');                              // hold to keep the board button pressed
@@ -2711,7 +2735,8 @@ $('btnExport').onclick = async () => {
 };
 
 // test hook: advance the simulation without a browser frame loop
-window.__sim = { step(sec) { for (let i = 0; i < sec * 240; i++) simStep(1 / 240); if (!window.__noDraw) { render(); hud(); } }, start: startMatch,   // __noDraw: sim/test/tune (Node)
+window.__sim = { step(sec) { for (let i = 0; i < sec * 240; i++) simStep(1 / 240); if (!window.__noDraw) { if (V3.on) V3.frame(); else render(); hud(); } }, start: startMatch,
+  view3d: () => V3.stats(),   // the 3D tab: state ('off' until opened, 'ok', 'nogl', 'nolib'), frames drawn, balls drawn   // __noDraw: sim/test/tune (Node)
   feed(col) { if (!S.r.throat) { S.r.throat = col; S.r.throatT = 0; } },   // a ball arrives at the intake sensor
   // benchmarks (sim/test/bench): put the robot somewhere (heading in degrees, 0 = up), clear balls
   // around a point, empty a mountain's slots

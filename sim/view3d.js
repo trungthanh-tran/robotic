@@ -1,0 +1,247 @@
+// 3D view (page only, "Xem 3D" tab): a three.js scene drawn from the same simulation state as the top view.
+// Display only: the physics, the robot program and the tests never read it. The ball physics stays flat
+// (balls roll on the floor); heights come from the rules and the 3D field model (mountain tiers 15/50/95/130/160,
+// bars ~655 mm, walls ~300 mm). three.js (sim/vendor/three.min.js, r149, MIT) is embedded as text and only
+// run the first time the tab opens, so the top view and the headless runners never load it.
+// Field (x, y) mm maps to three.js (x, height, y).
+const V3 = (() => {
+  const BASE_HALF = 205;                                  // mountain base half-width (3D model)
+  const BAR_Y = 655, WALL_H = 300, POST_H = 690, MAST_H = 700;
+  const TIER_COL = ['#e9b949', '#c9d45a', '#8fc24a', '#5aa63c', '#2f7d32'];
+  const PRESETS = {                                       // az: around the target, 0 = from the driver side; el: up
+    overview: { az: 0, el: 0.85, dist: 3800, t: [1200, 0, 1250] },
+    top: { az: 0, el: 1.53, dist: 3700, t: [1200, 0, 1200] },
+    follow: { az: 0, el: 0.55, dist: 1250, t: null },
+    bar: { az: Math.PI / 4, el: 0.32, dist: 1700, t: [430, 450, 430] },
+  };
+  const v = { on: false, state: 'off', mode: 'overview', frames: 0 };
+  let T, ren, scene, cam, cvs, robot = {}, balls = {}, flags = [], floorFlag, barMarks = [], rampKey = '';
+  const orb = { az: 0, el: 0.85, dist: 3800, t: [1200, 0, 1250], dAz: 0 };
+
+  function loadThree() {
+    if (window.THREE) return true;
+    const src = document.getElementById('three-src');
+    if (!src) return false;
+    const s = document.createElement('script');
+    s.textContent = src.textContent;
+    document.head.appendChild(s);
+    return !!window.THREE;
+  }
+  const mat = (c, o) => new T.MeshLambertMaterial(Object.assign({ color: c }, o || {}));
+  function box(w, h, d, c, x, y, z, parent) {
+    const m = new T.Mesh(new T.BoxGeometry(w, h, d), typeof c === 'string' ? mat(c) : c);
+    m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; (parent || scene).add(m); return m;
+  }
+  // a cylinder between two points (three.js cylinders run along +y)
+  function rod(a, b, r, c, parent) {
+    const A = new T.Vector3(...a), B = new T.Vector3(...b), d = B.clone().sub(A);
+    const m = new T.Mesh(new T.CylinderGeometry(r, r, d.length(), 16), typeof c === 'string' ? mat(c) : c);
+    m.position.copy(A).add(B).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize());
+    m.castShadow = true; (parent || scene).add(m); return m;
+  }
+  function flagTexture() {
+    const c = document.createElement('canvas'); c.width = 180; c.height = 120;
+    const g = c.getContext('2d');
+    g.fillStyle = '#da251d'; g.fillRect(0, 0, 180, 120);
+    g.fillStyle = '#ffde00'; g.beginPath();
+    for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? 14 : 36; g.lineTo(90 + Math.cos(a) * rr, 60 + Math.sin(a) * rr); }
+    g.fill();
+    return new T.CanvasTexture(c);
+  }
+  // floor markings: the same zones as the top view, painted once into a texture
+  function floorTexture() {
+    const N = 2048, c = document.createElement('canvas'); c.width = c.height = N;
+    const g = c.getContext('2d'), k = N / F;
+    g.setTransform(k, 0, 0, k, 0, 0);
+    g.fillStyle = '#6c6e75'; g.fillRect(0, 0, F, F);
+    g.strokeStyle = '#5f6168'; g.lineWidth = 3;
+    for (let i = 600; i < F; i += 600) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, F); g.moveTo(0, i); g.lineTo(F, i); g.stroke(); }
+    FIRE.forEach(z => { g.fillStyle = '#2a1db0'; g.fillRect(z.x, z.y, z.w, z.h); });
+    g.lineWidth = 14;
+    const rect = (z, col) => { g.strokeStyle = col; g.strokeRect(z.x + 7, z.y + 7, z.w - 14, z.h - 14); };
+    LADDER.forEach(z => rect(z, '#f6b81a'));
+    rect(TAPED[0], '#24e08a');
+    rect(START.red, '#e53935'); rect(START.blue, '#3b7bff');
+    rect(LOAD.red, '#e8e8ee'); rect(LOAD.blue, '#e8e8ee');
+    const t = new T.CanvasTexture(c); t.anisotropy = 4; return t;
+  }
+
+  function build() {
+    scene = new T.Scene();
+    scene.background = new T.Color('#0b1238');
+    scene.add(new T.HemisphereLight(0xffffff, 0x404660, 0.75));
+    const sun = new T.DirectionalLight(0xffffff, 0.7);
+    sun.position.set(1700, 4200, 3000); sun.target.position.set(1200, 0, 1200);
+    sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { left: -2100, right: 2100, top: 2100, bottom: -2100, near: 1000, far: 9000 });
+    scene.add(sun, sun.target);
+    // floor, surround, walls
+    const around = new T.Mesh(new T.PlaneGeometry(9000, 9000), mat('#1a2150'));
+    around.rotation.x = -Math.PI / 2; around.position.set(1200, -2, 1200); scene.add(around);
+    const floor = new T.Mesh(new T.PlaneGeometry(F, F), new T.MeshLambertMaterial({ map: floorTexture() }));
+    floor.rotation.x = -Math.PI / 2; floor.position.set(F / 2, 0, F / 2); floor.receiveShadow = true; scene.add(floor);
+    const wall = mat('#d9dde8', { transparent: true, opacity: 0.35, depthWrite: false });   // see-through: the robot stays visible behind it
+    box(F + 40, WALL_H, 20, wall, F / 2, WALL_H / 2, -10); box(F + 40, WALL_H, 20, wall, F / 2, WALL_H / 2, F + 10);
+    box(20, WALL_H, F, wall, -10, WALL_H / 2, F / 2); box(20, WALL_H, F, wall, F + 10, WALL_H / 2, F / 2);
+    // dispenser: a 438 mm box on a stand outside the far wall (3D model: y -289..-28, ~780 mm tall)
+    box(DISP.w, 780, 261, '#8a8d96', DISP.x + DISP.w / 2, 390, -158);
+    box(DISP.w, 18, 40, '#b5b9c4', DISP.x + DISP.w / 2, WALL_H + 9, 0);
+    // mountains: one block per tier, each from the floor to its height (sim/ramp.js TIERS: depth from the base edge)
+    MTN.forEach(m => {
+      RampModel.TIERS.forEach(([d0, , h], i) => {
+        const half = BASE_HALF - d0;
+        if (i === RampModel.TIERS.length - 1) {
+          const c = new T.Mesh(new T.CylinderGeometry(25, 25, h, 24), mat(TIER_COL[i]));
+          c.position.set(m.x, h / 2, m.y); c.castShadow = c.receiveShadow = true; scene.add(c);
+        } else box(2 * half, h, 2 * half, TIER_COL[i], m.x, h / 2, m.y);
+      });
+      const g = new T.Group(); g.position.set(m.x, 160, m.y); g.visible = false;   // the planted flag, on the summit
+      rod([0, 0, 0], [0, 220, 0], 3, '#eeeeee', g);
+      const f = new T.Mesh(new T.PlaneGeometry(90, 60), new T.MeshLambertMaterial({ map: flagTexture(), side: T.DoubleSide }));
+      f.position.set(45, 190, 0); g.add(f); scene.add(g); flags.push(g);
+    });
+    floorFlag = new T.Mesh(new T.PlaneGeometry(72, 48), new T.MeshLambertMaterial({ map: flagTexture(), side: T.DoubleSide }));
+    floorFlag.rotation.x = -Math.PI / 2; floorFlag.visible = false; scene.add(floorFlag);
+    // bars: posts at both clamps, the bar at ~655 mm, the Land/Water tape at TAPE
+    BARS.forEach(B => {
+      const at = s => [B.a[0] + B.u[0] * s, BAR_Y, B.a[1] + B.u[1] * s];
+      rod([B.a[0], 0, B.a[1]], [B.a[0], POST_H, B.a[1]], 16, '#9aa0ad'); rod([B.b[0], 0, B.b[1]], [B.b[0], POST_H, B.b[1]], 16, '#9aa0ad');
+      rod(at(0), at(B.L), 10, '#e9ecf3');
+      rod(at(TAPE - 20), at(TAPE + 20), 12, B.c === 'red' ? '#e53935' : '#3b7bff');
+      const mk = rod(at(BAR_MARK_S - 10), at(BAR_MARK_S + 10), 12, '#ffffff'); mk.visible = false; barMarks.push(mk);
+    });
+    buildRobot();
+    const sph = new T.SphereGeometry(BR, 16, 12);
+    ['or', 'gr'].forEach(c => {
+      const im = new T.InstancedMesh(sph, mat(c === 'or' ? '#ff7a1a' : '#3cc24f'), 420);
+      im.castShadow = true; im.frustumCulled = false; scene.add(im); balls[c] = im;
+    });
+    cam = new T.PerspectiveCamera(45, 1, 20, 30000);
+  }
+
+  // the robot, local frame: front at -z, as in the top view (front at -y); 280 mm square
+  function buildRobot() {
+    const g = new T.Group(); scene.add(g); robot.g = g;
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
+      const w = new T.Mesh(new T.CylinderGeometry(40, 40, 30, 20), mat('#22252c'));
+      w.rotation.z = Math.PI / 2; w.position.set(sx * (RH - 15), 40, sz * (RH - 50)); w.castShadow = true; g.add(w);
+    });
+    box(RH * 2, 90, RH * 2, '#e53935', 0, 90, 0, g);
+    box(RH * 2 - 44, 6, RH * 2 - 44, '#23262f', 0, 138, 0, g);
+    robot.hopper = box(220, 80, 210, new T.MeshLambertMaterial({ color: '#b7c3e0', transparent: true, opacity: 0.28 }), 0, 180, 15, g);
+    robot.roller = rod([-70, 30, -RH - 8], [70, 30, -RH - 8], 24, '#555a66', g);
+    rod([0, 140, 30], [0, MAST_H, 30], 12, '#9aa0ad', g);                       // climb column
+    box(24, 14, 90, '#d7dbe6', 0, MAST_H + 4, 0, g);                            // hook, over the bar
+    box(24, 60, 14, '#d7dbe6', 0, MAST_H - 26, -38, g);
+    robot.armPivot = new T.Group(); robot.armPivot.position.set(0, 150, -60); g.add(robot.armPivot);
+    rod([0, 0, 0], [0, 300, 0], 8, '#d7dbe6', robot.armPivot);
+    robot.flag = new T.Mesh(new T.PlaneGeometry(72, 48), new T.MeshLambertMaterial({ map: flagTexture(), side: T.DoubleSide }));
+    robot.flag.position.set(0, 300, 0); robot.flag.rotation.y = Math.PI / 2; robot.armPivot.add(robot.flag);
+    buildChute();
+  }
+  // elevated chute (sim/ramp.js design on the "Máng nhả" tab): from the raised hopper's gate down to the lip
+  function buildChute() {
+    if (robot.chute) robot.g.remove(robot.chute);
+    const lip = RAMP.lipH, top = RAMP.lipH + RAMP.drop, z0 = -RH + 40, z1 = -RH - RAMP.over;
+    robot.chute = rod([0, top, z0], [0, lip, z1], 30, new T.MeshLambertMaterial({ color: '#7d869c' }), robot.g);
+    robot.chute.scale.set(1, 1, 0.25);
+    rampKey = JSON.stringify(RAMP);
+  }
+
+  // where each ball is, as [x, height, y, colour]: the floor, the mountain rings, the hopper and the throat
+  function ballList() {
+    const out = [], r = S.r, th = r.h + (r.swing || 0), cs = Math.cos(th), sn = Math.sin(th), up = Math.max(0, r.lift - LIFT_OFF);
+    const local = (lx, ly, h, c) => out.push([r.x + lx * cs - ly * sn, h + up, r.y + lx * sn + ly * cs, c]);
+    for (const b of S.balls) out.push([b.x, BR, b.y, b.c]);
+    const ring = slot => { const t = RampModel.TIERS.find(t => t[3] === slot); return { half: BASE_HALF - (t[0] + t[1]) / 2, h: t[2] }; };
+    for (const m of MTN) {
+      [1, 2, 3].forEach((slot, k) => { const R = ring(slot); m.slots[k].forEach((c, i) => { const [x, y] = ringPoint(m, R.half, i, SLOT_CAP[k]); out.push([x, R.h + BR, y, c]); }); });
+      const D = ring(RampModel.DECOR); m.decor.forEach((c, i) => { const [x, y] = ringPoint(m, D.half, i, DECOR_CAP); out.push([x, D.h + BR, y, c]); });
+    }
+    r.hopper.forEach((c, i) => local(-75 + (i % 4) * 50, -40 + Math.floor(i / 4) * 45 + 20, 165 + BR, c));
+    if (r.throat) local(0, -RH + 30, 110, r.throat);
+    return out;
+  }
+  function update() {
+    const r = S.r, th = r.h + (r.swing || 0);
+    robot.g.position.set(r.x, Math.max(0, r.lift - LIFT_OFF), r.y);
+    robot.g.rotation.y = -th;
+    robot.roller.material.color.set(r.roller > 0.2 ? '#f6b81a' : (r.roller < -0.2 ? '#ff5252' : '#555a66'));
+    robot.chute.material.color.set(r.gate > 35 ? '#b7c3e0' : '#7d869c');
+    robot.armPivot.rotation.x = (r.armDeg - 90) * Math.PI / 180;
+    robot.flag.visible = r.flag === 'robot';
+    if (JSON.stringify(RAMP) !== rampKey) buildChute();
+    MTN.forEach((m, i) => { flags[i].visible = !!m.flag; });
+    floorFlag.visible = !!S.flagFloor;
+    if (S.flagFloor) floorFlag.position.set(S.flagFloor.x, 2, S.flagFloor.y);
+    barMarks.forEach(b => { b.visible = !!(fwCfg && fwCfg.HAS_BAR_MARK); });
+    const n = { or: 0, gr: 0 }, m4 = new T.Matrix4();
+    for (const [x, y, z, c] of ballList()) {
+      if (n[c] >= 420) continue;
+      m4.makeTranslation(x, y, z); balls[c].setMatrixAt(n[c]++, m4);
+    }
+    ['or', 'gr'].forEach(c => { balls[c].count = n[c]; balls[c].instanceMatrix.needsUpdate = true; });
+  }
+  function placeCamera() {
+    let t = orb.t, az = orb.az;
+    if (v.mode === 'follow') { const r = S.r; t = [r.x, 200 + Math.max(0, r.lift - LIFT_OFF), r.y]; az = -r.h + orb.dAz; }
+    const ce = Math.cos(orb.el);
+    cam.position.set(t[0] + orb.dist * ce * Math.sin(az), t[1] + orb.dist * Math.sin(orb.el), t[2] + orb.dist * ce * Math.cos(az));
+    cam.lookAt(t[0], t[1], t[2]);
+  }
+  function preset(name) {
+    const p = PRESETS[name]; if (!p) return;
+    v.mode = name; Object.assign(orb, { az: p.az, el: p.el, dist: p.dist, dAz: 0 }); if (p.t) orb.t = p.t.slice();
+    document.querySelectorAll('#v3Cams button').forEach(b => b.setAttribute('aria-pressed', b.dataset.cam === name));
+  }
+  function wire() {
+    let drag = null;
+    cvs.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; cvs.setPointerCapture(e.pointerId); });
+    cvs.addEventListener('pointermove', e => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag = { x: e.clientX, y: e.clientY };
+      if (v.mode === 'follow') orb.dAz -= dx * 0.006; else orb.az -= dx * 0.006;
+      orb.el = Math.max(0.05, Math.min(1.55, orb.el + dy * 0.005));
+    });
+    ['pointerup', 'pointercancel'].forEach(ev => cvs.addEventListener(ev, () => { drag = null; }));
+    cvs.addEventListener('wheel', e => { e.preventDefault(); orb.dist = Math.max(350, Math.min(9000, orb.dist * Math.exp(e.deltaY * 0.001))); }, { passive: false });
+    document.querySelectorAll('#v3Cams button').forEach(b => { b.onclick = () => preset(b.dataset.cam); });
+  }
+  function init() {
+    cvs = document.getElementById('cv3');
+    if (!loadThree()) { v.state = 'nolib'; return false; }
+    T = window.THREE;
+    try {
+      ren = new T.WebGLRenderer({ canvas: cvs, antialias: true });
+    } catch (e) { v.state = 'nogl'; return false; }
+    ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFSoftShadowMap;
+    ren.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+    build(); wire(); preset('overview');
+    v.state = 'ok'; return true;
+  }
+  v.fit = (w, h) => {
+    if (!cvs) cvs = document.getElementById('cv3');
+    cvs.style.width = w + 'px'; cvs.style.height = h + 'px';
+    if (ren) { ren.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+  };
+  // show / hide: the 3D canvas takes the top view's place in the stage
+  v.show = on => {
+    v.on = on;
+    document.getElementById('cv').hidden = on; document.getElementById('cv3').hidden = !on;
+    if (on && v.state === 'off' && !init()) {
+      document.getElementById('v3Msg').textContent = v.state === 'nogl'
+        ? 'Trình duyệt này không mở được WebGL nên không vẽ được 3D. Thử bật tăng tốc phần cứng, hoặc dùng Edge / Chrome bản mới.'
+        : 'Không nạp được thư viện 3D (three.js).';
+      document.getElementById('v3Msg').className = 'msg err';
+    }
+    fit();
+  };
+  v.frame = () => {
+    if (!v.on || v.state !== 'ok') return;
+    update(); placeCamera(); ren.render(scene, cam); v.frames++;
+    for (const id of ['clock', 'phase', 'score']) document.getElementById(id + '3').textContent = document.getElementById(id).textContent;
+  };
+  v.stats = () => ({ state: v.state, frames: v.frames, mode: v.mode, balls: balls.or ? balls.or.count + balls.gr.count : 0 });
+  return v;
+})();
