@@ -173,4 +173,4 @@ The current, implemented map is in [docs/driver-guide.md](docs/driver-guide.md) 
 2. ThingBot input ports: partly known from the vendor's code (2 sensor ports IO0 / IO4, one I²C port, see MEMORY.md "ThingBot facts"). Still ask: may we add an I²C hub and extra sensors, and what is the sensor supply voltage?
 3. Are ThingBot outputs rated for 8.4 V on servos and TT motors?
 4. Does ThingBot expose battery voltage to user code? (None found in the vendor's code.)
-5. Bar diameter (not in the rules; the simulator assumes 25 mm). Use the Onshape field model linked in the rules.
+5. Bar diameter: measured on the Onshape field model linked in the rules, ≈ 20 mm, centre ≈ 655 mm above the floor (top 664). Check on the real field.

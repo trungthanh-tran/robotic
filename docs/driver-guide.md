@@ -47,9 +47,9 @@ Chỉ chạy khi robot có cảm biến khoảng cách phía trước (`HAS_DIST
 4. Nhả xong: tay cầm rung ngắn, robot đứng yên. Thả R3 rồi lái tiếp. Muốn nhả lần nữa: thả R3 rồi giữ lại.
 
 **Nhả theo bậc (để được cờ 40 điểm):** đang giữ R3, bấm **D-pad ↓** trước khi robot bắt đầu nhả. Bóng rơi càng xa tâm núi khi robot đứng càng xa, nên robot:
-1. đứng ở `APPROACH_SLOT1_MM` (≈ 21 cm, xa hơn bậc trang trí: bóng nằm trên bậc trang trí không được điểm), nhả **1** bóng → Slot 1;
-2. tiến tới `APPROACH_SLOT2_MM` (≈ 10 cm), nhả **1** bóng → Slot 2;
-3. tiến tới `APPROACH_TARGET_MM` (≈ 5 cm), nhả **hết** số còn lại → Slot 3.
+1. đứng ở `APPROACH_SLOT1_MM` (≈ 20 cm, xa hơn bậc trang trí: bóng nằm trên bậc trang trí không được điểm), nhả **1** bóng → Slot 1;
+2. tiến tới `APPROACH_SLOT2_MM` (≈ 9 cm), nhả **1** bóng → Slot 2;
+3. tiến tới `APPROACH_TARGET_MM` (≈ 4 cm), nhả **hết** số còn lại → Slot 3.
 
 Dùng một lần cho núi định cắm cờ, khi Slot 1 và Slot 2 của núi đó còn trống. Các lần sau chỉ giữ R3 (mọi bóng vào Slot 3, 15 điểm). Màn hình mô phỏng ghi "(Slot 1)", "(Slot 2)", "(Slot 3)" khi đang chạy. Bấm ↓ sau khi robot đã bắt đầu nhả thì không có tác dụng.
 

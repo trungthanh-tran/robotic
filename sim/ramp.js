@@ -4,15 +4,17 @@
 // down towards the lip at `slope` degrees; a released ball starts at rest `drop` mm (vertical) above the
 // lip, rolls down (hollow plastic ball: v = sqrt(2 g h / (1 + 2/3))) and flies from the lip.
 // Mountain cut from its edge (depth mm -> top of that tier): Slot 1 groove (15 mm), the 50 mm decorative
-// tier, Slot 2 (95), Slot 3 (130), summit (160, rules V4). A ball rests on the tier it first touches (a riser
+// tier, Slot 2 (95), Slot 3 (130), summit (160, rules V4). Depths measured on the organiser's 3D model
+// (Onshape, sections of one mountain: base half-width ~205, tier half-widths 152 / 123 / 72, summit collar 25).
+// The real mountains are rounded and a little irregular, so these are averages. A ball rests on the tier it first touches (a riser
 // it hits stops it on the tier below). A ball on the decorative tier stays there (slot DECOR): rules V4 give
 // a green there 0 points and an orange there -3. The summit rolls it down to Slot 3 (assumption).
 const RampModel = (() => {
   const BALL_R = 20, G = 9810, ROLL = 1 + 2 / 3;                     // mm, mm/s^2, hollow sphere
   const DECOR = 4;                                                   // slot code for the decorative tier
   const TIERS = [                                                    // [from depth, to depth, height, slot]
-    [0, 35, 15, 1], [35, 70, 50, DECOR], [70, 105, 95, 2], [105, 140, 130, 3], [140, 200, 160, 3],
-  ];                                                                 // tier widths (35 mm) are an assumption; heights from rules V4
+    [0, 53, 15, 1], [53, 83, 50, DECOR], [83, 133, 95, 2], [133, 180, 130, 3], [180, 230, 160, 3],
+  ];                                                                 // summit: a 50 mm collar round the flag hole
   const DEFAULT = { lipH: 175, over: 140, slope: 20, drop: 30 };
   const LIMITS = { lipH: [100, 300], over: [40, 200], slope: [5, 45], drop: [10, 120] };
   const ROBOT_L = 280, ROBOT_MAX = 500, ROBOT_H_MAX = 850, CHUTE_T = 6;   // body length (sim), length limit in play, height limit (rules V4), chute floor thickness

@@ -137,7 +137,7 @@ Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện 
 | Máng thò ra trước mặt robot | 140 mm | Robot dài 280 + 140 = 420 mm ≤ 500. Tay cờ khi cắm cũng vươn ra trước: đo cả hai ở tư thế dài nhất |
 | Độ dốc máng | 20° | |
 | Bóng lăn từ cao hơn mép | 30 mm | Cổng nhả cao 205 mm. Bóng rời mép máng ≈ 0.6 m/s |
-| Dải khoảng cách | Slot 3: 10–89 mm, Slot 2: 90–139 mm, bậc trang trí: 140–190 mm (0 điểm), Slot 1: 191–234 mm | Khớp với `APPROACH_TARGET_MM` 50, `APPROACH_SLOT2_MM` 102, `APPROACH_SLOT1_MM` 213 đang dùng (kể cả ± dung sai) |
+| Dải khoảng cách | Slot 3: 10–61 mm, Slot 2: 62–126 mm, bậc trang trí: 127–172 mm (0 điểm), Slot 1: 173–234 mm | Khớp với `APPROACH_TARGET_MM` 36, `APPROACH_SLOT2_MM` 94, `APPROACH_SLOT1_MM` 204 đang dùng (kể cả ± dung sai) |
 
 **Dùng tab Máng nhả:**
 - Kéo 4 thanh trượt: hình nhìn ngang vẽ robot, phễu cao, máng, núi cắt ngang, đường bay của bóng ở khoảng cách đang xem (đậm) và ở ba khoảng cách nhả của chương trình (mờ). Màu đường bay = Slot bóng vào (xanh lá Slot 3, xanh dương Slot 2, cam Slot 1, xám sàn).
@@ -147,7 +147,7 @@ Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện 
 - Mọi lần nhả bóng trong trận mô phỏng dùng thiết kế đang chọn (tính đường bay, cả khi robot đứng lệch). Thiết kế lưu trong trình duyệt, không vào repo.
 
 **Giả định của mô hình (`sim/ramp.js`), phải đo trên núi thật:**
-- Độ cao các bậc (luật V4): Slot 1 15 mm, bậc trang trí 50 mm, Slot 2 95 mm, Slot 3 130 mm, đỉnh 160 mm. Độ rộng mỗi bậc **35 mm là đoán**, đỉnh từ 140 mm vào trong.
+- Độ cao các bậc (luật V4): Slot 1 15 mm, bậc trang trí 50 mm, Slot 2 95 mm, Slot 3 130 mm, đỉnh 160 mm. Độ sâu bậc đo trên mô hình 3D sân (Onshape), tính từ mép đế núi vào trong: Slot 1 0–53 mm, bậc trang trí 53–83, Slot 2 83–133, Slot 3 133–180, đỉnh 180–230 (tâm núi).
 - Bóng nằm ở bậc chạm đầu tiên; đập vào thành bậc cao hơn thì nằm ở bậc dưới. Bóng nằm lại trên bậc trang trí: luật V4 tính bóng xanh ở đó **0 điểm**, bóng cam **−3**. Đỉnh lăn về Slot 3 (đoán). Chưa kiểm chứng bóng có nảy ra khỏi rãnh không.
 - Bóng nhựa rỗng Ø40 lăn không trượt trên máng, không tính ma sát, không tính bóng va nhau trên máng.
 

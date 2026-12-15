@@ -16,7 +16,7 @@ check(page.sim.autoTune({ load: 6 }).load === 6 && page.sim.autoTune({}).load ==
 check(page.sim.autoTune(undefined, 'all').roundS !== undefined, 'a set of numbers for collect-all profiles too');
 
 // rules V4: a ball left on the mountain's decorative tier (between Slot 1 and Slot 2) scores nothing, an orange
-// there -3; the default chute puts it there from 140-190 mm, and the program's Slot 1 distance is past it
+// there -3; the default chute puts it there from 127-172 mm, and the program's Slot 1 distance is past it
 {
   const sim = page.sim, R = require('../../ramp.js');
   sim.emptyMountain(0);
@@ -25,7 +25,7 @@ check(page.sim.autoTune(undefined, 'all').roundS !== undefined, 'a set of number
   const st = sim.state();
   check(st.decor[0] === 'gror' && st.mountains[0].every(n => n === 0), 'both stay on the decorative tier (' + st.decor[0] + ')');
   check(st.score.pts === before - 3 && st.score.orMtn === 1, 'decorative tier: green 0, orange -3 (' + (st.score.pts - before) + ')');
-  check(sim.release(0, 'gr', 213) === 1 && sim.state().score.pts === before - 3 + 5, 'released 213 mm away (APPROACH_SLOT1_MM): Slot 1, +5');
+  check(sim.release(0, 'gr', 204) === 1 && sim.state().score.pts === before - 3 + 5, 'released 204 mm away (APPROACH_SLOT1_MM): Slot 1, +5');
   sim.emptyMountain(0);
   check(sim.state().score.pts === before, 'emptyMountain clears the decorative tier too');
 }

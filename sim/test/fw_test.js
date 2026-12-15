@@ -302,17 +302,17 @@ console.log('(separator)');
   runS(pad(0, 0, 0, B.R3 | B.DOWN), 40); check(sl() === 1, 'slot steps: D-pad DOWN switches to Slot 1 first');
   runS(r3, 12000);
   check(at.length === 4 && outOr === 0 && queue.length === 1, 'slot steps: 4 greens out, orange kept');
-  // simulator landing bands (default ramp): Slot 1 191-234 mm (140-190 is the decorative tier), Slot 2 85-120 mm, Slot 3 <= 85 mm
-  check(at[0] >= 191 && at[0] <= 234 && slotAt[0] === 1, 'slot steps: first ball from the Slot 1 distance');
-  check(at[1] >= 85 && at[1] <= 120 && slotAt[1] === 2, 'slot steps: second ball from the Slot 2 distance');
-  check(at[2] <= 85 && at[3] <= 85 && slotAt[2] === 3 && slotAt[3] === 3, 'slot steps: the rest from the Slot 3 distance');
+  // simulator landing bands (default ramp, 3D-model mountain): Slot 1 173-234 mm (127-172 is the decorative tier), Slot 2 62-126 mm, Slot 3 <= 61 mm
+  check(at[0] >= 173 && at[0] <= 234 && slotAt[0] === 1, 'slot steps: first ball from the Slot 1 distance');
+  check(at[1] >= 62 && at[1] <= 126 && slotAt[1] === 2, 'slot steps: second ball from the Slot 2 distance');
+  check(at[2] <= 61 && at[3] <= 61 && slotAt[2] === 3 && slotAt[3] === 3, 'slot steps: the rest from the Slot 3 distance');
   check(ph() === 4 && sA[2] === C.GATE_CLOSED, 'slot steps: done, gate closed');
   runS(pad(), 100); check(ph() === 0 && sl() === 0, 'slot steps: idle after R3 is let go');
 
   queue = [2]; mechOn = false; tap(B.LEFT); tap(B.R1); ball = 2; run(pad(), 60); ball = 0; run(pad(), 60); tap(B.R1); tap(B.LEFT); mechOn = true;
   wall = 400; at = []; outGr = 0;
   runS(pad(0, 0, 0, B.R3 | B.DOWN), 40); runS(r3, 6000);
-  check(at.length === 1 && at[0] >= 191 && at[0] <= 234 && ph() === 4, 'slot steps: one ball only -> done after Slot 1');
+  check(at.length === 1 && at[0] >= 173 && at[0] <= 234 && ph() === 4, 'slot steps: one ball only -> done after Slot 1');
   runS(pad(), 100);
 
   queue = [2, 2]; mechOn = false; tap(B.LEFT); tap(B.R1);
@@ -321,7 +321,7 @@ console.log('(separator)');
   wall = 300; at = []; outGr = 0;
   for (let i = 0; i < 400 && ph() !== 3; i++) runS(r3, 20);
   runS(pad(0, 0, 0, B.R3 | B.DOWN), 40); runS(r3, 5000);
-  check(at.length === 2 && at[0] <= 85 && at[1] <= 85 && ph() === 4, 'slot steps: D-pad DOWN after the release started is ignored');
+  check(at.length === 2 && at[0] <= 61 && at[1] <= 61 && ph() === 4, 'slot steps: D-pad DOWN after the release started is ignored');
   runS(pad(), 100);
   mechOn = false; dist = -1;
   run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
@@ -1348,6 +1348,7 @@ console.log('(separator)');
   check(R.land(D, 300).slot === 0 && R.land(D, Infinity).slot === 0, 'ramp: too far / open floor = floor');
   // rules V4: tiers 15 / 50 (decorative) / 95 / 130 / 160 mm; a ball stays on the decorative tier and scores nothing
   check(R.TIERS.map(t => t[2]).join() === '15,50,95,130,160' && R.TIERS[1][3] === R.DECOR, 'ramp: mountain heights from rules V4, the 50 mm tier is the decorative one');
+  check(R.TIERS.map(t => t[1]).join() === '53,83,133,180,230', 'ramp: tier depths from the 3D field model (Slot 1 53 mm wide, decorative 30, Slot 2 50, Slot 3 47)');
   check(rg[R.DECOR] && rg[2][1] < rg[R.DECOR][0] && rg[R.DECOR][1] < rg[1][0] && R.land(D, 165).slot === R.DECOR,
     'ramp: default design, the decorative tier lies between Slot 2 and Slot 1: ' + JSON.stringify(rg[R.DECOR]));
   check(Math.abs(R.suggest(D).APPROACH_SLOT1_MM - C.APPROACH_SLOT1_MM) <= 5, 'ramp: APPROACH_SLOT1_MM is the middle of Slot 1, past the decorative tier');

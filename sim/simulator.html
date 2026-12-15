@@ -158,7 +158,7 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
       <div id="rampSliders"></div>
       <div class="row"><button class="b" id="rampApply">Áp dụng khoảng cách nhả vào chương trình</button><button class="b" id="rampDefault">Thiết kế mặc định</button></div>
       <div id="rampTable"></div>
-      <p class="msg">Giả định của mô hình (chưa đo trên núi thật): bậc núi Slot 1 / trang trí / Slot 2 / Slot 3 / đỉnh cao 15 / 50 / 95 / 130 / 160 mm theo luật V4, mỗi bậc rộng 35 mm (đỉnh từ 140 mm vào trong, đoán); bóng nhựa rỗng Ø40 lăn không trượt trên máng; bóng nằm ở bậc chạm đầu tiên, đỉnh lăn về Slot 3. Bóng nằm lại trên bậc trang trí: bóng xanh ở đó 0 điểm, bóng cam −3 điểm (luật V4). Thiết kế lưu trong trình duyệt này, không vào repo.</p>
+      <p class="msg">Giả định của mô hình (chưa đo trên núi thật): bậc núi Slot 1 / trang trí / Slot 2 / Slot 3 / đỉnh cao 15 / 50 / 95 / 130 / 160 mm theo luật V4, sâu 53 / 30 / 50 / 47 / 50 mm tính từ mép đế (đo trên mô hình 3D sân); bóng nhựa rỗng Ø40 lăn không trượt trên máng; bóng nằm ở bậc chạm đầu tiên, đỉnh lăn về Slot 3. Bóng nằm lại trên bậc trang trí: bóng xanh ở đó 0 điểm, bóng cam −3 điểm (luật V4). Thiết kế lưu trong trình duyệt này, không vào repo.</p>
     </section>
     <section class="tab" id="p-code">
       <p class="msg">Đây là chương trình của robot: cùng logic và cùng tên tính năng như firmware Arduino (<code>src/features/…</code>), viết bằng JavaScript. Sửa rồi bấm <b>Nạp</b> (<kbd>Ctrl</kbd>+<kbd>S</kbd>): robot khởi động lại với mã mới ngay. Cài đặt robot (<code>cfg</code>) giữ tiếng Anh như trong <code>config.h</code>.</p>
@@ -262,13 +262,13 @@ const cfg = {
   MENU_DIST_STEP_MM: 5, MENU_DIST_MAX_MM: 25, MENU_LIFT_STEP_MS: 250, MENU_LIFT_MAX_MS: 1500,
   DIST_MAX_MM: 2000,                     // distance readings above this are "nothing in range"
   // approach: hold R3 = drive to the mountain, release the target colour (needs HAS_DISTANCE)
-  APPROACH_RANGE_MM: 600, APPROACH_TARGET_MM: 50, APPROACH_TOL_MM: 20,   // start range, release distance (simulator default ramp: Slot 3 at 10-89), +-
+  APPROACH_RANGE_MM: 600, APPROACH_TARGET_MM: 36, APPROACH_TOL_MM: 20,   // start range, release distance (simulator default ramp: Slot 3 at 10-61), +-
   APPROACH_KP: 0.003, APPROACH_MAX: 0.45, APPROACH_MIN: 0.15,            // power per mm of error, speed cap, least power
   APPROACH_OVERRIDE: 0.5, APPROACH_SETTLE_MS: 150, APPROACH_TIMEOUT_MS: 4000,
   APPROACH_LOST_MS: 200, APPROACH_RELEASE_MS: 8000,
   // slot steps (R3 held + D-pad DOWN): one ball from SLOT1, one from SLOT2, the rest from APPROACH_TARGET_MM
   // (simulator default ramp, sim/ramp.js: Slot 3 10-89 mm, Slot 2 90-139 mm, Slot 1 140-234 mm; "Máng nhả" tab for other designs)
-  APPROACH_SLOT2_MM: 102, APPROACH_SLOT1_MM: 213, APPROACH_STEP_TOL_MM: 10,
+  APPROACH_SLOT2_MM: 94, APPROACH_SLOT1_MM: 204, APPROACH_STEP_TOL_MM: 10,
   // second front distance sensor (with HAS_DISTANCE): R3 turns square to the mountain face (the simulator has one: set true to try)
   HAS_DISTANCE2: false,                  // config.h default is 0 until it is fitted
   DIST2_KP: 0.01, DIST2_MAX_W: 0.25, DIST2_TOL_MM: 4, DIST2_MAX_SKEW_MM: 60,   // turn per mm of difference, cap, square +-, past-the-edge limit
@@ -1436,10 +1436,15 @@ function robot_status() { return st; }
 // ===================== field geometry (mm, y down, dispenser at top) =====================
 const F = 2400, BR = 20, RH = 140;                         // field, ball radius, robot half-size
 const FIRE = [{x:0,y:0,w:600,h:600},{x:1800,y:0,w:600,h:600}];
-const LADDER = [{x:0,y:600,w:375,h:375,c:'red'},{x:2025,y:600,w:375,h:375,c:'blue'}];
-const BARS = [{a:[0,897],b:[941,0],c:'red'},{a:[F,897],b:[F-941,0],c:'blue'}];
+// Field positions measured on the organiser's 3D field model (Onshape, 2026-12-15; field coordinates: origin at the
+// inside corner by the left Fire Zone, y down the field). The model's alliance colours are swapped against the rules'
+// Figure 1: the rules win (red on the left).
+const LADDER = [{x:9,y:608,w:372,h:372,c:'red'},{x:F-9-372,y:608,w:372,h:372,c:'blue'}];
+// Bars: 1300 mm between the end clamps, on a 45 deg line from a post outside the side wall (-40, 906) to a post beside
+// the dispenser (906, -40); a = the side-wall (Land) end. TAPE: the model's mark, 477 mm from that clamp (438 from the wall).
+const BARS = [{a:[-27,893],b:[893,-27],c:'red'},{a:[F+27,893],b:[F-893,-27],c:'blue'}];
 BARS.forEach(B => { const dx=B.b[0]-B.a[0], dy=B.b[1]-B.a[1], L=Math.hypot(dx,dy); B.u=[dx/L,dy/L]; B.L=L; });
-const TAPE = 430, BAR_HIT = 50, DIST_MAX = 2000;
+const TAPE = 477, BAR_HIT = 50, DIST_MAX = 2000;
 const LIFT_TOP = 150;     // mm: the winch's top stop (the lift switch closes in the last 3 mm)         // DIST_MAX: distance sensor range (= DIST_MAX_MM)
 // Winch: MG996R 360 on a ~24 mm drum, loaded with the robot: about 48 rpm = 60 mm/s, so the top stop
 // is 2.5 s of winching from the hook (= AUTO_LIFT_MS, the time the team measures on the real robot;
@@ -1448,9 +1453,12 @@ const WINCH_MM_S = 60;
 // The wheels leave the floor at LIFT_OFF mm of lift (slack + tyres): 0.33 s of winching. The robot locks
 // its drive at LIFT_LOCKOUT_MS of winch time, which must come first (lock before lift-off, never after).
 const LIFT_OFF = 20;
-const MTN = [[850,850],[1550,850],[850,1550],[1550,1550]].map(([x,y]) => ({x, y, slots:[[],[],[]], decor:[], flag:false}));
+const MTN = [[820,817],[1570,817],[820,1567],[1570,1567]].map(([x,y]) => ({x, y, slots:[[],[],[]], decor:[], flag:false}));
 const SLOT_CAP = [22, 12, 8], SLOT_PTS = [5, 10, 15];
-const DECOR_CAP = 16;     // balls the 50 mm decorative tier holds (a guess); rules V4: green there 0, orange there -3
+const DECOR_CAP = 20;     // balls the 50 mm decorative tier holds (its ring, 3D model: ~21 balls); rules V4: green there 0, orange there -3
+// Dispenser: a 438 mm wide box on a stand outside the top wall (3D model and the photo in the rules); the balls
+// pour over the wall along its width.
+const DISP = {x:975, w:438};
 const START = {red:{x:500,y:2100,w:700,h:300}, blue:{x:1200,y:2100,w:700,h:300}};
 const LOAD = {red:{x:0,y:2025,w:375,h:375}, blue:{x:2025,y:2025,w:375,h:375}};
 const VMAX = 680, LBASE = 198, FLAG_CAM = 25;              // mm/s, (base+track)/2, release angle
@@ -1639,7 +1647,7 @@ function frontDistance(lat = 0) {
 // marking: the taped outlines (mountain area, ladder, starting and loading zones; 14 mm,
 // drawn inside the zone edge) and the painted Fire Zones.
 const LINE_FWD = RH - 15, LINE_SIDE = 100, TAPE_W = 14;
-const TAPED = [{x:573,y:573,w:1254,h:1254}, ...LADDER, START.red, START.blue, LOAD.red, LOAD.blue];
+const TAPED = [{x:608,y:608,w:1175,h:1175}, ...LADDER, START.red, START.blue, LOAD.red, LOAD.blue];
 function onMarking(x, y) {
   if (FIRE.some(z => inRect(z, x, y))) return true;
   return TAPED.some(z => inRect(z, x, y) && !(x > z.x + TAPE_W && x < z.x + z.w - TAPE_W && y > z.y + TAPE_W && y < z.y + z.h - TAPE_W));
@@ -1895,7 +1903,7 @@ function simStep(dt) {
     const n = Math.min(S.toRelease.length, Math.ceil(300 * S.phaseT / 3) - (300 - S.toRelease.length));
     for (let i = 0; i < n; i++) {
       const a = Math.PI / 2 + (Math.random() - 0.5) * 2.4, sp = 500 + Math.random() * 1900;
-      addFloorBall(780 + Math.random() * 840, 25, Math.cos(a) * sp, Math.sin(a) * sp, S.toRelease.pop());
+      addFloorBall(DISP.x + BR + Math.random() * (DISP.w - 2 * BR), 25, Math.cos(a) * sp, Math.sin(a) * sp, S.toRelease.pop());
     }
     if (S.phaseT >= 10) { S.phase = 'run'; S.phaseT = 0; log('match started: 3:00'); }
   } else if (S.phase === 'run' && S.phaseT >= 180) { S.phase = 'settle'; S.phaseT = 0; log('time! robots stop, 5 s to settle'); }
@@ -1969,7 +1977,7 @@ function render() {
   cx.strokeStyle = '#24e08a'; cx.strokeRect(580, 580, 1240, 1240);
   [['red', START.red], ['blue', START.blue]].forEach(([c, z]) => { cx.strokeStyle = c === 'red' ? '#e53935' : '#3b7bff'; cx.strokeRect(z.x + 7, z.y + 7, z.w - 14, z.h - 14); });
   [LOAD.red, LOAD.blue].forEach(z => { cx.strokeStyle = '#e8e8ee'; cx.strokeRect(z.x + 7, z.y + 7, z.w - 14, z.h - 14); });
-  cx.fillStyle = '#8a8d96'; cx.fillRect(760, 0, 880, 18);                // dispenser lip
+  cx.fillStyle = '#8a8d96'; cx.fillRect(DISP.x, 0, DISP.w, 18);          // dispenser lip
   for (const m of MTN) {                                                   // stepped mountain
     [[400, '#e9b949'], [330, '#c9d45a'], [260, '#8fc24a'], [190, '#5aa63c'], [120, '#2f7d32']].forEach(([s, c]) => {
       cx.fillStyle = c; roundRect(m.x - s / 2, m.y - s / 2, s, s, s * 0.22); cx.fill();

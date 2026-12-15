@@ -102,7 +102,7 @@ Khoảng cách tính từ cảm biến (mặt trước robot) tới thành núi.
 | Cài đặt | Mặc định | Ý nghĩa |
 |---|---|---|
 | `APPROACH_RANGE_MM` | 600 | Chỉ bắt đầu khi thấy vật gần hơn mức này |
-| `APPROACH_TARGET_MM` | 50 | Khoảng cách nhả bóng. Trên mô phỏng phải ≤ 85 để bóng rơi lên núi. |
+| `APPROACH_TARGET_MM` | 36 | Khoảng cách nhả bóng. Trên mô phỏng phải ≤ 61 để bóng rơi lên núi. |
 | `APPROACH_TOL_MM` | 20 | ± bao nhiêu thì coi là đã tới |
 | `APPROACH_KP` | 0.003 | Lực chạy theo sai số (mỗi mm). 0.003: còn 150 mm trở lên thì chạy tối đa. Chọn bằng bài đo trong trình mô phỏng (`sim/test/bench`): cùng với `APPROACH_SETTLE_MS` 150, mỗi lần tới núi nhanh hơn khoảng 0.5 s mà không vượt đích. 0.004 nhanh hơn chút nữa nhưng khi có cảm biến vạch robot dừng lệch trên vạch. Robot thật vượt đích hoặc rung khi tới gần: giảm về 0.002. |
 | `APPROACH_MAX` | 0.45 | Lực tối đa (≈ 0.3 m/s), không đâm mạnh vào núi |
@@ -112,9 +112,9 @@ Khoảng cách tính từ cảm biến (mặt trước robot) tới thành núi.
 | `APPROACH_TIMEOUT_MS` | 4000 | Phải tới đích trong thời gian này |
 | `APPROACH_LOST_MS` | 200 | Mất số đo liên tục bao lâu thì coi là mất mục tiêu |
 | `APPROACH_RELEASE_MS` | 8000 | Giới hạn thời gian nhả |
-| `APPROACH_SLOT2_MM` | 102 | Nhả theo bậc (R3 + D-pad ↓): khoảng cách nhả 1 bóng vào Slot 2 |
-| `APPROACH_SLOT1_MM` | 213 | Nhả theo bậc: khoảng cách nhả 1 bóng vào Slot 1 (xa hơn bậc trang trí, nơi bóng không được điểm) |
-| `APPROACH_STEP_TOL_MM` | 10 | ± cho hai bậc trên (dải của mỗi slot hẹp, ≈ 35 mm) |
+| `APPROACH_SLOT2_MM` | 94 | Nhả theo bậc (R3 + D-pad ↓): khoảng cách nhả 1 bóng vào Slot 2 |
+| `APPROACH_SLOT1_MM` | 204 | Nhả theo bậc: khoảng cách nhả 1 bóng vào Slot 1 (xa hơn bậc trang trí, nơi bóng không được điểm) |
+| `APPROACH_STEP_TOL_MM` | 10 | ± cho hai bậc trên (dải của mỗi slot ≈ 50–65 mm với máng mặc định) |
 
 Đo trên núi thật: đặt robot vuông góc với núi, mở cổng, đẩy từng bóng ra ở nhiều khoảng cách, ghi lại bóng nằm ở slot nào. Lấy **giữa** dải của mỗi slot. Trình mô phỏng (máng nhả mặc định): Slot 3 khi robot cách núi 10–89 mm, Slot 2 từ 90 đến 139 mm, Slot 1 từ 140 đến 234 mm, xa hơn thì bóng rơi xuống sàn. Thiết kế máng khác thì các dải này khác: tab **Máng nhả** của trình mô phỏng tính dải và đề xuất ba giá trị ([layout.md](layout.md) mục 5).
 

@@ -95,7 +95,7 @@ Cột "Kiểm chứng":
 | Nhả theo bậc khi phễu chỉ còn 1 bóng đúng màu | Nhả nó ở bậc Slot 1 rồi kết thúc (rung, log "approach: done"). | Test |
 | Bấm D-pad ↓ khi robot đã bắt đầu nhả | Không đổi gì: mọi bóng vẫn vào Slot 3. | Test |
 | Slot đã đầy | Bóng lăn ra slot thấp hơn kế tiếp (Slot 3 → 2 → 1), Slot 1 đầy thì rơi xuống sàn. (Mô hình của trình mô phỏng, chưa thử trên núi thật.) | Mô phỏng |
-| Bóng rơi lên bậc trang trí (giữa Slot 1 và Slot 2) | Luật V4: bóng xanh ở đó 0 điểm, bóng cam −3. Robot không biết bóng nằm đâu; `APPROACH_SLOT1_MM` đặt xa hơn dải bậc trang trí (máng mặc định: 140–190 mm) để bóng "Slot 1" qua khỏi bậc này. Tab **Máng nhả** cho dải bậc trang trí của mỗi thiết kế máng. Bậc trang trí đầy thì bóng lăn xuống Slot 1. | Test, mô phỏng |
+| Bóng rơi lên bậc trang trí (giữa Slot 1 và Slot 2) | Luật V4: bóng xanh ở đó 0 điểm, bóng cam −3. Robot không biết bóng nằm đâu; `APPROACH_SLOT1_MM` đặt xa hơn dải bậc trang trí (máng mặc định: 127–172 mm) để bóng "Slot 1" qua khỏi bậc này. Tab **Máng nhả** cho dải bậc trang trí của mỗi thiết kế máng. Bậc trang trí đầy thì bóng lăn xuống Slot 1. | Test, mô phỏng |
 | Cảm biến thấy tường sân / robot khác thay vì núi | Macro không phân biệt được: vẫn chạy tới và nhả. Chỉ giữ R3 khi mặt trước nhìn thẳng vào núi. | Chưa |
 
 ## Lái theo sân và giữ hướng (IMU)

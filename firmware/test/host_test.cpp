@@ -645,10 +645,10 @@ int main() {
     CHECK(robot_status().approachSlot == 1);
     runS(r3, 12000);
     CHECK(nAt == 4 && outOr == 0 && qn == 1);
-    // simulator landing bands (default ramp): Slot 1 191-234 mm (140-190 is the decorative tier), Slot 2 85-120 mm, Slot 3 <= 85 mm
-    CHECK(at[0] >= 191 && at[0] <= 234 && slotAt[0] == 1);
-    CHECK(at[1] >= 85 && at[1] <= 120 && slotAt[1] == 2);
-    CHECK(at[2] <= 85 && at[3] <= 85 && slotAt[2] == 3 && slotAt[3] == 3);
+    // simulator landing bands (default ramp, 3D-model mountain): Slot 1 173-234 mm (127-172 is the decorative tier), Slot 2 62-126 mm, Slot 3 <= 61 mm
+    CHECK(at[0] >= 173 && at[0] <= 234 && slotAt[0] == 1);
+    CHECK(at[1] >= 62 && at[1] <= 126 && slotAt[1] == 2);
+    CHECK(at[2] <= 61 && at[3] <= 61 && slotAt[2] == 3 && slotAt[3] == 3);
     CHECK(robot_status().approachPhase == approach::DONE && servoA[S_GATE] == cfg::GATE_CLOSED);
     runS(pad(), 100);
     CHECK(robot_status().approachPhase == approach::IDLE && robot_status().approachSlot == 0);
@@ -661,7 +661,7 @@ int main() {
     CHECK(robot_status().nGreen == 1);
     wall = 400; nAt = 0; outGr = 0;
     runS(pad(0, 0, 0, B_R3 | B_DOWN), 40); runS(r3, 6000);
-    CHECK(nAt == 1 && at[0] >= 191 && at[0] <= 234 && robot_status().approachPhase == approach::DONE);
+    CHECK(nAt == 1 && at[0] >= 173 && at[0] <= 234 && robot_status().approachPhase == approach::DONE);
     runS(pad(), 100);
 
     puts("approach slot steps: D-pad DOWN after the release started is ignored");
@@ -672,7 +672,7 @@ int main() {
     wall = 300; nAt = 0; outGr = 0;
     for (int i = 0; i < 400 && robot_status().approachPhase != approach::RELEASE; i++) runS(r3, 20);
     runS(pad(0, 0, 0, B_R3 | B_DOWN), 40); runS(r3, 5000);
-    CHECK(nAt == 2 && at[0] <= 85 && at[1] <= 85 && robot_status().approachPhase == approach::DONE);
+    CHECK(nAt == 2 && at[0] <= 61 && at[1] <= 61 && robot_status().approachPhase == approach::DONE);
     runS(pad(), 100);
     mechOn = false; dist = -1;
     run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
