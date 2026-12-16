@@ -453,22 +453,33 @@ module.exports = {
       E.tap('R1');                                      // first input at once
       const sim = window.__sim, $ = id => document.getElementById(id);
       let f = sim.field();
-      E.check('field settings start at the rules: 100 orange, 200 green, 40 mm', f.orange === 100 && f.green === 200 && f.ballD === 40 && f.slotCap.join() === '22,12,8' && f.decorCap === 20, JSON.stringify(f));
-      $('fieldSet').open = true;
-      $('fsOrange').value = 60; $('fsGreen').value = 90; $('fsBallD').value = 48; $('fsApply').click(); E.wait(0.2);
+      E.check('field settings start at the rules: 100 orange, 200 green, both 40 mm', f.orange === 100 && f.green === 200 && f.orD === 40 && f.grD === 40 && f.slotCap.join() === '22,12,8' && f.decorCap === 20, JSON.stringify(f));
+      E.click('t-set'); $('fieldSet').open = true;
+      $('fsOrange').value = 60; $('fsGreen').value = 90; $('fsOrD').value = 36; $('fsGrD').value = 48; $('fsApply').click(); E.wait(0.2);
       f = sim.field();
-      E.check('Apply: saved and used (60 / 90 / 48 mm, capacities scaled)', f.orange === 60 && f.green === 90 && f.ballD === 48 && f.ballR === 24 && f.slotCap.join() === '18,10,6' && f.decorCap === 16, JSON.stringify(f));
+      E.check('Apply: saved and used (60 / 90, orange 36 mm, green 48 mm, capacities per colour)', f.orange === 60 && f.green === 90 && f.orD === 36 && f.grD === 48 &&
+        f.ballROr === 18 && f.ballRGr === 24 && f.ballR === 24 && f.slotCap.join() === '18,10,6' && f.decorCap === 16 && f.slotCapOr.join() === '24,13,8' && f.decorCapOr === 22, JSON.stringify(f));
       E.check('Apply reset the field', E.st().phase === 'ready' && E.st().balls === 0, JSON.stringify({ phase: E.st().phase, balls: E.st().balls }));
-      E.check('info line shows the settings', /60 cam, 90 xanh \(150 bóng\), Ø 48 mm/.test($('fsInfo').textContent), $('fsInfo').textContent);
+      E.check('info line shows both sizes', /60 cam, 90 xanh \(150 bóng\), cam Ø 36 mm, xanh Ø 48 mm/.test($('fsInfo').textContent), $('fsInfo').textContent);
+      E.check('match tab summary shows both sizes', /cam Ø36 \/ xanh Ø48 mm/.test($('matchSet').textContent), $('matchSet').textContent);
+      // a tier holds balls while their diameters fit its ring: Slot 3 = 320 mm: 3 greens (144) + 4 oranges (144) = 288, a 5th orange rolls down
+      sim.emptyMountain(0);
+      for (const c of ['gr', 'gr', 'gr', 'or', 'or', 'or', 'or', 'or']) sim.dropOn(0, c, 2);
+      const ms = E.st().mountainSlots[0];
+      E.check('mixed sizes on Slot 3: 3 greens + 4 oranges fit, the 5th orange goes to Slot 2', ms[2] === 'grgrgrorororor' && ms[1] === 'or', JSON.stringify(ms));
+      sim.emptyMountain(0);
       sim.start(); E.wait(11);
       const b = sim.balls(), or = b.filter(x => x.c === 'or').length, gr = b.filter(x => x.c === 'gr').length, hp = E.st().hpStock;
       E.check('the dispenser poured exactly 60 orange + 90 green', or + hp.or === 60 && gr + hp.gr === 90, JSON.stringify({ or, gr, hp }));
-      E.check('no two balls overlap (48 mm balls, contact grid resized)', (() => { let bad = 0; for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) if (Math.hypot(b[i].x - b[j].x, b[i].y - b[j].y) < 48 - 6) bad++; return bad === 0; })());
-      E.check('chute model uses the ball size', sim.ramp() && sim.field().ballR === 24);
+      const rOf = c => c === 'or' ? 18 : 24;
+      E.check('no two balls overlap (each its own size, contact grid resized)', (() => { let bad = 0; for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) if (Math.hypot(b[i].x - b[j].x, b[i].y - b[j].y) < rOf(b[i].c) + rOf(b[j].c) - 6) bad++; return bad === 0; })());
+      E.check('chute model uses the green ball (the mountain ball)', sim.ramp() && sim.field().ballRGr === 24);
+      if (sim.view3d().state === 'ok') E.check('3D draws the balls', sim.view3d().balls >= 140, JSON.stringify(sim.view3d()));
       sim.field({ orange: 9999, green: -5, ballD: 10 }); f = sim.field();
-      E.check('out-of-range values are clamped (400 / 0 / 30 mm)', f.orange === 400 && f.green === 0 && f.ballD === 30, JSON.stringify(f));
+      E.check('out-of-range values are clamped (400 / 0 / 30 mm), one size sets both', f.orange === 400 && f.green === 0 && f.orD === 30 && f.grD === 30, JSON.stringify(f));
       $('fsDefault').click(); E.wait(0.2); f = sim.field();
-      E.check('Default: back to 100 / 200 / 40 mm', f.orange === 100 && f.green === 200 && f.ballD === 40 && f.slotCap.join() === '22,12,8', JSON.stringify(f));
+      E.check('Default: back to 100 / 200 / 40 mm', f.orange === 100 && f.green === 200 && f.orD === 40 && f.grD === 40 && f.slotCap.join() === '22,12,8', JSON.stringify(f));
+      E.click('t-match');
       sim.start();                                      // play the match out (the runner waits for its end)
     },
   },

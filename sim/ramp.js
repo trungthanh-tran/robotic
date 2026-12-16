@@ -28,17 +28,19 @@ const RampModel = (() => {
   // Ball path for a robot whose front face is `dist` mm from the mountain wall (dist = Infinity: open floor).
   // Returns { x (landing, mm ahead of the front face), depth, slot (1..3, DECOR, 0 = floor), path [[x, y]...] }.
   // cosA: the robot faces the wall askew (1 = square): depth into the mountain = (x - dist) * cosA.
-  function land(d, dist, cosA = 1) {
+  // r: this ball's radius (default BALL_R; orange and green balls may differ).
+  function land(d, dist, cosA = 1, r) {
+    const br = r === undefined ? BALL_R : r;
     const a = d.slope * Math.PI / 180, v = exitSpeed(d);
-    let x = d.over, y = d.lipH + BALL_R, vx = v * Math.cos(a), vy = -v * Math.sin(a);
+    let x = d.over, y = d.lipH + br, vx = v * Math.cos(a), vy = -v * Math.sin(a);
     const path = [[x, y]], dt = 0.0002;
     for (let i = 0; i < 20000; i++) {
       const nx = x + vx * dt, ny = y + vy * dt - G * dt * dt / 2;
       vy -= G * dt;
-      const front = heightAt((nx + BALL_R - dist) * cosA);           // riser ahead of the ball
+      const front = heightAt((nx + br - dist) * cosA);           // riser ahead of the ball
       if (front > ny + 2) { const t = tierAt((x - dist) * cosA); return done(x, y, t); }   // hits a riser: rests on the tier below
       const under = heightAt((nx - dist) * cosA);
-      if (ny - BALL_R <= under) { const t = tierAt((nx - dist) * cosA); return done(nx, under + BALL_R, t); }
+      if (ny - br <= under) { const t = tierAt((nx - dist) * cosA); return done(nx, under + br, t); }
       x = nx; y = ny;
       if (i % 25 === 0) path.push([x, y]);
     }

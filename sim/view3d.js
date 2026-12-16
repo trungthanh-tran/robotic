@@ -257,7 +257,7 @@ const V3 = (() => {
   v.flight = (res, col, target) => {
     const r = S.r, h = r.h + (r.swing || 0), f = [Math.sin(h), -Math.cos(h)], up = Math.max(0, r.lift - LIFT_OFF);
     const at = (fx, y) => [r.x + f[0] * (RH + fx), y + up, r.y + f[1] * (RH + fx)];
-    const D = rampNow().d, top = [-40, D.lipH + D.drop + BR], lip = [D.over, D.lipH + BR];   // the chute as tilted now
+    const D = rampNow().d, rc = ballR(col), top = [-40, D.lipH + D.drop + rc], lip = [D.over, D.lipH + rc];   // the chute as tilted now
     const rollS = 2 * Math.hypot(lip[0] - top[0], top[1] - lip[1]) / Math.max(100, RampModel.exitSpeed(D));   // from rest to exit speed
     const pts = [];
     for (let i = 0; i <= 12; i++) { const u = (i / 12) ** 2; pts.push(at(top[0] + (lip[0] - top[0]) * u, top[1] + (lip[1] - top[1]) * u)); }
@@ -267,11 +267,12 @@ const V3 = (() => {
     while (flights.length > 24) flights.shift();
   };
   const ring = slot => { const t = RampModel.TIERS.find(t => t[3] === slot); return { half: BASE_HALF - (t[0] + t[1]) / 2, h: t[2] }; };
-  function ringPos(mi, k, i) {                          // k 0..2: Slot 1..3, 3: decorative tier
-    const m = MTN[mi], R = ring(k === 3 ? RampModel.DECOR : k + 1), [x, y] = ringPoint(m, R.half, i, k === 3 ? DECOR_CAP : SLOT_CAP[k]);
-    return [x, R.h + BR, y];
+  function ringPos(mi, k, i) {                          // k 0..2: Slot 1..3, 3: decorative tier; each ball its own size
+    const m = MTN[mi], R = ring(k === 3 ? RampModel.DECOR : k + 1), list = k === 3 ? m.decor : m.slots[k];
+    const [x, y] = ringPoint(m, R.half, ...ringIdx(list, i, k === 3 ? DECOR_LEN : SLOT_LEN[k]));
+    return [x, R.h + ballR(list[i]), y];
   }
-  const targetPos = t => t.b ? [t.b.x, BR, t.b.y] : ringPos(t.m, t.k, t.i);
+  const targetPos = t => t.b ? [t.b.x, ballR(t.b.c), t.b.y] : ringPos(t.m, t.k, t.i);
   const lerp3 = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u];
   function along(list, u) {                             // point at fraction u (0..1) of a list of evenly timed points
     const x = Math.max(0, Math.min(1, u)) * (list.length - 1), i = Math.min(list.length - 2, Math.floor(x));
@@ -320,12 +321,12 @@ const V3 = (() => {
       out.push([p[0], p[1], p[2], fl.col]); flyingNow++;
       if (fl.target.b) hideFloor.add(fl.target.b); else hideRing.add(fl.target.m + ':' + fl.target.k + ':' + fl.target.i);
     }
-    for (const b of S.balls) if (!hideFloor.has(b)) out.push([b.x, BR, b.y, b.c]);
+    for (const b of S.balls) if (!hideFloor.has(b)) out.push([b.x, ballR(b.c), b.y, b.c]);
     MTN.forEach((m, mi) => {
       m.slots.forEach((list, k) => list.forEach((c, i) => { if (!hideRing.has(mi + ':' + k + ':' + i)) out.push(ringPos(mi, k, i).concat(c)); }));
       m.decor.forEach((c, i) => { if (!hideRing.has(mi + ':3:' + i)) out.push(ringPos(mi, 3, i).concat(c)); });
     });
-    r.hopper.forEach((c, i) => local(-75 + (i % 4) * 50, -40 + Math.floor(i / 4) * 45 + 20, 165 + BR, c));
+    r.hopper.forEach((c, i) => local(-75 + (i % 4) * 50, -40 + Math.floor(i / 4) * 45 + 20, 165 + ballR(c), c));
     const P = robot.liftPath, L = (fwCfg && fwCfg.BALL_LIFT_MM) || 0;
     if (L) for (const b of r.belt) { const k = Math.min(1, Math.max(0, b.s / L)); local(0, P.z0 + (P.z1 - P.z0) * k, P.y0 + (P.y1 - P.y0) * k, b.c); }
     if (r.throat) { if (L) local(0, P.z1, P.y1, r.throat); else local(0, -RH + 30, 110, r.throat); }
@@ -359,7 +360,7 @@ const V3 = (() => {
     const n = { or: 0, gr: 0 }, m4 = new T.Matrix4();
     for (const [x, y, z, c] of ballList()) {
       if (n[c] >= BALL_MAX) continue;
-      m4.makeScale(BR, BR, BR).setPosition(x, y, z); balls[c].setMatrixAt(n[c]++, m4);
+      const rc = ballR(c); m4.makeScale(rc, rc, rc).setPosition(x, y, z); balls[c].setMatrixAt(n[c]++, m4);
     }
     ['or', 'gr'].forEach(c => { balls[c].count = n[c]; balls[c].instanceMatrix.needsUpdate = true; });
     drawTrails(S.clockMs / 1000);

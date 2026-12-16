@@ -147,15 +147,16 @@ Trong tab **Cài đặt trận**, mục **Cài đặt sân (số bóng, kích th
 |---|---|---|
 | Bóng cam | 100 | 0–400 |
 | Bóng xanh | 200 | 0–400 |
-| Đường kính bóng | 40 mm | 30–50 mm |
+| Đường kính bóng cam | 40 mm | 30–50 mm |
+| Đường kính bóng xanh | 40 mm | 30–50 mm |
 
 - Bấm **Áp dụng (đặt lại sân)**: cài đặt được lưu trong trình duyệt và sân được đặt lại. Bấm **Bắt đầu**: máng chia bóng thả đúng số bóng đã đặt, mọi bóng ra hết trong 3 s.
-- Đường kính bóng đổi theo:
+- Mỗi màu bóng có đường kính riêng (bóng cam và bóng xanh có thể khác cỡ). Mỗi quả bóng dùng đúng cỡ của màu nó:
   - kích thước bóng trong 3D;
-  - va chạm giữa các bóng;
-  - đường bay của bóng từ máng nhả;
-  - sức chứa mỗi Slot và bậc trang trí (tỉ lệ nghịch với đường kính). Ví dụ bóng 48 mm: Slot 1/2/3 chứa 18 / 10 / 6 bóng, bậc trang trí 16; bóng 40 mm: 22 / 12 / 8 và 20.
-- **Mặc định** trả về như luật. Dòng dưới các nút cho biết cài đặt đang dùng và sức chứa các Slot.
+  - va chạm giữa các bóng (hai bóng khác cỡ chạm nhau khi tâm cách nhau bằng tổng hai bán kính), với tường, núi và robot;
+  - đường bay của bóng từ máng nhả (bóng nhả ra bay theo cỡ của nó). Thiết kế máng ở tab **Máng nhả** và khoảng cách nhả đề xuất tính theo **bóng xanh** (bóng lên núi);
+  - sức chứa mỗi Slot và bậc trang trí: mỗi bậc là một vòng dài cố định (đủ cho 22 / 12 / 8 bóng 40 mm ở Slot 1/2/3, 20 bóng ở bậc trang trí); bóng xếp trên vòng tới khi tổng đường kính hết chỗ. Ví dụ bóng xanh 48 mm: Slot 1/2/3 chứa 18 / 10 / 6 bóng xanh, bậc trang trí 16; bóng 40 mm: 22 / 12 / 8 và 20. Bóng lẫn hai cỡ thì tính theo tổng đường kính.
+- **Mặc định** trả về như luật. Dòng dưới các nút cho biết cài đặt đang dùng và sức chứa các Slot (theo từng màu khi hai cỡ khác nhau).
 - Đây là cài đặt của trang, không phải của robot: chương trình robot (`config.h`) không đổi. Robot thật vẫn phải chỉnh theo bóng thật (cổ hút ≈ đường kính + 4 mm, `BALL_PASS_MS`, khoảng cách nhả).
 
 ### Thiết kế máng nhả (tab **Máng nhả**)

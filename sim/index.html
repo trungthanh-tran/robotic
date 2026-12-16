@@ -231,7 +231,8 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
         <div class="fieldset">
           <label>Bóng cam <input type="number" id="fsOrange" min="0" max="400" step="1"></label>
           <label>Bóng xanh <input type="number" id="fsGreen" min="0" max="400" step="1"></label>
-          <label>Đường kính bóng (mm) <input type="number" id="fsBallD" min="30" max="50" step="1"></label>
+          <label>Đường kính bóng cam (mm) <input type="number" id="fsOrD" min="30" max="50" step="1"></label>
+          <label>Đường kính bóng xanh (mm) <input type="number" id="fsGrD" min="30" max="50" step="1"></label>
         </div>
         <div class="row"><button id="fsApply">Áp dụng (đặt lại sân)</button><button id="fsDefault">Mặc định</button></div>
         <p class="msg" id="fsInfo" aria-live="polite"></p>
@@ -1602,17 +1603,19 @@ const RampModel = (() => {
   // Ball path for a robot whose front face is `dist` mm from the mountain wall (dist = Infinity: open floor).
   // Returns { x (landing, mm ahead of the front face), depth, slot (1..3, DECOR, 0 = floor), path [[x, y]...] }.
   // cosA: the robot faces the wall askew (1 = square): depth into the mountain = (x - dist) * cosA.
-  function land(d, dist, cosA = 1) {
+  // r: this ball's radius (default BALL_R; orange and green balls may differ).
+  function land(d, dist, cosA = 1, r) {
+    const br = r === undefined ? BALL_R : r;
     const a = d.slope * Math.PI / 180, v = exitSpeed(d);
-    let x = d.over, y = d.lipH + BALL_R, vx = v * Math.cos(a), vy = -v * Math.sin(a);
+    let x = d.over, y = d.lipH + br, vx = v * Math.cos(a), vy = -v * Math.sin(a);
     const path = [[x, y]], dt = 0.0002;
     for (let i = 0; i < 20000; i++) {
       const nx = x + vx * dt, ny = y + vy * dt - G * dt * dt / 2;
       vy -= G * dt;
-      const front = heightAt((nx + BALL_R - dist) * cosA);           // riser ahead of the ball
+      const front = heightAt((nx + br - dist) * cosA);           // riser ahead of the ball
       if (front > ny + 2) { const t = tierAt((x - dist) * cosA); return done(x, y, t); }   // hits a riser: rests on the tier below
       const under = heightAt((nx - dist) * cosA);
-      if (ny - BALL_R <= under) { const t = tierAt((nx - dist) * cosA); return done(nx, under + BALL_R, t); }
+      if (ny - br <= under) { const t = tierAt((nx - dist) * cosA); return done(nx, under + br, t); }
       x = nx; y = ny;
       if (i % 25 === 0) path.push([x, y]);
     }
@@ -1679,19 +1682,23 @@ if (typeof module !== 'undefined') module.exports = RampModel;
 {
 // ===================== field geometry (mm, y down, dispenser at top) =====================
 const F = 2400, RH = 140;                                  // field, robot half-size
-// Field settings ("Cài đặt sân" in the match tab): balls of each colour the dispenser pours out, and the ball
-// diameter. Page model, not robot code; saved in this browser; applied at a field reset. The rules: 100 orange,
-// 200 green, 40 mm. The ball size scales the slot and decorative-tier capacities (ring length / diameter), the
-// chute model (RampModel.setBallR) and the contact grid. The 3D view draws up to 450 balls of each colour.
-const FIELD_DEFAULT = { orange: 100, green: 200, ballD: 40 };
-const FIELD_LIMITS = { orange: [0, 400], green: [0, 400], ballD: [30, 50] };
+// Field settings ("Cài đặt sân", tab Cài đặt trận): balls of each colour the dispenser pours out, and each colour's
+// diameter (orange and green balls may differ). Page model, not robot code; saved in this browser; applied at a
+// field reset. The rules: 100 orange, 200 green, 40 mm. A tier holds balls along its ring while their diameters
+// add up to its length (the ring of 22 / 12 / 8 / 20 balls of 40 mm); every contact, wall and the robot use each
+// ball's own radius; a chute release flies with the released ball's radius; the chute design and the approach
+// distances (RampModel.setBallR) use the green ball (the mountain's ball). The 3D view draws up to 450 of each colour.
+const FIELD_DEFAULT = { orange: 100, green: 200, orD: 40, grD: 40 };
+const FIELD_LIMITS = { orange: [0, 400], green: [0, 400], orD: [30, 50], grD: [30, 50] };
 function clampField(d) {
   const o = {};
+  if (d && d.ballD !== undefined) d = Object.assign({ orD: d.ballD, grD: d.ballD }, d);   // one size for both (older saved settings)
   for (const k in FIELD_DEFAULT) { const v = Math.round(+(d && d[k])); o[k] = Number.isFinite(v) ? Math.max(FIELD_LIMITS[k][0], Math.min(FIELD_LIMITS[k][1], v)) : FIELD_DEFAULT[k]; }
   return o;
 }
 let FIELD = (() => { try { return clampField(JSON.parse(localStorage.getItem('robot.field') || 'null') || FIELD_DEFAULT); } catch (e) { return clampField(FIELD_DEFAULT); } })();
-let BR = FIELD.ballD / 2;                                  // ball radius (applyBallSize)
+let BR = 20, BR_OR = 20, BR_GR = 20;                       // ball radius: the larger one, orange, green (applyBallSize)
+const ballR = c => c === 'or' ? BR_OR : BR_GR;
 const FIRE = [{x:0,y:0,w:600,h:600},{x:1800,y:0,w:600,h:600}];
 // Field positions measured on the organiser's 3D field model (Onshape, 2026-12-15; field coordinates: origin at the
 // inside corner by the left Fire Zone, y down the field). The model's alliance colours are swapped against the rules'
@@ -1713,7 +1720,12 @@ const LIFT_OFF = 20;
 const MTN = [[820,817],[1570,817],[820,1567],[1570,1567]].map(([x,y]) => ({x, y, slots:[[],[],[]], decor:[], flag:false}));
 const SLOT_CAP_40 = [22, 12, 8], SLOT_PTS = [5, 10, 15];   // slot capacities for 40 mm balls
 const DECOR_CAP_40 = 20;  // balls the 50 mm decorative tier holds (its ring, 3D model: ~21 balls); rules V4: green there 0, orange there -3
-let SLOT_CAP = SLOT_CAP_40.slice(), DECOR_CAP = DECOR_CAP_40;   // for the ball size in use (applyBallSize)
+const SLOT_LEN = SLOT_CAP_40.map(n => n * 40), DECOR_LEN = DECOR_CAP_40 * 40;   // ring length of each tier, mm (balls side by side)
+let SLOT_CAP = SLOT_CAP_40.slice(), DECOR_CAP = DECOR_CAP_40, SLOT_CAP_OR = SLOT_CAP_40.slice(), DECOR_CAP_OR = DECOR_CAP_40;   // balls of one colour a tier holds (applyBallSize)
+const usedLen = list => { let u = 0; for (const c of list) u += 2 * ballR(c); return u; };
+const fits = (list, len, col) => usedLen(list) + 2 * ballR(col) <= len + 1e-6;   // room on a tier for one more ball
+// place of ball i on a tier's ring: its centre at the diameters before it plus its own half (equal balls: evenly spaced)
+function ringIdx(list, i, len) { let u = 0; for (let j = 0; j < i; j++) u += 2 * ballR(list[j]); return [u, len]; }
 // Dispenser: a 438 mm wide box on a stand outside the top wall (3D model and the photo in the rules); the balls
 // pour over the wall along its width.
 const DISP = {x:975, w:438};
@@ -1742,7 +1754,8 @@ function aimPreview() {
   if (!fw || !fwCfg || !fwCfg.HAS_CHUTE_TILT || S.r.lift >= LIFT_OFF) return null;
   const aim = (fw.status() || {}).chuteAim;
   if (!(aim > 0)) return null;
-  const w = wallAhead(S.r), res = RampModel.land(rampAt((aim - (fwCfg.GATE_OPEN || 70)) * CHUTE_TILT_PER_DEG).d, w ? w.dist : Infinity, w ? w.cosA : 1);
+  const col = (fw.status() || {}).targetOrange === false ? 'gr' : 'or';   // R2 releases the target colour
+  const w = wallAhead(S.r), res = RampModel.land(rampAt((aim - (fwCfg.GATE_OPEN || 70)) * CHUTE_TILT_PER_DEG).d, w ? w.dist : Infinity, w ? w.cosA : 1, ballR(col));
   return { x: Math.min(res.x, 400), slot: w ? res.slot : 0, tilt: (aim - (fwCfg.GATE_OPEN || 70)) * CHUTE_TILT_PER_DEG, near: !!w };
 }
 
@@ -2006,7 +2019,7 @@ const V3 = (() => {
   v.flight = (res, col, target) => {
     const r = S.r, h = r.h + (r.swing || 0), f = [Math.sin(h), -Math.cos(h)], up = Math.max(0, r.lift - LIFT_OFF);
     const at = (fx, y) => [r.x + f[0] * (RH + fx), y + up, r.y + f[1] * (RH + fx)];
-    const D = rampNow().d, top = [-40, D.lipH + D.drop + BR], lip = [D.over, D.lipH + BR];   // the chute as tilted now
+    const D = rampNow().d, rc = ballR(col), top = [-40, D.lipH + D.drop + rc], lip = [D.over, D.lipH + rc];   // the chute as tilted now
     const rollS = 2 * Math.hypot(lip[0] - top[0], top[1] - lip[1]) / Math.max(100, RampModel.exitSpeed(D));   // from rest to exit speed
     const pts = [];
     for (let i = 0; i <= 12; i++) { const u = (i / 12) ** 2; pts.push(at(top[0] + (lip[0] - top[0]) * u, top[1] + (lip[1] - top[1]) * u)); }
@@ -2016,11 +2029,12 @@ const V3 = (() => {
     while (flights.length > 24) flights.shift();
   };
   const ring = slot => { const t = RampModel.TIERS.find(t => t[3] === slot); return { half: BASE_HALF - (t[0] + t[1]) / 2, h: t[2] }; };
-  function ringPos(mi, k, i) {                          // k 0..2: Slot 1..3, 3: decorative tier
-    const m = MTN[mi], R = ring(k === 3 ? RampModel.DECOR : k + 1), [x, y] = ringPoint(m, R.half, i, k === 3 ? DECOR_CAP : SLOT_CAP[k]);
-    return [x, R.h + BR, y];
+  function ringPos(mi, k, i) {                          // k 0..2: Slot 1..3, 3: decorative tier; each ball its own size
+    const m = MTN[mi], R = ring(k === 3 ? RampModel.DECOR : k + 1), list = k === 3 ? m.decor : m.slots[k];
+    const [x, y] = ringPoint(m, R.half, ...ringIdx(list, i, k === 3 ? DECOR_LEN : SLOT_LEN[k]));
+    return [x, R.h + ballR(list[i]), y];
   }
-  const targetPos = t => t.b ? [t.b.x, BR, t.b.y] : ringPos(t.m, t.k, t.i);
+  const targetPos = t => t.b ? [t.b.x, ballR(t.b.c), t.b.y] : ringPos(t.m, t.k, t.i);
   const lerp3 = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u];
   function along(list, u) {                             // point at fraction u (0..1) of a list of evenly timed points
     const x = Math.max(0, Math.min(1, u)) * (list.length - 1), i = Math.min(list.length - 2, Math.floor(x));
@@ -2069,12 +2083,12 @@ const V3 = (() => {
       out.push([p[0], p[1], p[2], fl.col]); flyingNow++;
       if (fl.target.b) hideFloor.add(fl.target.b); else hideRing.add(fl.target.m + ':' + fl.target.k + ':' + fl.target.i);
     }
-    for (const b of S.balls) if (!hideFloor.has(b)) out.push([b.x, BR, b.y, b.c]);
+    for (const b of S.balls) if (!hideFloor.has(b)) out.push([b.x, ballR(b.c), b.y, b.c]);
     MTN.forEach((m, mi) => {
       m.slots.forEach((list, k) => list.forEach((c, i) => { if (!hideRing.has(mi + ':' + k + ':' + i)) out.push(ringPos(mi, k, i).concat(c)); }));
       m.decor.forEach((c, i) => { if (!hideRing.has(mi + ':3:' + i)) out.push(ringPos(mi, 3, i).concat(c)); });
     });
-    r.hopper.forEach((c, i) => local(-75 + (i % 4) * 50, -40 + Math.floor(i / 4) * 45 + 20, 165 + BR, c));
+    r.hopper.forEach((c, i) => local(-75 + (i % 4) * 50, -40 + Math.floor(i / 4) * 45 + 20, 165 + ballR(c), c));
     const P = robot.liftPath, L = (fwCfg && fwCfg.BALL_LIFT_MM) || 0;
     if (L) for (const b of r.belt) { const k = Math.min(1, Math.max(0, b.s / L)); local(0, P.z0 + (P.z1 - P.z0) * k, P.y0 + (P.y1 - P.y0) * k, b.c); }
     if (r.throat) { if (L) local(0, P.z1, P.y1, r.throat); else local(0, -RH + 30, 110, r.throat); }
@@ -2108,7 +2122,7 @@ const V3 = (() => {
     const n = { or: 0, gr: 0 }, m4 = new T.Matrix4();
     for (const [x, y, z, c] of ballList()) {
       if (n[c] >= BALL_MAX) continue;
-      m4.makeScale(BR, BR, BR).setPosition(x, y, z); balls[c].setMatrixAt(n[c]++, m4);
+      const rc = ballR(c); m4.makeScale(rc, rc, rc).setPosition(x, y, z); balls[c].setMatrixAt(n[c]++, m4);
     }
     ['or', 'gr'].forEach(c => { balls[c].count = n[c]; balls[c].instanceMatrix.needsUpdate = true; });
     drawTrails(S.clockMs / 1000);
@@ -2411,10 +2425,10 @@ function wallAhead(r) {
 }
 function dropOnMountain(m, col, k = 2) {
   if (k === RampModel.DECOR - 1) {                                 // decorative tier: stays there; when full, rolls down to Slot 1
-    if (m.decor.length < DECOR_CAP) { m.decor.push(col); return true; }
+    if (fits(m.decor, DECOR_LEN, col)) { m.decor.push(col); return true; }
     k = 0;
   }
-  for (; k >= 0; k--) if (m.slots[k].length < SLOT_CAP[k]) { m.slots[k].push(col); return true; }
+  for (; k >= 0; k--) if (fits(m.slots[k], SLOT_LEN[k], col)) { m.slots[k].push(col); return true; }
   return false;
 }
 function addFloorBall(x, y, vx, vy, col) { S.balls.push({x, y, vx, vy, c:col}); }
@@ -2518,7 +2532,7 @@ function outlet(col) {
   const r = S.r, f = fwd(r.h);
   if (r.gate <= 35) { if (liftMm()) r.belt.push({ c: col, s: liftMm() }); else spitOut(col); return; }
   const w = r.lift < LIFT_OFF ? wallAhead(r) : null;
-  const res = RampModel.land(rampNow().d, w ? w.dist : Infinity, w ? w.cosA : 1);   // the chute as tilted now
+  const res = RampModel.land(rampNow().d, w ? w.dist : Infinity, w ? w.cosA : 1, ballR(col));   // the chute as tilted now, this ball's size
   if (w && res.slot) {                                  // a slot or the decorative tier
     const m = w.m, n0 = m.slots.map(l => l.length).concat(m.decor.length);
     if (dropOnMountain(m, col, res.slot - 1)) {
@@ -2570,11 +2584,12 @@ function cgResize() {
   CG.start = new Int32Array(CG_N + 1); CG.fill = new Int32Array(CG_N + 1); CG.idx = CG.idx || new Int32Array(1024);
 }
 const cgCell = (x, y) => Math.max(0, Math.min(CG_W - 1, Math.floor(x / CG_CELL) + CG_O)) * CG_W + Math.max(0, Math.min(CG_W - 1, Math.floor(y / CG_CELL) + CG_O));
-function applyBallSize() {                         // FIELD.ballD -> ball radius, tier capacities, chute model, contact grid
-  BR = FIELD.ballD / 2;
-  const k = 40 / FIELD.ballD;
-  SLOT_CAP = SLOT_CAP_40.map(n => Math.max(1, Math.floor(n * k))); DECOR_CAP = Math.max(1, Math.floor(DECOR_CAP_40 * k));
-  RampModel.setBallR(BR); cgResize();
+function applyBallSize() {                         // FIELD.orD / grD -> ball radii, tier capacities, chute model, contact grid
+  BR_OR = FIELD.orD / 2; BR_GR = FIELD.grD / 2; BR = Math.max(BR_OR, BR_GR);
+  const cap = (len, d) => Math.max(1, Math.floor(len / d + 1e-9));
+  SLOT_CAP = SLOT_LEN.map(l => cap(l, FIELD.grD)); DECOR_CAP = cap(DECOR_LEN, FIELD.grD);
+  SLOT_CAP_OR = SLOT_LEN.map(l => cap(l, FIELD.orD)); DECOR_CAP_OR = cap(DECOR_LEN, FIELD.orD);
+  RampModel.setBallR(BR_GR); cgResize();
 }
 applyBallSize();
 function stepBalls(dt) {
@@ -2584,20 +2599,21 @@ function stepBalls(dt) {
     const b = B[i];
     b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= decay; b.vy *= decay;
     if (Math.hypot(b.vx, b.vy) < 4) b.vx = b.vy = 0;
-    if (b.x < BR) { b.x = BR; b.vx = Math.abs(b.vx) * .5; } if (b.x > F - BR) { b.x = F - BR; b.vx = -Math.abs(b.vx) * .5; }
-    if (b.y < BR) { b.y = BR; b.vy = Math.abs(b.vy) * .5; } if (b.y > F - BR) { b.y = F - BR; b.vy = -Math.abs(b.vy) * .5; }
+    const rb = ballR(b.c);
+    if (b.x < rb) { b.x = rb; b.vx = Math.abs(b.vx) * .5; } if (b.x > F - rb) { b.x = F - rb; b.vx = -Math.abs(b.vx) * .5; }
+    if (b.y < rb) { b.y = rb; b.vy = Math.abs(b.vy) * .5; } if (b.y > F - rb) { b.y = F - rb; b.vy = -Math.abs(b.vy) * .5; }
     for (const m of MTN) {
       const px = Math.max(m.x - 200, Math.min(m.x + 200, b.x)), py = Math.max(m.y - 200, Math.min(m.y + 200, b.y));
       const dx = b.x - px, dy = b.y - py, d = Math.hypot(dx, dy);
-      if (d < BR) {
+      if (d < rb) {
         if (d === 0) { b.y = m.y + (b.y < m.y ? -220 : 220); continue; }
         const nx = dx / d, ny = dy / d, vn = b.vx*nx + b.vy*ny;
-        b.x = px + nx * BR; b.y = py + ny * BR;
+        b.x = px + nx * rb; b.y = py + ny * rb;
         if (vn < 0) { b.vx -= 1.5 * vn * nx; b.vy -= 1.5 * vn * ny; }
       }
     }
     if (r.lift > 40) continue;
-    const [lf, lr] = local(r, b.x, b.y), E = RH + BR;
+    const [lf, lr] = local(r, b.x, b.y), E = RH + rb;
     if (Math.abs(lf) < E && Math.abs(lr) < E) {
       if (lf > RH - 30 && Math.abs(lr) < 70 && r.roller > 0.7 && canTakeIn() && r.hopper.length + r.belt.length < 12) {   // floor pickup needs a fast roller
         takeIn(b.c); B.splice(i, 1); continue;
@@ -2631,9 +2647,9 @@ function stepBalls(dt) {
       for (let q = CG.start[c], qe = CG.start[c + 1]; q < qe; q++) {
         const j = CG.idx[q];
         if (j <= i) continue;
-        const b = B[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
-        if (d >= 2 * BR || d === 0) continue;
-        const nx = dx / d, ny = dy / d, o = (2 * BR - d) / 2;
+        const b = B[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy), rr = ballR(a.c) + ballR(b.c);
+        if (d >= rr || d === 0) continue;
+        const nx = dx / d, ny = dy / d, o = (rr - d) / 2;
         a.x -= nx * o; a.y -= ny * o; b.x += nx * o; b.y += ny * o;
         const rv = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
         if (rv < 0) { const j2 = -0.8 * rv; a.vx -= j2 * nx; a.vy -= j2 * ny; b.vx += j2 * nx; b.vy += j2 * ny; }
@@ -2645,7 +2661,7 @@ function stepBalls(dt) {
 // ===================== scoring (rules B.4) =====================
 function scoreNow() {
   let fireOr = 0, fireGr = 0, slot = [0, 0, 0], orMtn = 0, flags = 0;
-  for (const b of S.balls) if (FIRE.some(z => inRect(z, b.x, b.y, BR))) b.c === 'or' ? fireOr++ : fireGr++;
+  for (const b of S.balls) if (FIRE.some(z => inRect(z, b.x, b.y, ballR(b.c)))) b.c === 'or' ? fireOr++ : fireGr++;
   for (const m of MTN) {
     m.slots.forEach((s, k) => s.forEach(c => c === 'gr' ? slot[k]++ : orMtn++));
     m.decor.forEach(c => { if (c === 'or') orMtn++; });          // decorative tier: green 0, orange -3 (rules V4)
@@ -2750,7 +2766,7 @@ function ringPoint(m, half, i, n) {
 }
 function drawBall(x, y, c) {
   cx.fillStyle = c === 'or' ? '#ff7a1a' : '#3cc24f';
-  cx.beginPath(); cx.arc(x, y, BR, 0, 7); cx.fill();
+  cx.beginPath(); cx.arc(x, y, ballR(c), 0, 7); cx.fill();
   cx.fillStyle = '#ffffff66'; cx.beginPath(); cx.arc(x - 6, y - 6, 6, 0, 7); cx.fill();
 }
 function drawFlag(x, y, s) {
@@ -2777,8 +2793,8 @@ function render() {
       cx.fillStyle = c; roundRect(m.x - s / 2, m.y - s / 2, s, s, s * 0.22); cx.fill();
     });
     cx.fillStyle = '#1b3a1d'; cx.beginPath(); cx.arc(m.x, m.y, 22.5, 0, 7); cx.fill();
-    [182, 112, 77].forEach((half, k) => m.slots[k].forEach((c, i) => { const [x, y] = ringPoint(m, half, i, SLOT_CAP[k]); drawBall(x, y, c); }));
-    m.decor.forEach((c, i) => { const [x, y] = ringPoint(m, 147, i, DECOR_CAP); drawBall(x, y, c); });
+    [182, 112, 77].forEach((half, k) => m.slots[k].forEach((c, i) => { const [x, y] = ringPoint(m, half, ...ringIdx(m.slots[k], i, SLOT_LEN[k])); drawBall(x, y, c); }));
+    m.decor.forEach((c, i) => { const [x, y] = ringPoint(m, 147, ...ringIdx(m.decor, i, DECOR_LEN)); drawBall(x, y, c); });
     if (m.flag) { cx.fillStyle = '#eee'; cx.fillRect(m.x - 3, m.y - 60, 6, 60); drawFlag(m.x + 40, m.y - 70, 0.9); }
   }
   for (const b of S.balls) drawBall(b.x, b.y, b.c);
@@ -2972,7 +2988,7 @@ function setUi() {
   const el = $('setMsg'); if (!el.classList.contains('err') && el.textContent !== t) el.textContent = t;   // an error stays until the next choice
   const name = P[s.profile] ? P[s.profile].name : '?';
   const sum = 'Cài đặt: P' + (s.profile ?? 0) + ' ' + name + ' · mục tiêu ' + (s.targetOrange === false ? 'Xanh' : 'Cam') + ' · ' + (s.sortAtIntake === false ? 'gom hết' : 'lọc màu') +
-    ' · sân ' + FIELD.orange + ' cam + ' + FIELD.green + ' xanh, bóng Ø' + FIELD.ballD + ' mm · ' + partsOnN + '/' + PARTS.length + ' linh kiện tuỳ chọn (đổi ở tab Cài đặt trận)';
+    ' · sân ' + FIELD.orange + ' cam + ' + FIELD.green + ' xanh, ' + (FIELD.orD === FIELD.grD ? 'bóng Ø' + FIELD.grD + ' mm' : 'cam Ø' + FIELD.orD + ' / xanh Ø' + FIELD.grD + ' mm') + ' · ' + partsOnN + '/' + PARTS.length + ' linh kiện tuỳ chọn (đổi ở tab Cài đặt trận)';
   if (sum !== setText) { setText = sum; $('matchSet').textContent = sum; }
 }
 $('setProfile').onclick = e => {
@@ -3175,15 +3191,18 @@ function recButton() {
 $('btnRec').onclick = () => { if (REC.on) recStop(); else recStart(); recButton(); };
 // field settings: show the saved values; Apply = save, resize the balls, reset the field
 function showField(msg) {
-  $('fsOrange').value = FIELD.orange; $('fsGreen').value = FIELD.green; $('fsBallD').value = FIELD.ballD;
-  $('fsInfo').textContent = (msg ? msg + ' ' : '') + 'Đang dùng: ' + FIELD.orange + ' cam, ' + FIELD.green + ' xanh (' + (FIELD.orange + FIELD.green) + ' bóng), Ø ' + FIELD.ballD +
-    ' mm. Sức chứa Slot 1/2/3: ' + SLOT_CAP.join(' / ') + ' bóng, bậc trang trí ' + DECOR_CAP + '.';
+  $('fsOrange').value = FIELD.orange; $('fsGreen').value = FIELD.green; $('fsOrD').value = FIELD.orD; $('fsGrD').value = FIELD.grD;
+  const same = FIELD.orD === FIELD.grD;
+  $('fsInfo').textContent = (msg ? msg + ' ' : '') + 'Đang dùng: ' + FIELD.orange + ' cam, ' + FIELD.green + ' xanh (' + (FIELD.orange + FIELD.green) + ' bóng), ' +
+    (same ? 'Ø ' + FIELD.grD + ' mm' : 'cam Ø ' + FIELD.orD + ' mm, xanh Ø ' + FIELD.grD + ' mm') +
+    '. Sức chứa Slot 1/2/3: ' + (same ? SLOT_CAP.join(' / ') + ' bóng, bậc trang trí ' + DECOR_CAP :
+      SLOT_CAP.join(' / ') + ' bóng xanh (' + SLOT_CAP_OR.join(' / ') + ' bóng cam), bậc trang trí ' + DECOR_CAP + ' xanh (' + DECOR_CAP_OR + ' cam); bóng lẫn hai cỡ: theo tổng đường kính') + '.';
 }
 function setField(d) {
   FIELD = clampField(d); try { localStorage.setItem('robot.field', JSON.stringify(FIELD)); } catch (e) {}
-  applyBallSize(); resetField(); log('field settings: ' + FIELD.orange + ' orange, ' + FIELD.green + ' green, ball ' + FIELD.ballD + ' mm');
+  applyBallSize(); resetField(); log('field settings: ' + FIELD.orange + ' orange, ' + FIELD.green + ' green, orange ball ' + FIELD.orD + ' mm, green ball ' + FIELD.grD + ' mm');
 }
-$('fsApply').onclick = () => { setField({ orange: $('fsOrange').value, green: $('fsGreen').value, ballD: $('fsBallD').value }); showField('Đã áp dụng, sân đã đặt lại.'); };
+$('fsApply').onclick = () => { setField({ orange: $('fsOrange').value, green: $('fsGreen').value, orD: $('fsOrD').value, grD: $('fsGrD').value }); showField('Đã áp dụng, sân đã đặt lại.'); };
 $('fsDefault').onclick = () => { setField(FIELD_DEFAULT); showField('Đã về mặc định, sân đã đặt lại.'); };
 showField();
 $('btnColour').onclick = () => { colourBroken = !colourBroken; $('btnColour').setAttribute('aria-pressed', colourBroken); $('btnColour').textContent = colourBroken ? 'Sửa cảm biến màu' : 'Hỏng cảm biến màu'; };
@@ -3462,7 +3481,7 @@ const aMtnSite = m => [m.x, m.y - 470];
 // points for the next k greens released on mountain m: Slot 3 first, then 2, then 1 (overflow), 0 when full
 function aGreenPts(m, k, skip = 0) {
   let pts = 0, n = 0;
-  for (let i = 2; i >= 0; i--) for (let free = SLOT_CAP[i] - m.slots[i].length; free > 0; free--, n++) if (n >= skip && n < skip + k) pts += SLOT_PTS[i];
+  for (let i = 2; i >= 0; i--) for (let free = Math.floor((SLOT_LEN[i] - usedLen(m.slots[i])) / (2 * BR_GR) + 1e-9); free > 0; free--, n++) if (n >= skip && n < skip + k) pts += SLOT_PTS[i];
   return pts;
 }
 // the hopper's delivery from (x, y): { pts, t } (greens to the mountain first, then oranges to a Fire Zone)
@@ -3768,12 +3787,14 @@ window.__sim = { step(sec) { for (let i = 0; i < sec * 240; i++) simStep(1 / 240
   clearBalls(x, y, r) { S.balls = S.balls.filter(b => Math.hypot(b.x - x, b.y - y) > r); },
   addBall(x, y, c) { addFloorBall(x, y, 0, 0, c); },   // a ball at rest on the floor ('or' / 'gr')
   emptyMountain(m) { MTN[m].slots = [[], [], []]; MTN[m].decor = []; },
+  dropOn(m, col, k) { return dropOnMountain(MTN[m], col, k); },   // a ball onto mountain m's tier k (0..2 slot, 3 decorative)
   // a ball released from the chute with the front face `dist` mm from mountain m (square on): where it lands
-  release(m, col, dist) { const res = RampModel.land(RAMP, dist); return res.slot ? dropOnMountain(MTN[m], col, res.slot - 1) && res.slot : 0; },
+  release(m, col, dist) { const res = RampModel.land(RAMP, dist, 1, ballR(col)); return res.slot ? dropOnMountain(MTN[m], col, res.slot - 1) && res.slot : 0; },
   auto(on) { if (on !== undefined) setAuto(!!on); return { on: AUTO.on, what: AUTO.what }; },   // "Tự chơi" autopilot
   autoLog: () => ({ segs: AUTO.segs.map(g => ({ act: g.act, t0: g.t0, t1: g.t1, pts: g.pts, balls: g.balls, or: g.or, gr: g.gr })), times: autoTimes(), away: AUTO.awayN }),   // its time log (away: push-away approaches made)
   autoTune(t, kind = 'sort') { if (t !== undefined) AUTO_TUNE_SET = t && Object.assign({}, t); return autoTuneOf(kind); },   // its plan numbers (tune.js)
-  field(d) { if (d) setField(Object.assign({}, FIELD, d)); return Object.assign({ slotCap: SLOT_CAP.slice(), decorCap: DECOR_CAP, ballR: BR }, FIELD); },   // field settings (Cài đặt sân)
+  field(d) { if (d) setField(Object.assign({}, FIELD, d.ballD !== undefined ? { orD: d.ballD, grD: d.ballD } : {}, d)); return Object.assign({ slotCap: SLOT_CAP.slice(), decorCap: DECOR_CAP,
+    slotCapOr: SLOT_CAP_OR.slice(), decorCapOr: DECOR_CAP_OR, ballR: BR, ballROr: BR_OR, ballRGr: BR_GR }, FIELD); },   // field settings (Cài đặt sân); ballD: both colours
   ramp(d) { if (d) { setRamp(Object.assign({}, RAMP, d)); renderRamp(); } return Object.assign({ minDist: rampMin }, RAMP); },   // outlet design
   robotHalf: RH,
   state: () => ({ phase: S.phase, phaseT: S.phaseT, clockMs: Math.round(S.clockMs),
