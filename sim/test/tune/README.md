@@ -65,6 +65,7 @@ Với quả bóng cách Fire Zone dưới 650 mm mà đường thẳng tới nó
 | `load` | Số bóng mỗi chuyến | 4–12 |
 | `flag` | 1: cắm cờ khi hết bóng để gom, 0: không cắm | 0 / 1 |
 | `away` | 1: tiếp cận đẩy ra xa Fire Zone (xem dưới) | 0 / 1 |
+| `purgeFirst` | 1: (gom mọi màu) xả bóng cam vào Fire Zone bằng L2 **trước**, rồi mới ra núi nhả bóng xanh; 0: núi trước, Fire Zone sau | 0 / 1 |
 
 ## Cách dò, và cách đọc kết quả
 
@@ -85,3 +86,12 @@ Cùng cách dò (24 cách xếp, 40 bộ số, kiểm tra trên 24 cách xếp m
 - Node và Edge chạy cùng mã nhưng là hai bản V8 khác nhau: vài giây đầu giống hệt, sau đó lệch vài mm (sai số dấu phẩy động) và vật lý bóng khuếch đại lên. Một seed vì vậy cho điểm khác nhau giữa `match.js` và `node sim/test/e2e/run.js auto`; trung bình trên nhiều cách xếp thì tương đương.
 - Đây là dò số cho **autopilot của trang mô phỏng**, không phải chương trình robot. Kết quả dùng để rút ra kế hoạch cho người lái (bao nhiêu bóng mỗi chuyến, khi nào đi leo), ghi vào `docs/strategy.md` sau khi thử trên sân thật.
 - Vật lý bóng của trang (bóng đẩy nhau, tốc độ nhổ bóng) là ước lượng: số tốt trong mô phỏng cần được xác nhận trên robot.
+
+## Dò lại với đường nâng bóng (2026-12-16)
+
+Đường nâng làm mỗi lần nhả bóng sai màu lâu hơn (0,3 s → 1,35 s): điểm Tự chơi giảm ≈ 51 điểm mỗi trận ở cả P1 và P2 so với không có đường nâng (12 cách xếp). Dò lại cùng cách trên (24 cách xếp, 40 bộ số, kiểm tra trên 24 cách xếp mới), có thêm `purgeFirst`:
+- **P1:** bộ tốt nhất (`climbAt` 148, `roundS` 70, `load` 9, `away` 1) +0,2 ± 11 trên cách xếp mới: không khác rõ, giữ số cũ.
+- **P2:** bộ tốt nhất −44 ± 22 trên cách xếp mới: kém hơn, giữ số cũ.
+
+**Xả bóng sai màu trước khi nhả bóng đúng (`purgeFirst`)?** Không nên, với P2 (gom mọi màu): chỉ bật `purgeFirst` thì −36 ± 21 điểm mỗi trận trên 24 cách xếp lúc dò và −58 ± 21 trên 16 cách xếp mới. Lý do: Fire Zone ở hai góc trên, núi ở giữa sân, nên đi Fire Zone trước rồi mới ra núi thêm một quãng đường mỗi chuyến. Bóng cam vào Fire Zone được +5 dù xả trước hay sau. Còn cái giá của bóng cam trong phễu lúc nhả ở núi nhỏ: cảm biến đọc nó rồi kéo về phễu trong `KEEP_MS` 0,25 s; đường nâng không làm chậm bước này vì cảm biến ở cổ trên. Gần cuối trận, bóng xanh (10–15 điểm ở núi) đáng giữ thời gian hơn bóng cam (5 điểm). Với P1 (gom cam, lọc màu ở miệng hút) phễu gần như chỉ có bóng cam, nên không có gì để xả. Thử: `--eval purgeFirst=1`.
+

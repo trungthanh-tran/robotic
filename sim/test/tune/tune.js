@@ -26,6 +26,7 @@ const FIXED_SPACE = {
   load: [4, 12, true],
   flag: [0, 1, true],
   away: [0, 1, true],
+  purgeFirst: [0, 1, true],
 };
 const RATE_SPACE = {
   margin: [2, 16, false],

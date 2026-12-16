@@ -2508,8 +2508,8 @@ $('btnUnplug').onclick = () => { unplugged = !unplugged; $('btnUnplug').setAttri
 //   (P1 -12 +- 14, P2 -49 +- 20, 2026-12-15): it pushes fewer greens in (P1 58 -> 51 a match) but fewer oranges
 //   too (12 -> 7), and the detours cost time. Off by default.
 const AUTO_TUNE_DEFAULT = {
-  sort: { plan: 'fixed', climbAt: 160, unloadS: 6, roundS: 62, load: 11, flag: 1, margin: 10, spitK: 1, pushK: 0, away: 0 },
-  all: { plan: 'fixed', climbAt: 165, unloadS: 21, roundS: 34, load: 11, flag: 0, margin: 10, spitK: 1, pushK: 0, away: 0 },
+  sort: { plan: 'fixed', climbAt: 160, unloadS: 6, roundS: 62, load: 11, flag: 1, margin: 10, spitK: 1, pushK: 0, away: 0, purgeFirst: 0 },
+  all: { plan: 'fixed', climbAt: 165, unloadS: 21, roundS: 34, load: 11, flag: 0, margin: 10, spitK: 1, pushK: 0, away: 0, purgeFirst: 0 },
 };
 let AUTO_TUNE_SET = null;                           // numbers set by __sim.autoTune (tune.js), over the defaults
 const autoTuneOf = kind => Object.assign({}, AUTO_TUNE_DEFAULT[kind], AUTO_TUNE_SET || {});
@@ -2835,6 +2835,7 @@ function* aRatePlan(T) {
   }
 }
 function* aDeliver(orange, nOr, nGr) {               // what the fixed plan does after a round
+  if (!orange && autoTuneOf('all').purgeFirst && nOr > 0) yield* aFireZone(BTN.L2);
   if (orange && nOr > 0) yield* aFireZone(BTN.R2);
   if (!orange && nGr > 0) yield* aMountain();
   if (!orange && aSt().nOrange > 0) yield* aFireZone(BTN.L2);
@@ -2852,6 +2853,9 @@ function* autoPlan() {
     aSay('gom bóng ' + (colour === 'or' ? 'cam' : colour === 'gr' ? 'xanh' : '(mọi màu)')); aAct('collect');
     const more = yield* aCollect(colour, T.load, Math.min(aT() + T.roundS, T.climbAt - T.unloadS));   // a part load is delivered too
     const s2 = aSt();
+    // purgeFirst: wrong colour out first (oranges into the Fire Zone with L2), so the mountain release feeds only
+    // greens and never pulls an orange back into the hopper (KEEP); otherwise the mountain first, then the purge
+    if (!orange && T.purgeFirst && s2.nOrange > 0 && aT() < T.climbAt) yield* aFireZone(BTN.L2);
     if (orange && s2.nOrange > 0) yield* aFireZone(BTN.R2);
     if (!orange && s2.nGreen > 0) yield* aMountain();
     if (!orange && aSt().nOrange > 0 && aT() < T.climbAt) yield* aFireZone(BTN.L2);
