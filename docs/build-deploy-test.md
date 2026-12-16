@@ -133,8 +133,12 @@ Trong tab **Trận đấu**, mở mục **Linh kiện của robot (bật/tắt c
 ### Thiết kế máng nhả (tab **Máng nhả**)
 Kéo các thanh trượt (độ cao mép máng, máng thò ra trước, độ dốc, bóng lăn từ cao bao nhiêu): hình nhìn ngang vẽ đường bay của bóng lên núi, bảng cho dải khoảng cách của từng Slot và đề xuất `APPROACH_TARGET_MM` / `APPROACH_SLOT2_MM` / `APPROACH_SLOT1_MM`. Nút **Áp dụng khoảng cách nhả vào chương trình** ghi ba số đó vào chương trình trong trang. Mọi lần nhả bóng trong trận đều dùng thiết kế đang chọn. Chi tiết: [layout.md](layout.md) mục 5.
 
-### Xem 3D (tab **Xem 3D**)
-Hình 3D của cùng trận đấu thay chỗ hình nhìn từ trên khi tab này mở. Kéo chuột để xoay, lăn chuột để phóng to / thu nhỏ; năm góc camera: **Toàn sân**, **Từ trên**, **Theo robot**, **Ngang robot** (thấp, bên hông robot), **Thanh leo**. Bóng nhả qua máng được vẽ bay: lăn xuống máng, bay theo đường tính ở tab **Máng nhả**, rồi lăn vào chỗ trên bậc núi, kèm vệt mờ của đường bay; điểm vẫn tính ngay lúc nhả, hình bay chỉ phát lại. Bàn phím và tay cầm vẫn lái robot. Chỉ để xem: vật lý vẫn tính trên mặt phẳng (bóng không nảy lên cao); độ cao núi, thanh leo và tường lấy từ luật và mô hình 3D sân. Thư viện three.js (r149, giấy phép MIT, `sim/vendor/`) nằm sẵn trong trang, không cần mạng, và chỉ chạy lần đầu mở tab. Cần trình duyệt có WebGL (Edge / Chrome bản mới).
+### Chơi 3D (tab **Xem 3D**)
+Tab này là một màn chơi đầy đủ: hình 3D của trận thay chỗ hình nhìn từ trên, bảng bên phải có đồng hồ, nút **Bắt đầu trận**, **Tự chơi**, **Tạm dừng**, **Đặt lại sân** (cùng nút với tab Trận đấu), bảng điểm chi tiết, phễu, màu mục tiêu, leo, tay cầm và màn hình robot. Trên sân 3D có đồng hồ, điểm và việc Tự chơi đang làm. Lái bằng bàn phím / tay cầm như tab Trận đấu (**G** bắt đầu trận, **P** tạm dừng).
+- Góc camera: **Lái xe** (sau robot, nhìn về phía trước), **Theo robot**, **Ngang robot** (thấp, bên hông robot), **Toàn sân**, **Từ trên**, **Thanh leo**. Phím **V**: góc tiếp theo. Kéo chuột để xoay, lăn chuột để phóng to / thu nhỏ.
+- **Toàn màn hình**: sân 3D chiếm cả màn hình, đồng hồ và điểm hiện trên sân; **Esc** để thoát.
+- Bóng nhả qua máng được vẽ bay: lăn xuống máng, bay theo đường tính ở tab **Máng nhả**, rồi lăn vào chỗ trên bậc núi, kèm vệt mờ của đường bay; điểm vẫn tính ngay lúc nhả, hình bay chỉ phát lại.
+- Vật lý vẫn tính trên mặt phẳng như hình nhìn từ trên (bóng không nảy lên cao); độ cao núi, thanh leo và tường lấy từ luật và mô hình 3D sân. Thư viện three.js (r149, giấy phép MIT, `sim/vendor/`) nằm sẵn trong trang, không cần mạng, và chỉ chạy lần đầu mở tab. Cần trình duyệt có WebGL (Edge / Chrome bản mới).
 
 ### Sửa chương trình ngay trong trang (tab **Mã robot**)
 - Ô lớn là chương trình robot (JavaScript, cùng tên với firmware C++). Sửa rồi bấm **Nạp vào robot** (Ctrl+S): robot khởi động lại với mã mới. Lỗi cú pháp hiện ngay dưới nút.

@@ -69,7 +69,18 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
 #knob{position:absolute;width:56px;height:56px;border-radius:50%;background:#ffffff55;left:37px;top:37px}
 .tbtns{display:grid;grid-template-columns:repeat(3,58px);gap:6px}.tbtns button:nth-child(13){grid-column:span 3}
 .tbtns button{height:48px;border-radius:10px;border:1px solid #ffffff40;background:#0b1238cc;color:#fff;font:700 12px "Be Vietnam Pro",sans-serif;touch-action:none}
-#cv[hidden],#cv3[hidden]{display:none}
+#cv[hidden],#cv3[hidden],#hud3[hidden]{display:none}
+.stage:fullscreen{background:var(--bg)}
+#hud3{position:absolute;inset:12px;pointer-events:none;color:#fff;text-shadow:0 1px 3px #000a}
+#hud3 .h3top{position:absolute;left:16px;top:12px;display:flex;align-items:baseline;gap:10px;background:#0b1238b3;border-radius:10px;padding:6px 14px}
+#hud3 .h3top b{font:800 34px/1 "Be Vietnam Pro",sans-serif;font-variant-numeric:tabular-nums}
+#hud3 .h3score{color:var(--yel);margin-left:12px}
+#hudWhat{position:absolute;left:16px;top:66px;max-width:60%;font-size:14px;background:#0b1238b3;border-radius:8px;padding:4px 10px}
+#hudWhat:empty{display:none}
+#hudCenter{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);font:800 40px "Be Vietnam Pro",sans-serif;background:#0b1238cc;border-radius:12px;padding:14px 28px;text-align:center}
+#hudCenter:empty{display:none}
+#hudCenter small{display:block;font:600 18px "Be Vietnam Pro",sans-serif;margin-top:6px}
+#hudHint{position:absolute;right:16px;top:14px;font-size:12px;color:#ffffffb0;background:#0b123899;border-radius:6px;padding:3px 8px}
 #cv3{cursor:grab;background:#0b1238}#cv3:active{cursor:grabbing}
 #v3Cams button[aria-pressed=true]{border-color:var(--yel);color:var(--yel)}
 @media (pointer:coarse){.touch{display:flex}}
@@ -83,6 +94,8 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
   <div class="stage" id="stage">
     <canvas id="cv" width="800" height="800" aria-label="Sân thi đấu, nhìn từ trên xuống"></canvas>
     <canvas id="cv3" hidden aria-label="Sân thi đấu, hình 3D: kéo để xoay, lăn chuột để phóng to"></canvas>
+    <div id="hud3" hidden aria-hidden="true"><div class="h3top"><b id="hudClock">3:00</b><span id="hudPhase"></span><b id="hudScore" class="h3score">0</b><span>điểm</span></div>
+      <div id="hudWhat"></div><div id="hudCenter"></div><div id="hudHint">V: đổi góc camera · P: tạm dừng · Esc: thoát toàn màn hình</div></div>
     <div class="touch" aria-hidden="true">
       <div id="stick"><div id="knob"></div></div>
       <div class="tbtns">
@@ -152,6 +165,7 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
           <li><kbd>← →</kbd> trượt dọc thanh khi leo</li>
           <li><kbd>C</kbd>+<kbd>Enter</kbd> giữ 2 s: đặt lại trận (SELECT+START)</li>
           <li><kbd>P</kbd> tạm dừng, <kbd>R</kbd> đặt lại sân</li>
+          <li><kbd>V</kbd> tab Xem 3D: đổi góc camera</li>
         </ul>
       </details>
       <p class="msg">Bạn chơi một mình bên Đỏ: thanh leo của bạn có vạch đỏ (bên trái), Khu nạp bóng ở góc dưới bên trái. Human Player nhặt bóng bạn thả trong Khu xuất phát đỏ và nạp lại cho bạn bóng đúng màu mục tiêu. Sân theo Hình 1 của luật; vị trí chỉ gần đúng.</p>
@@ -167,17 +181,35 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
     </section>
     <section class="tab" id="p-3d">
       <div class="clock"><b id="clock3">3:00</b><span class="phase" id="phase3"></span></div>
-      <div class="score"><b id="score3">0</b><span class="phase">điểm trận</span></div>
+      <div class="row" id="v3Btns">
+        <button class="b go" data-proxy="btnStart">Bắt đầu trận</button>
+        <button class="b" data-proxy="btnAuto" aria-pressed="false">Tự chơi</button>
+        <button class="b" data-proxy="btnPause">Tạm dừng</button>
+        <button class="b" data-proxy="btnReset">Đặt lại sân</button>
+        <button class="b" id="v3Full" title="Sân 3D chiếm cả màn hình, điểm và đồng hồ hiện trên sân. Esc để thoát">Toàn màn hình</button>
+      </div>
+      <p class="msg" id="autoWhat3" aria-live="polite"></p>
+      <div class="score"><b id="score3">0</b><span class="phase">điểm trận <span id="formula3"></span></span></div>
+      <table><tbody id="bd3"></tbody></table>
+      <div class="chips">
+        <div class="chip"><small>Phễu: thực tế · robot đếm</small><span id="hop3">0</span></div>
+        <div class="chip"><small>Màu mục tiêu</small><span id="tgt3"></span></div>
+        <div class="chip"><small>Leo</small><span id="clb3">tắt</span></div>
+        <div class="chip"><small>Tay cầm</small><span id="pad3">bàn phím</span></div>
+        <div class="chip oled"><small>Màn hình robot (HAS_DISPLAY)</small><pre id="oled3"></pre></div>
+      </div>
+      <div><span class="phase">Góc camera (phím <kbd>V</kbd>: góc tiếp theo)</span>
       <div class="row" id="v3Cams">
-        <button class="b" data-cam="overview" aria-pressed="true">Toàn sân</button>
-        <button class="b" data-cam="top" aria-pressed="false">Từ trên</button>
+        <button class="b" data-cam="drive" aria-pressed="false" title="Sát sau robot, thấp: lái như ngồi sau robot">Lái xe</button>
         <button class="b" data-cam="follow" aria-pressed="false">Theo robot</button>
         <button class="b" data-cam="side" aria-pressed="false" title="Camera thấp bên hông robot: xem bóng bay từ máng lên núi">Ngang robot</button>
+        <button class="b" data-cam="overview" aria-pressed="true">Toàn sân</button>
+        <button class="b" data-cam="top" aria-pressed="false">Từ trên</button>
         <button class="b" data-cam="bar" aria-pressed="false">Thanh leo</button>
-      </div>
-      <p class="msg" id="v3Msg">Kéo chuột trên sân để xoay, lăn chuột để phóng to / thu nhỏ. Bàn phím và tay cầm vẫn lái robot như ở tab Trận đấu (nút Bắt đầu, Tự chơi… ở tab đó).</p>
-      <p class="msg">Bóng nhả qua máng được vẽ bay trong 3D: lăn xuống máng, bay theo đường tính ở tab Máng nhả, rồi lăn vào chỗ trên bậc núi (vệt mờ là đường bay). Điểm được tính ngay lúc nhả, hình bay chỉ phát lại. Xem rõ nhất với góc <b>Ngang robot</b>.</p>
-      <p class="msg">Hình 3D chỉ để xem, cùng một trận với hình nhìn từ trên. Vật lý vẫn tính trên mặt phẳng: bóng lăn trên sàn, không nảy lên cao. Độ cao lấy từ luật và mô hình 3D sân: bậc núi 15 / 50 / 95 / 130 / 160 mm, thanh leo ≈ 655 mm, tường ≈ 300 mm. Robot vẽ theo thiết kế ở tab Máng nhả (phễu cao, máng), tay cờ, cột leo; khi treo, robot được nâng theo tời.</p>
+      </div></div>
+      <p class="msg" id="v3Msg">Chơi cả trận ở đây: <kbd>G</kbd> hoặc <b>Bắt đầu trận</b>, lái bằng bàn phím / tay cầm như tab Trận đấu (danh sách phím ở tab đó). Kéo chuột trên sân để xoay camera, lăn chuột để phóng to / thu nhỏ.</p>
+      <p class="msg">Bóng nhả qua máng được vẽ bay: lăn xuống máng, bay theo đường tính ở tab Máng nhả, rồi lăn vào chỗ trên bậc núi (vệt mờ là đường bay). Điểm được tính ngay lúc nhả, hình bay chỉ phát lại. Xem rõ nhất với góc <b>Ngang robot</b>.</p>
+      <p class="msg">Vật lý vẫn tính trên mặt phẳng, giống hình nhìn từ trên: bóng lăn trên sàn, không nảy lên cao. Độ cao lấy từ luật và mô hình 3D sân: bậc núi 15 / 50 / 95 / 130 / 160 mm, thanh leo ≈ 655 mm, tường ≈ 300 mm.</p>
     </section>
     <section class="tab" id="p-code">
       <p class="msg">Đây là chương trình của robot: cùng logic và cùng tên tính năng như firmware Arduino (<code>src/features/…</code>), viết bằng JavaScript. Sửa rồi bấm <b>Nạp</b> (<kbd>Ctrl</kbd>+<kbd>S</kbd>): robot khởi động lại với mã mới ngay. Cài đặt robot (<code>cfg</code>) giữ tiếng Anh như trong <code>config.h</code>.</p>
@@ -1590,11 +1622,13 @@ const V3 = (() => {
   const BASE_HALF = 205;                                  // mountain base half-width (3D model)
   const BAR_Y = 655, WALL_H = 300, POST_H = 690, MAST_H = 700;
   const TIER_COL = ['#e9b949', '#c9d45a', '#8fc24a', '#5aa63c', '#2f7d32'];
-  const PRESETS = {                                       // az: around the target, 0 = from the driver side; el: up
-    overview: { az: 0, el: 0.85, dist: 3800, t: [1200, 0, 1250] },
-    top: { az: 0, el: 1.53, dist: 3700, t: [1200, 0, 1200] },
+  // t: fixed target (null: on the robot, turning with it; dAz: angle from behind it, ahead: look this far in front)
+  const PRESETS = {                                       // in the order of the buttons (V steps through them); az: around the target, 0 = from the driver side; el: up
+    drive: { az: 0, el: 0.36, dist: 1700, t: null, ahead: 650 },        // behind the robot, low, looking ahead: driving
     follow: { az: 0, el: 0.55, dist: 1250, t: null },
     side: { az: 0, el: 0.22, dist: 1000, t: null, dAz: Math.PI / 2 },   // beside the robot, low: watch a release fly
+    overview: { az: 0, el: 0.85, dist: 3800, t: [1200, 0, 1250] },
+    top: { az: 0, el: 1.53, dist: 3700, t: [1200, 0, 1200] },
     bar: { az: Math.PI / 4, el: 0.32, dist: 1700, t: [430, 450, 430] },
   };
   const v = { on: false, state: 'off', mode: 'overview', frames: 0 };
@@ -1847,7 +1881,11 @@ const V3 = (() => {
   }
   function placeCamera() {
     let t = orb.t, az = orb.az;
-    if (!PRESETS[v.mode].t) { const r = S.r; t = [r.x, 200 + Math.max(0, r.lift - LIFT_OFF), r.y]; az = -r.h + orb.dAz; }   // follow, side
+    const p = PRESETS[v.mode];
+    if (!p.t) {                                           // drive, follow, side: on the robot
+      const r = S.r, ah = p.ahead || 0;
+      t = [r.x + Math.sin(r.h) * ah, 200 + Math.max(0, r.lift - LIFT_OFF), r.y - Math.cos(r.h) * ah]; az = -r.h + orb.dAz;
+    }
     const ce = Math.cos(orb.el);
     cam.position.set(t[0] + orb.dist * ce * Math.sin(az), t[1] + orb.dist * Math.sin(orb.el), t[2] + orb.dist * ce * Math.cos(az));
     cam.lookAt(t[0], t[1], t[2]);
@@ -1882,6 +1920,7 @@ const V3 = (() => {
     build(); wire(); preset('overview');
     v.state = 'ok'; return true;
   }
+  v.nextCam = () => { const k = Object.keys(PRESETS); preset(k[(k.indexOf(v.mode) + 1) % k.length]); };
   v.fit = (w, h) => {
     if (!cvs) cvs = document.getElementById('cv3');
     cvs.style.width = w + 'px'; cvs.style.height = h + 'px';
@@ -1891,6 +1930,7 @@ const V3 = (() => {
   v.show = on => {
     v.on = on;
     document.getElementById('cv').hidden = on; document.getElementById('cv3').hidden = !on;
+    document.getElementById('hud3').hidden = !on;           // heads-up display on the 3D field (clock, score, autopilot)
     if (on && v.state === 'off' && !init()) {
       document.getElementById('v3Msg').textContent = v.state === 'nogl'
         ? 'Trình duyệt này không mở được WebGL nên không vẽ được 3D. Thử bật tăng tốc phần cứng, hoặc dùng Edge / Chrome bản mới.'
@@ -1902,7 +1942,6 @@ const V3 = (() => {
   v.frame = () => {
     if (!v.on || v.state !== 'ok') return;
     update(); placeCamera(); ren.render(scene, cam); v.frames++;
-    for (const id of ['clock', 'phase', 'score']) document.getElementById(id + '3').textContent = document.getElementById(id).textContent;
   };
   v.stats = () => ({ state: v.state, frames: v.frames, mode: v.mode, balls: balls.or ? balls.or.count + balls.gr.count : 0, flights: flightsTotal, flying: flyingNow });
   return v;
@@ -2021,6 +2060,7 @@ addEventListener('keydown', e => {
   if (k === 'p') { togglePause(); return; }
   if (k === 'r') { resetField(); return; }
   if (k === 'g' && S.phase === 'ready') startMatch();
+  if (k === 'v' && V3.on) { V3.nextCam(); return; }      // 3D tab: next camera angle
   keys.add(k === ' ' ? 'space' : k);
   if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'enter'].includes(k) || k === ' ') e.preventDefault();
 });
@@ -2515,6 +2555,20 @@ function hud() {
       (st.approachOnLine ? ' (theo vạch)' : st.approachSlot ? ' (Slot ' + st.approachSlot + ')' : '') : '');
   $('hp').textContent = S.hpStock.or + ' cam · ' + S.hpStock.gr + ' xanh';
   $('oled').textContent = oled.map(l => l.padEnd(21)).join(String.fromCharCode(10));
+  if (V3.on) hud3();
+}
+// the 3D tab is a full play screen: its panel copies the match panel, and a heads-up display sits on the 3D field
+function hud3() {
+  for (const id of ['clock', 'phase', 'score', 'formula', 'hop', 'tgt', 'clb', 'pad', 'oled', 'autoWhat']) $(id + '3').textContent = $(id).textContent;
+  $('bd3').innerHTML = $('bd').innerHTML;
+  document.querySelectorAll('#v3Btns [data-proxy]').forEach(b => {
+    const o = $(b.dataset.proxy); b.textContent = o.textContent;
+    if (o.hasAttribute('aria-pressed')) b.setAttribute('aria-pressed', o.getAttribute('aria-pressed'));
+  });
+  $('hudClock').textContent = $('clock').textContent; $('hudPhase').textContent = $('phase').textContent;
+  $('hudScore').textContent = $('score').textContent; $('hudWhat').textContent = $('autoWhat').textContent;
+  const center = S.paused ? 'Tạm dừng<small>Bấm P để tiếp tục</small>' : S.phase === 'ready' ? 'Bấm Bắt đầu<small>Phím G, hoặc nút Bắt đầu trận</small>' : '';
+  if ($('hudCenter').innerHTML !== center) $('hudCenter').innerHTML = center;
 }
 
 // ===================== touch controls =====================
@@ -2596,6 +2650,15 @@ $('btnDefault').onclick = () => { undoSrc = codeEl.value; $('btnUndo').disabled 
   ['match', 'code', 'ramp', '3d'].forEach(o => { $('t-' + o).setAttribute('aria-selected', o === n); $('p-' + o).classList.toggle('on', o === n); });
 });
 $('btnBrownout').onclick = brownout;
+// 3D tab: its buttons press the match tab's own (same handlers, same state); full screen shows the 3D field with the HUD
+document.querySelectorAll('#v3Btns [data-proxy]').forEach(b => { b.onclick = () => $(b.dataset.proxy).click(); });
+$('v3Full').onclick = () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else if ($('stage').requestFullscreen) $('stage').requestFullscreen().catch(() => {});
+};
+if (document.addEventListener) document.addEventListener('fullscreenchange', () => {
+  $('v3Full').textContent = document.fullscreenElement ? 'Thoát toàn màn hình' : 'Toàn màn hình'; fit();
+});
 { const mb = $('btnMenu');                              // hold to keep the board button pressed
   mb.addEventListener('pointerdown', e => { e.preventDefault(); menuHeld = true; });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => mb.addEventListener(ev, () => { menuHeld = false; })); }

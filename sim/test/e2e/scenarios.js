@@ -387,12 +387,26 @@ module.exports = {
         E.check('3D scene drawn with every ball on the field', s.frames > 10 && s.balls >= 250, JSON.stringify(s));
         E.stick(0, 0.6, 0); E.wait(2); E.stick(0, 0, 0);
         const f0 = s.frames;
-        for (const c of ['top', 'follow', 'side', 'bar', 'overview']) {
+        for (const c of ['top', 'drive', 'follow', 'side', 'bar', 'overview']) {
           document.querySelector('#v3Cams [data-cam=' + c + ']').click(); E.wait(0.3);
           E.check('camera preset ' + c, window.__sim.view3d().mode === c);
         }
         s = window.__sim.view3d();
         E.check('3D keeps drawing while the robot drives', s.frames > f0, JSON.stringify(s));
+        // a full play screen: the panel copies the match panel, a HUD sits on the field, V changes the camera,
+        // the tab's buttons press the match tab's own
+        const $ = id => document.getElementById(id);
+        E.check('3D tab shows the score, breakdown and clock of the match tab', $('score3').textContent === $('score').textContent &&
+          $('bd3').rows.length === $('bd').rows.length && $('bd3').rows.length > 3 && $('clock3').textContent === $('clock').textContent, $('score3').textContent + ' / ' + $('score').textContent);
+        E.check('HUD on the 3D field: clock and score', shown($('hud3')) && $('hudScore').textContent === $('score').textContent && $('hudClock').textContent === $('clock').textContent);
+        const key = k => { dispatchEvent(new KeyboardEvent('keydown', { key: k })); dispatchEvent(new KeyboardEvent('keyup', { key: k })); };
+        key('v'); E.wait(0.1);
+        E.check('V: next camera angle (overview -> top)', window.__sim.view3d().mode === 'top', window.__sim.view3d().mode);
+        key('v'); key('v'); key('v'); E.wait(0.1);                       // top -> bar -> drive -> follow (wraps round)
+        E.check('V wraps round the camera list', window.__sim.view3d().mode === 'follow', window.__sim.view3d().mode);
+        const pb = document.querySelector('#v3Btns [data-proxy=btnPause]'), p0 = $('btnPause').textContent;
+        pb.click(); const p1 = $('btnPause').textContent; pb.click();       // twice in one go: the pilot keeps the page paused
+        E.check('3D tab pause button presses the match tab pause', p1 !== p0 && $('btnPause').textContent === p0, p0 + ' -> ' + p1);
         // a release from the chute flies in 3D: the ball is drawn in the air, then joins the floor
         E.collect({ colour: 'gr', count: 2, until: E.t() + 20 });
         const n0 = window.__sim.view3d().flights, before = E.st().status.hopper;

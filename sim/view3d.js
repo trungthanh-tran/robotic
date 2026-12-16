@@ -8,11 +8,13 @@ const V3 = (() => {
   const BASE_HALF = 205;                                  // mountain base half-width (3D model)
   const BAR_Y = 655, WALL_H = 300, POST_H = 690, MAST_H = 700;
   const TIER_COL = ['#e9b949', '#c9d45a', '#8fc24a', '#5aa63c', '#2f7d32'];
-  const PRESETS = {                                       // az: around the target, 0 = from the driver side; el: up
-    overview: { az: 0, el: 0.85, dist: 3800, t: [1200, 0, 1250] },
-    top: { az: 0, el: 1.53, dist: 3700, t: [1200, 0, 1200] },
+  // t: fixed target (null: on the robot, turning with it; dAz: angle from behind it, ahead: look this far in front)
+  const PRESETS = {                                       // in the order of the buttons (V steps through them); az: around the target, 0 = from the driver side; el: up
+    drive: { az: 0, el: 0.36, dist: 1700, t: null, ahead: 650 },        // behind the robot, low, looking ahead: driving
     follow: { az: 0, el: 0.55, dist: 1250, t: null },
     side: { az: 0, el: 0.22, dist: 1000, t: null, dAz: Math.PI / 2 },   // beside the robot, low: watch a release fly
+    overview: { az: 0, el: 0.85, dist: 3800, t: [1200, 0, 1250] },
+    top: { az: 0, el: 1.53, dist: 3700, t: [1200, 0, 1200] },
     bar: { az: Math.PI / 4, el: 0.32, dist: 1700, t: [430, 450, 430] },
   };
   const v = { on: false, state: 'off', mode: 'overview', frames: 0 };
@@ -265,7 +267,11 @@ const V3 = (() => {
   }
   function placeCamera() {
     let t = orb.t, az = orb.az;
-    if (!PRESETS[v.mode].t) { const r = S.r; t = [r.x, 200 + Math.max(0, r.lift - LIFT_OFF), r.y]; az = -r.h + orb.dAz; }   // follow, side
+    const p = PRESETS[v.mode];
+    if (!p.t) {                                           // drive, follow, side: on the robot
+      const r = S.r, ah = p.ahead || 0;
+      t = [r.x + Math.sin(r.h) * ah, 200 + Math.max(0, r.lift - LIFT_OFF), r.y - Math.cos(r.h) * ah]; az = -r.h + orb.dAz;
+    }
     const ce = Math.cos(orb.el);
     cam.position.set(t[0] + orb.dist * ce * Math.sin(az), t[1] + orb.dist * Math.sin(orb.el), t[2] + orb.dist * ce * Math.cos(az));
     cam.lookAt(t[0], t[1], t[2]);
@@ -300,6 +306,7 @@ const V3 = (() => {
     build(); wire(); preset('overview');
     v.state = 'ok'; return true;
   }
+  v.nextCam = () => { const k = Object.keys(PRESETS); preset(k[(k.indexOf(v.mode) + 1) % k.length]); };
   v.fit = (w, h) => {
     if (!cvs) cvs = document.getElementById('cv3');
     cvs.style.width = w + 'px'; cvs.style.height = h + 'px';
@@ -309,6 +316,7 @@ const V3 = (() => {
   v.show = on => {
     v.on = on;
     document.getElementById('cv').hidden = on; document.getElementById('cv3').hidden = !on;
+    document.getElementById('hud3').hidden = !on;           // heads-up display on the 3D field (clock, score, autopilot)
     if (on && v.state === 'off' && !init()) {
       document.getElementById('v3Msg').textContent = v.state === 'nogl'
         ? 'Trình duyệt này không mở được WebGL nên không vẽ được 3D. Thử bật tăng tốc phần cứng, hoặc dùng Edge / Chrome bản mới.'
@@ -320,7 +328,6 @@ const V3 = (() => {
   v.frame = () => {
     if (!v.on || v.state !== 'ok') return;
     update(); placeCamera(); ren.render(scene, cam); v.frames++;
-    for (const id of ['clock', 'phase', 'score']) document.getElementById(id + '3').textContent = document.getElementById(id).textContent;
   };
   v.stats = () => ({ state: v.state, frames: v.frames, mode: v.mode, balls: balls.or ? balls.or.count + balls.gr.count : 0, flights: flightsTotal, flying: flyingNow });
   return v;
