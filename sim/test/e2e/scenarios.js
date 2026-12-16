@@ -313,7 +313,7 @@ module.exports = {
       E.check('autopilot on', window.__sim.auto().on);
       E.waitUntil(130);
       const mid = E.st().score;
-      E.check('autopilot scored oranges in the Fire Zone', mid.pts > pts0, 'points ' + pts0 + ' -> ' + mid.pts);
+      E.check('autopilot scored oranges in the Fire Zone', mid.fireOr > or0 + 5, 'oranges in the Fire Zones ' + or0 + ' -> ' + mid.fireOr + ' (field points ' + pts0 + ' -> ' + mid.pts + ')');
       E.waitUntil(185);
       const s = E.st();
       E.check('autopilot climbed into Water', s.score.climbTxt === 'vùng Nước', s.score.climbTxt);
@@ -334,6 +334,42 @@ module.exports = {
       E.check('no orange on a mountain', mid.score.orMtn === 0, mid.score.orMtn + ' oranges');
       E.waitUntil(185);
       E.check('autopilot climbed into Water', E.st().score.climbTxt === 'vùng Nước', E.st().score.climbTxt);
+    },
+  },
+  // P2 autopilot on a robot with neither the distance sensor nor the line sensors: R3 cannot work, so the page
+  // stands at the Slot 3 release distance by eye and holds R2 (as a driver would)
+  autogreen_nosensor: {
+    seed: 23, profile: 2, patch: [['HAS_DISTANCE: true', 'HAS_DISTANCE: false']],   // the line sensors are off in the simulator's program already
+    run(E) {
+      E.click('btnAuto');
+      E.waitUntil(130);
+      const mid = E.st();
+      E.check('no sensor for R3: autopilot still put greens on a mountain (R2 by eye)', mid.score.slot.reduce((a, b) => a + b, 0) > 0, 'slots ' + mid.score.slot.join('/'));
+      E.check('no orange on a mountain', mid.score.orMtn === 0, mid.score.orMtn + ' oranges');
+      E.waitUntil(185);
+    },
+  },
+  // Robot underside (tab Cài đặt trận, docs/layout.md section 6): driving up past the corner of a mountain's bottom tier,
+  // pushing a little into it. The old rectangular body catches on the corner and stays there; the chamfered body
+  // with the skirt and corner rollers slides off the corner and carries on along the side.
+  basecorner: {
+    seed: 11, profile: 0,
+    run(E) {
+      E.tap('R1'); E.tap('R1');                         // first input at once; intake off again
+      const sim = window.__sim, R = () => E.st().robot;
+      function run(kind) {
+        sim.base(kind); E.wait(0.1);
+        sim.place(820 - 210 - 140 + 25, 817 + 210 + 140 + 40, 0); sim.clearBalls(700, 900, 500);   // below mountain 0, overlapping its left edge by 25 mm
+        let snag = 0;
+        E.stick(0.3, 0.8, 0);
+        for (let i = 0; i < 150; i++) { E.tick(); if (sim.base().snag) snag++; }   // 3 s
+        E.stick(0, 0, 0); E.wait(0.6);
+        return { y: R().y, x: R().x, snag };
+      }
+      const sq = run('square'), ch = run('chamfer');
+      E.check('rectangular body: caught on the tier corner (made < 150 mm, stuck most of the time)', sq.y > 1180 - 150 && sq.snag > 60, JSON.stringify(sq));
+      E.check('chamfered body with skirt and rollers: slides off the corner and drives on past it', ch.y < 817 - 210 - 140 && ch.snag < 5, JSON.stringify(ch));   // past the mountain's top edge (then it strafes on, as asked)
+      E.check('the setting shows the design in use', document.querySelector('#setBase [data-v=chamfer]').getAttribute('aria-pressed') === 'true');
     },
   },
   manual: {

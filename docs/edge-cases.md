@@ -72,6 +72,14 @@ Cột "Kiểm chứng":
 | Board khởi động lại khi đang treo | Robot nhớ là đang treo (bản ghi EEPROM): chế độ leo bật lại, bánh vẫn khoá. Cóc giữ robot. Xem dòng "Board khởi động lại khi robot đang treo" ở mục Trận đấu. | Test |
 | Hết 3:00 khi đang treo | Tắt tời và động cơ trượt. Cóc cơ khí giữ robot. | Test (phần code) |
 
+## Chạy sát núi (đáy robot)
+
+| Tình huống | Robot làm gì | Kiểm chứng |
+|---|---|---|
+| Góc robot chạm góc vuông của bậc dưới cùng khi đi men theo núi | Đáy vát góc + váy chắn + con lăn góc ([layout.md](layout.md) mục 6): mặt vát / con lăn đẩy robot trượt khỏi góc, robot đi tiếp. Thân chữ nhật cũ thì bị ghì lại, phải lùi ra. | Mô phỏng (`basecorner`); robot thật: chưa |
+| Đi qua khe giữa hai núi (≈ 330 mm) khi đang xoay chéo | Robot chéo 45° rộng ≈ 340 mm (thân vuông ≈ 400 mm) nên bị kẹt giữa hai núi. Tự chơi giữ robot thẳng theo làn khi đi giữa các núi; người lái phải xoay thẳng trước khi vào khe. | Mô phỏng (Tự chơi) |
+| Bánh chạm mép bậc 15 mm | Không xảy ra với váy chắn: mép dưới váy (5 mm) chạm mặt đứng của bậc trước bánh, robot không leo lên bậc. | Chưa (robot thật) |
+
 ## Tự tới núi (giữ R3, `HAS_DISTANCE`)
 
 | Tình huống | Robot làm gì | Kiểm chứng |

@@ -143,6 +143,25 @@ const V3 = (() => {
       w.rotation.z = Math.PI / 2; w.position.set(sx * (RH - 15), 40, sz * (RH - 50)); w.castShadow = true; g.add(w);
     });
     robot.body = box(RH * 2, 90, RH * 2, '#e53935', 0, 90, 0, g);
+    // underside design (Cài đặt trận, docs/layout.md section 6): corners cut at 45 deg, a low skirt (5-35 mm above the
+    // floor) all round, a free roller in each cut corner. The square body is the old one.
+    {
+      const c = 40, a = RH, b = RH - c, sh = new T.Shape();
+      [[b, -a], [a, -b], [a, b], [b, a], [-b, a], [-a, b], [-a, -b], [-b, -a]].forEach(([x, z], i) => i ? sh.lineTo(x, z) : sh.moveTo(x, z));
+      const bodyMat = new T.MeshLambertMaterial({ color: '#e53935' });
+      const oct = new T.Mesh(new T.ExtrudeGeometry(sh, { depth: 90, bevelEnabled: false }), bodyMat);
+      oct.rotation.x = Math.PI / 2; oct.position.y = 135; oct.castShadow = true; g.add(oct);
+      const skirtG = new T.Group(); g.add(skirtG);
+      const ring = new T.Shape(); [[b, -a], [a, -b], [a, b], [b, a], [-b, a], [-a, b], [-a, -b], [-b, -a]].forEach(([x, z], i) => i ? ring.lineTo(x, z) : ring.moveTo(x, z));
+      const hole = new T.Path(); [[b - 3, -a + 3], [a - 3, -b + 3], [a - 3, b - 3], [b - 3, a - 3], [-b + 3, a - 3], [-a + 3, b - 3], [-a + 3, -b + 3], [-b + 3, -a + 3]].forEach(([x, z], i) => i ? hole.lineTo(x, z) : hole.moveTo(x, z));
+      ring.holes.push(hole);
+      const skirt = new T.Mesh(new T.ExtrudeGeometry(ring, { depth: 30, bevelEnabled: false }), mat('#3a3f4b'));
+      skirt.rotation.x = Math.PI / 2; skirt.position.y = 35; skirtG.add(skirt);
+      const k = (a + b) / 2 - 6;                                                // roller in the middle of each cut, standing 2 mm proud
+      [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(([sx, sz]) => rod([sx * k, 5, sz * k], [sx * k, 38, sz * k], 13, '#f6b81a', skirtG));
+      robot.octBody = oct; robot.skirt = skirtG; robot.squareBody = robot.body;
+      robot.body = oct;                                                          // the drag-and-drop glow uses the shape shown
+    }
     box(RH * 2 - 44, 6, RH * 2 - 44, '#23262f', 0, 138, 0, g);
     robot.hopper = box(220, 80, 210, new T.MeshLambertMaterial({ color: '#b7c3e0', transparent: true, opacity: 0.28 }), 0, 180, 15, g);
     robot.roller = rod([-70, 30, -RH - 8], [70, 30, -RH - 8], 24, '#555a66', g);
@@ -343,6 +362,7 @@ const V3 = (() => {
     robot.armPivot.rotation.x = (r.armDeg - 90) * Math.PI / 180;
     robot.flag.visible = r.flag === 'robot';
     if (rampNow().key !== rampKey) buildChute();
+    { const ch = BASE_DESIGNS[BASE_KIND].cut > 0; robot.octBody.visible = robot.skirt.visible = ch; robot.squareBody.visible = !ch; robot.body = ch ? robot.octBody : robot.squareBody; }
     // chute aim (HAS_CHUTE_TILT): a ring where a ball would land now, in the colour of the slot it would reach
     if (!robot.aimRing) {
       robot.aimRing = new T.Mesh(new T.RingGeometry(BR - 2, BR + 6, 32), new T.MeshBasicMaterial({ color: '#8b93a7', transparent: true, opacity: 0.9, side: T.DoubleSide, depthTest: false }));

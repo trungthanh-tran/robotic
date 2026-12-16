@@ -45,6 +45,8 @@ cuối, kèm file JSON chi tiết từng trận) và không sửa gì trong repo
 | `view3d` | P2 | Sân 3D ngay khi mở trang: thư viện 3D nạp được, không còn hình nhìn từ trên và tab Xem 3D, vẽ đủ bóng trên sân, 6 góc camera, phím V đổi góc, HUD trên sân khớp đồng hồ và điểm, vẫn vẽ khi robot chạy; bóng nhả bằng R2 bay trong 3D rồi xuống sàn. Trình duyệt không có WebGL: trang báo và hiện hình nhìn từ trên, không lỗi JS |
 | `ps2pad` | P0 | Tay PS2 trên màn hình (sự kiện chuột thật): hiện khi lái tay; R1 bật/tắt hút; cần trái đẩy lên thì robot chạy tới, thả ra thì bánh dừng; cần phải sang phải thì robot xoay; nút giữ sáng lên; bật Tự chơi thì ẩn, tắt thì hiện lại; nút Ẩn / 🎮 Tay PS2 |
 | `matchset` | P0 | Tab Cài đặt trận: trước trận chọn P2 (trang bấm nút SW) thì robot nhận P2 với màu xanh, gom hết, đồng hồ robot chưa chạy; đổi màu Cam, rồi Lọc màu, profile giữ nguyên; dòng Cài đặt ở tab Trận đấu và màn hình robot khớp; trận bắt đầu thì các nút khoá, robot giữ cài đặt |
+| `autogreen_nosensor` | P2 | **Tự chơi** P2 trên robot **không có** cảm biến khoảng cách (và không cảm biến vạch): R3 không chạy được, trang đứng đúng khoảng cách nhả Slot 3 theo vị trí rồi giữ R2; bóng xanh vẫn lên núi, không bóng cam nào lên núi |
+| `basecorner` | P0 | Đáy robot: chạy thẳng lên, hơi ép vào góc bậc dưới cùng của núi. Thân chữ nhật (cũ) bị ghì ở góc, gần như đứng yên; thân vát góc + váy + con lăn trượt khỏi góc rồi đi tiếp qua núi; nút cài đặt hiện thiết kế đang dùng |
 | `dbg` | P1 | Kịch bản ngắn để thử bộ lái khi sửa `pilot.js` |
 
 Điểm in ra là điểm của **cả sân** theo cách trang mô phỏng tính (kể cả bóng do máy phát

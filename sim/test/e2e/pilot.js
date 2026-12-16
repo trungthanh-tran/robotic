@@ -78,8 +78,13 @@ const E2E = (() => {
   // Drive to (x, y), optionally turning to heading h (degrees), strafing like a real mecanum driver.
   function driveTo(x, y, o = {}) {
     const tol = o.tol || 30, end = t() + (o.timeout || 8);
-    while (t() < end) {
+    let last = [st().robot.x, st().robot.y], lastT = t();
+    while (t() < end && st().phase !== 'done') {
       const r = st().robot, [lf, lr] = local(r, x, y), d = Math.hypot(lf, lr);
+      if (t() - lastT > 1.5) {                        // stuck against a mountain: back off a little, as a driver would
+        if (Math.hypot(r.x - last[0], r.y - last[1]) < 25) { stick(-Math.sign(lr) * 0.4, -0.5, 0); for (let i = 0; i < 20; i++) tick(); }
+        last = [st().robot.x, st().robot.y]; lastT = t();
+      }
       const he = o.h === undefined ? 0 : wrap(o.h - r.h);
       if (d < tol && Math.abs(he) < (o.htol || 4)) { stick(0, 0, 0); return true; }
       const sp = clamp(d / (o.slow || 350), o.min || 0.16, o.max || 1) / Math.max(d, 1);
@@ -93,7 +98,7 @@ const E2E = (() => {
   function path(points, o = {}) { let ok = true; for (const p of points) ok = driveTo(p[0], p[1], Object.assign({ tol: 60 }, o, p[2] || {})) && ok; return ok; }
   function turnTo(h, timeout = 3) {
     const end = t() + timeout;
-    while (t() < end) { const e = wrap(h - st().robot.h); if (Math.abs(e) < 3) break; stick(0, 0, clamp(e / 45, -1, 1) || 0); if (Math.abs(e) / 45 < 0.15) stick(0, 0, Math.sign(e) * 0.15); tick(); }
+    while (t() < end && st().phase !== 'done') { const e = wrap(h - st().robot.h); if (Math.abs(e) < 3) break; stick(0, 0, clamp(e / 45, -1, 1) || 0); if (Math.abs(e) / 45 < 0.15) stick(0, 0, Math.sign(e) * 0.15); tick(); }
     stick(0, 0, 0); wait(0.15);
   }
   // distance from (x, y) to the nearest mountain (0 inside)
@@ -145,11 +150,11 @@ const E2E = (() => {
     const col = [480, 1200, 1920].sort((a, b) => Math.abs(a - r.x) - Math.abs(b - r.x))[0];
     return path([[col, r.y], [col, 480]]);
   }
-  function waitFor(cond, sec) { const end = t() + sec; while (t() < end && !cond()) tick(); return cond(); }
+  function waitFor(cond, sec) { const end = t() + sec; while (t() < end && !cond() && st().phase !== 'done') tick(); return cond(); }   // never past the match end (the clock stops there)
   // Hold a button until cond() is true or `sec` pass; returns whether cond() became true.
   function holdUntil(name, cond, sec) {
     const end = t() + sec; press(name);
-    while (t() < end && !cond()) tick();
+    while (t() < end && !cond() && st().phase !== 'done') tick();
     const ok = cond(); release(name); wait(0.1); return ok;
   }
   // Push straight into a mountain from one side and plant the flag (CROSS lowers the arm).
@@ -162,7 +167,7 @@ const E2E = (() => {
     stick(0, 0.35, 0); wait(0.8);                     // touch the mountain (stops at 350 mm from its centre)
     stick(0, 0.15, 0); tap('CRO');
     const end = t() + 3;
-    while (t() < end && st().robot.flag === 'robot') tick();
+    while (t() < end && st().robot.flag === 'robot' && st().phase !== 'done') tick();
     stick(0, 0, 0); wait(0.2);
     const flag = st().robot.flag;
     tap('TRI'); wait(1.3);                            // arm back up (the approach macro needs it up)

@@ -191,3 +191,32 @@ Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện 
 2. Tấm gạt gắn cổng phễu: góc mở 70° (`GATE_OPEN`) phải vừa đủ chặn đường xuống sàn.
 3. Đo khoảng cách nhả thật cho từng Slot (cách đo ở [quick-config.md](quick-config.md), mục khoảng cách nhả) và so với tab Máng nhả. Tại sân: chỉnh bằng mục `dist` của menu trên board.
 
+
+## 6. Đáy robot: không mắc vào bậc dưới cùng và góc núi
+
+**Vấn đề:** thân chữ nhật góc vuông, bánh và mép thân lộ ra. Khi robot đi sát núi:
+- góc robot (hoặc bánh góc) chạm góc vuông của bậc dưới cùng (cao 15 mm) và bị ghì lại: đẩy tiếp không đi, phải lùi ra;
+- bánh mecanum leo lên mép bậc 15 mm, một bánh hẫng khỏi sàn, robot nghiêng và khó đi.
+
+Cần một hình dạng **lướt qua** chỗ chạm, không phải khí động học: ở tốc độ < 1 m/s, sức cản không khí không đáng kể. Hai thứ quyết định là **hình dạng** chỗ chạm (không có góc vuông để móc vào) và **ma sát** ở chỗ chạm.
+
+| Phần | Kích thước | Tác dụng |
+|---|---|---|
+| **Vát 4 góc 45°** | Cắt 40 mm mỗi cạnh ở góc (thân 280 × 280 thành hình bát giác, mặt trước còn phẳng 200 mm) | Góc núi gặp mặt vát nghiêng 45° thì đẩy robot trượt sang bên, không chặn đầu. Mặt trước vẫn phẳng 200 mm, đủ cho cảm biến khoảng cách và tì vào núi khi nhả. |
+| **Váy chắn thấp** quanh thân | Dải nhựa PC / mica 2–3 mm, mép dưới cách sàn **5 mm**, mép trên ≈ 35 mm; chạy theo đúng đường bát giác, ngoài bánh ≥ 5 mm | Mép dưới thấp hơn mép bậc 15 mm, nên váy luôn chạm mặt đứng của bậc trước, **bánh không bao giờ chạm núi** và không leo lên bậc. Váy che cả bánh khỏi vướng bóng ở góc. |
+| **Băng trơn** trên mặt ngoài váy | Băng PTFE (Teflon) hoặc băng UHMW dán kín mặt ngoài | Ma sát trượt dọc mặt núi nhỏ, robot đi men theo núi mà không bị ghì lại. |
+| **Con lăn ở 4 góc vát** | Trục đứng M8, vòng bi 608 (Ø 22) bọc ống silicon/PU thành Ø ≈ 26 mm, cao 5–38 mm, nhô ra khỏi mặt vát 2 mm | Chạm đúng góc núi thì con lăn quay, robot lăn qua góc thay vì cọ. Đây là chi tiết **thụ động** (không động cơ, không servo), không tính vào giới hạn 4 động cơ / 5 servo. |
+| **Bánh lùi vào trong** | Vệt bánh hẹp lại ≈ 10–16 mm, hoặc dùng bánh mecanum hẹp hơn, sao cho bánh nằm trong đường bát giác cách váy ≥ 5 mm | Nhường chỗ cho váy và con lăn ở góc. Đo lại (nửa chiều dài cơ sở + nửa vệt bánh) cho `LINE_PIVOT` và hệ số xoay sau khi đổi. |
+
+Lưu ý khi lắp:
+- Cảm biến vạch dưới hai góc trước (cách nhau ≈ 200 mm) phải nằm **trong** mặt trước phẳng (không quá ±95 mm tính từ tâm) và trên mép dưới váy, để váy không che mắt cảm biến.
+- Mép dưới váy 5 mm: kiểm tra sàn EVA chỗ nối tấm và băng dán vạch. Váy không được cạ sàn; cạ sàn thì nâng lên 7–8 mm (vẫn thấp hơn bậc 15 mm).
+- Roller hút ở giữa mặt trước: váy để hở đúng khe roller (≈ 150 mm), hai bên khe vẫn có váy.
+
+**Trình mô phỏng:** tab **Cài đặt trận**, mục **Đáy robot**:
+- **Vát góc + váy + con lăn** (mặc định): chân robot là hình bát giác, ma sát với núi nhỏ (hệ số 0,08).
+- **Thân chữ nhật (cũ)**: chân robot hình vuông, ma sát lớn (0,9).
+
+Va chạm với bậc dưới cùng tính bằng hình thật của chân robot, không còn là hình tròn. Đây là mô hình gần đúng: không có lực, chỉ có hình dạng và ma sát. Thử ở kịch bản e2e `basecorner`: robot chạy thẳng lên, hơi ép vào góc núi. Thân chữ nhật bị ghì ở góc và đứng yên; thân vát góc trượt khỏi góc rồi đi tiếp dọc cạnh núi.
+
+**Còn phải làm trên robot thật:** làm váy và con lăn bằng bìa cứng trước, chạy thử quanh một góc núi thật hoặc khối gỗ cao 15 mm, ở nhiều góc chạm. Sau đó mới cắt mica.

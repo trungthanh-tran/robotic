@@ -223,6 +223,7 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
       <div class="setgrid">
         <div><span class="phase">Profile (chiến thuật)</span><div class="row" id="setProfile"></div></div>
         <div><span class="phase">Màu mục tiêu</span><div class="row" id="setTarget"><button class="b" data-v="or" aria-pressed="false"><i class="dot" style="background:var(--or)"></i>Cam</button><button class="b" data-v="gr" aria-pressed="false"><i class="dot" style="background:var(--gr)"></i>Xanh</button></div></div>
+        <div><span class="phase">Đáy robot (thiết kế, xem docs/layout.md mục 6)</span><div class="row" id="setBase"><button class="b" data-v="chamfer" aria-pressed="false" title="Góc vát 45° (40 mm), váy chắn thấp quanh thân dán băng trơn, con lăn tự do ở 4 góc vát: chạm bậc dưới cùng của núi thì trượt qua">Vát góc + váy + con lăn</button><button class="b" data-v="square" aria-pressed="false" title="Thân chữ nhật góc vuông, bánh và mép thân lộ ra: chạm bậc dưới cùng / góc núi thì bị ghì lại, khó đi">Thân chữ nhật (cũ)</button></div></div>
         <div><span class="phase">Khi hút bóng</span><div class="row" id="setSort"><button class="b" data-v="1" aria-pressed="false" title="Chỉ giữ bóng màu mục tiêu, nhổ bóng sai màu">Lọc màu</button><button class="b" data-v="0" aria-pressed="false" title="Giữ mọi bóng, nhả đúng màu bằng R2, xả sai màu bằng L2">Gom hết</button></div></div>
       </div>
       <p class="msg" id="setMsg" aria-live="polite"></p>
@@ -1911,13 +1912,10 @@ function stepRobot(dt) {
   r.w  = (m[0] - m[1] + m[2] - m[3]) / 4 * VMAX / LBASE;
   const f = fwd(r.h), q = rgt(r.h);
   r.x += (f[0]*r.vf + q[0]*r.vr) * dt; r.y += (f[1]*r.vf + q[1]*r.vr) * dt; r.h += r.w * dt;
-  const ex = RH * (Math.abs(Math.cos(r.h)) + Math.abs(Math.sin(r.h)));
-  r.x = Math.max(ex, Math.min(F - ex, r.x)); r.y = Math.max(ex, Math.min(F - ex, r.y));
-  for (const mt of MTN) {                                     // robot may touch, never climb
-    const px = Math.max(mt.x - 200, Math.min(mt.x + 200, r.x)), py = Math.max(mt.y - 200, Math.min(mt.y + 200, r.y));
-    const dx = r.x - px, dy = r.y - py, d = Math.hypot(dx, dy), R = RH + 10;
-    if (d < R && d > 0) { r.x = px + dx / d * R; r.y = py + dy / d * R; }
-  }
+  const P = basePoly(r), exX = Math.max(...P.map(p => Math.abs(p[0] - r.x))), exY = Math.max(...P.map(p => Math.abs(p[1] - r.y)));
+  r.x = Math.max(exX, Math.min(F - exX, r.x)); r.y = Math.max(exY, Math.min(F - exY, r.y));
+  r.snag = false;
+  for (const mt of MTN) mountainContact(r, mt, f, q, dt);     // robot may touch, never climb
   const rMin = rampNow().min;                                 // the chute as tilted now (a lowered lip reaches the mountain sooner)
   if (rMin > 10) {                                            // a low chute rests on the mountain before the front touches
     const w = wallAhead(r);
@@ -1933,6 +1931,51 @@ function stepRobot(dt) {
   if (S.flagFloor && !S.ranOver && Math.abs(local(r, S.flagFloor.x, S.flagFloor.y)[0]) < RH && Math.abs(local(r, S.flagFloor.x, S.flagFloor.y)[1]) < RH) {
     S.ranOver = true; S.warn.push('Cán qua cờ (cảnh cáo P10)');
   }
+}
+
+// ===== robot underside vs the mountain's bottom tier (docs/layout.md section 6) =====
+// The bottom tier is a 15 mm high square (half 200 mm; +10 mm: the robot stops 10 mm off it, as before). The robot's
+// footprint at floor level: BASE.square = the old rectangular body (square corners, bare wheels and body edges:
+// they catch on the tier's edge and corners, rough friction MU 0.9); BASE.chamfer = the new underside (corners cut
+// at 45 deg, a low skirt all round with low-friction tape, a free roller in each cut corner: MU 0.08, slides off).
+// Rough model: contact by separating axes (no penetration), then Coulomb friction on the sliding motion while the
+// robot pushes into the tier; a friction that eats all of it = stuck against the mountain ("mắc").
+const BASE_DESIGNS = { chamfer: { cut: 40, mu: 0.08 }, square: { cut: 0, mu: 0.9 } };
+let BASE_KIND = (() => { try { return BASE_DESIGNS[localStorage.getItem('robot.base')] ? localStorage.getItem('robot.base') : 'chamfer'; } catch (e) { return 'chamfer'; } })();
+const MTN_HALF = 210;
+function basePoly(r) {                                // the footprint's corners, world mm
+  const c = BASE_DESIGNS[BASE_KIND].cut, a = RH, b = RH - c;
+  const pts = c ? [[a, b], [b, a], [-b, a], [-a, b], [-a, -b], [-b, -a], [b, -a], [a, -b]] : [[a, a], [-a, a], [-a, -a], [a, -a]];
+  return pts.map(([lf, lr]) => world(r, lf, lr));
+}
+function mountainContact(r, mt, f, q, dt) {
+  const P = basePoly(r), box = [[mt.x - MTN_HALF, mt.y - MTN_HALF], [mt.x + MTN_HALF, mt.y - MTN_HALF], [mt.x + MTN_HALF, mt.y + MTN_HALF], [mt.x - MTN_HALF, mt.y + MTN_HALF]];
+  const axes = [[1, 0], [0, 1], f, q];
+  if (BASE_DESIGNS[BASE_KIND].cut) { const s = Math.SQRT1_2; axes.push([(f[0] + q[0]) * s, (f[1] + q[1]) * s], [(f[0] - q[0]) * s, (f[1] - q[1]) * s]); }
+  let best = null;
+  for (const n of axes) {
+    let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+    for (const p of P) { const d = p[0] * n[0] + p[1] * n[1]; a0 = Math.min(a0, d); a1 = Math.max(a1, d); }
+    for (const p of box) { const d = p[0] * n[0] + p[1] * n[1]; b0 = Math.min(b0, d); b1 = Math.max(b1, d); }
+    if (a1 <= b0 || b1 <= a0) return;                 // a gap on this axis: no contact
+    const o1 = b1 - a0, o2 = a1 - b0, o = Math.min(o1, o2);
+    if (!best || o < best.o) best = { o, n: o1 < o2 ? n : [-n[0], -n[1]] };   // push the robot out along n
+  }
+  r.x += best.n[0] * best.o; r.y += best.n[1] * best.o;
+  // friction: while the robot drives into the tier, the sliding part of its motion is slowed by MU x the push
+  const vx = f[0] * r.vf + q[0] * r.vr, vy = f[1] * r.vf + q[1] * r.vr, vn = vx * best.n[0] + vy * best.n[1];
+  if (vn >= 0) return;
+  const tx = vx - vn * best.n[0], ty = vy - vn * best.n[1], vt = Math.hypot(tx, ty);
+  if (vt < 1e-6) { r.snag = true; return; }
+  const cut = Math.min(vt, BASE_DESIGNS[BASE_KIND].mu * -vn);
+  r.x -= tx / vt * cut * dt; r.y -= ty / vt * cut * dt;
+  if (cut >= vt - 1e-6) r.snag = true;                // all the sliding eaten: the robot is stuck on the tier
+}
+function setBase(kind) {
+  if (!BASE_DESIGNS[kind]) return;
+  BASE_KIND = kind; try { localStorage.setItem('robot.base', kind); } catch (e) {}
+  document.querySelectorAll('#setBase button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === kind)));
+  log('robot underside: ' + (kind === 'chamfer' ? 'chamfered corners, skirt, corner rollers' : 'rectangular body (old)'));
 }
 
 const SPIT_MM_S = 500;     // a ball spat out of the intake mouth at full reverse
@@ -2249,7 +2292,9 @@ function render() {
   const r = S.r;
   cx.save(); cx.translate(r.x, r.y); cx.rotate(r.h + (r.swing || 0));
   if (r.lift > 0) { cx.fillStyle = '#0006'; roundRect(-RH + r.lift * .4, -RH + r.lift * .6, RH * 2, RH * 2, 24); cx.fill(); cx.translate(-r.lift * .1, -r.lift * .15); }
-  cx.fillStyle = '#e53935'; roundRect(-RH, -RH, RH * 2, RH * 2, 24); cx.fill();
+  cx.fillStyle = '#e53935';
+  if (BASE_DESIGNS[BASE_KIND].cut) { const a = RH, b = RH - BASE_DESIGNS[BASE_KIND].cut; cx.beginPath(); [[b, -a], [a, -b], [a, b], [b, a], [-b, a], [-a, b], [-a, -b], [-b, -a]].forEach(([x, y], i) => i ? cx.lineTo(x, y) : cx.moveTo(x, y)); cx.closePath(); cx.fill(); }
+  else { cx.beginPath(); cx.rect(-RH, -RH, RH * 2, RH * 2); cx.fill(); }
   cx.fillStyle = '#23262f'; roundRect(-RH + 22, -RH + 22, RH * 2 - 44, RH * 2 - 44, 14); cx.fill();
   const chOver = rampNow().d.over;
   cx.fillStyle = r.gate > 35 ? '#b7c3e0' : '#7d869c'; cx.fillRect(-30, -RH - chOver, 60, chOver);   // elevated chute (lighter: gate open, flap up)
@@ -2443,6 +2488,8 @@ $('setProfile').onclick = e => {
   setGoal({ profile: p, targetOrange: pf.targetOrange, sortAtIntake: pf.sortAtIntake });   // a new profile brings its own colour and sorting
 };
 $('setTarget').onclick = e => { const b = e.target.closest('button'); if (b && !b.disabled) setGoal({ targetOrange: b.dataset.v === 'or' }); };
+$('setBase').onclick = e => { const b = e.target.closest('button'); if (b) setBase(b.dataset.v); };
+setTimeout(() => setBase(BASE_KIND), 0);
 $('setSort').onclick = e => { const b = e.target.closest('button'); if (b && !b.disabled) setGoal({ sortAtIntake: b.dataset.v === '1' }); };
 
 // ===================== parts panel: optional parts (cfg.HAS_*) on / off =====================
@@ -2774,7 +2821,10 @@ function* aGo(x, y, hDeg, o = {}) {
   let last = [S.r.x, S.r.y], lastT = aT();
   while (aT() < end && S.phase === 'run') {
     const [wx, wy] = aNext(x, y), final = wx === x && wy === y;
-    if (aSteer(wx, wy, final ? hDeg : undefined, final ? o : { tol: 60, slow: 250 }) && final) return true;
+    // on the way (lane points between the mountains) the robot stays square to the lanes: the gaps between the
+    // mountains' bottom tiers are 330 mm, the robot is 280 wide square on but ~340 turned 45 deg (it would wedge)
+    const square = Math.round(S.r.h * 180 / Math.PI / 90) * 90;
+    if (aSteer(wx, wy, final ? hDeg : square, final ? o : { tol: 60, slow: 250 }) && final) return true;
     if (aT() - lastT > 1.5) {                        // stuck against something: back off a little
       if (Math.hypot(S.r.x - last[0], S.r.y - last[1]) < 25) { aStick(0, -0.5, 0.3); yield* aWait(0.4); }
       last = [S.r.x, S.r.y]; lastT = aT();
@@ -2871,6 +2921,20 @@ function* aFireZone(btn) {                           // release into the nearer 
 }
 function* aMountain() {                              // hold R3 at the north face of the nearer top mountain
   const m = MTN[Math.abs(S.r.x - MTN[0].x) <= Math.abs(S.r.x - MTN[1].x) ? 0 : 1];
+  const c = fwCfg || {};
+  if (!c.HAS_DISTANCE && !c.HAS_LINE_SENSORS) {      // no sensor for R3: stand at the Slot 3 release distance by eye, hold R2
+    aSay('nhả bóng xanh lên núi (đứng cách núi ' + (c.APPROACH_TARGET_MM || 36) + ' mm, giữ R2: robot không có cảm biến cho R3)'); aAct('mountain');
+    const y = m.y - 205 - (c.APPROACH_TARGET_MM || 36) - RH;        // front face APPROACH_TARGET_MM from the north face
+    yield* aGo(m.x, y - 150, 180, { tol: 15, htol: 3, timeout: 15 });
+    yield* aGo(m.x, y, 180, { tol: 6, htol: 1.5, timeout: 4, slow: 500, min: 0.12 });
+    aStick(0, 0, 0);
+    AUTO.pad.held |= BTN.R2;
+    for (const end = aT() + 8; S.phase === 'run' && aT() < end && (aSt().nGreen || 0) > 0;) yield;
+    yield* aWait(0.4);
+    AUTO.pad.held &= ~BTN.R2; yield* aWait(0.2);
+    aStick(0, -0.5, 0); yield* aWait(0.5); aStick(0, 0, 0);
+    return;
+  }
   aSay('nhả bóng xanh lên núi (giữ R3)'); aAct('mountain');
   yield* aGo(m.x, m.y - 200 - 270, 180, { tol: 15, htol: 3, timeout: 15 });
   const start = aT();
@@ -3057,7 +3121,8 @@ function autoPad() {
   return { lx: AUTO.pad.lx, ly: AUTO.pad.ly, rx: AUTO.pad.rx, held: AUTO.pad.held };
 }
 function setAuto(on) {
-  AUTO.on = on; AUTO.gen = null; AUTO.what = ''; AUTO.avoidFire = false; AUTO.away = false; AUTO.awayN = 0; AUTO.segs = []; AUTO.seg = null; AUTO.pad = { lx: 0, ly: 0, rx: 0, held: 0 }; $('autoWhat').textContent = on ? 'Tự chơi: chờ trận bắt đầu' : '';
+  AUTO.on = on; AUTO.gen = null; AUTO.what = ''; AUTO.avoidFire = false; AUTO.away = false; AUTO.awayN = 0; AUTO.segs = []; AUTO.seg = null; AUTO.pad = { lx: 0, ly: 0, rx: 0, held: 0 }; $('autoWhat').textContent = !on ? '' : 'Tự chơi: chờ trận bắt đầu' + (aSt().targetOrange === false ? ' (bóng xanh lên núi)' :
+    ' (màu mục tiêu Cam: chỉ đưa bóng cam vào Fire Zone; muốn bóng xanh lên núi: chọn P2 hoặc màu Xanh ở tab Cài đặt trận trước trận)');
   $('btnAuto').setAttribute('aria-pressed', on); $('btnAuto').textContent = on ? 'Dừng tự chơi' : 'Tự chơi';
   if (on) { log('auto: on (the page drives the robot; your keys are ignored)'); if (S.phase === 'ready') startMatch(); if (S.paused) togglePause(); }
   else log('auto: off');
@@ -3243,6 +3308,7 @@ window.__sim = { step(sec) { for (let i = 0; i < sec * 240; i++) simStep(1 / 240
     slotCapOr: SLOT_CAP_OR.slice(), decorCapOr: DECOR_CAP_OR, ballR: BR, ballROr: BR_OR, ballRGr: BR_GR }, FIELD); },   // field settings (Cài đặt sân); ballD: both colours
   ramp(d) { if (d) { setRamp(Object.assign({}, RAMP, d)); renderRamp(); } return Object.assign({ minDist: rampMin }, RAMP); },   // outlet design
   robotHalf: RH,
+  base(kind) { if (kind) setBase(kind); return { kind: BASE_KIND, snag: !!S.r.snag }; },   // robot underside design (Cài đặt trận)
   state: () => ({ phase: S.phase, phaseT: S.phaseT, clockMs: Math.round(S.clockMs),
     robot: { x: Math.round(S.r.x), y: Math.round(S.r.y), h: S.r.h * 180 / Math.PI, hopper: S.r.hopper.slice(), throat: S.r.throat, belt: S.r.belt.map(b => b.c + ':' + Math.round(b.s)), lift: Math.round(S.r.lift), onBar: !!S.r.onBar,
       barS: S.r.onBar ? Math.round(S.r.onBar.s) : null, dist: frontDistance(), armDeg: S.r.armDeg, flag: S.r.flag,
