@@ -371,6 +371,56 @@ module.exports = {
       E.waitUntil(185);
     },
   },
+  // Parts by drag and drop: drag a part from the parts list onto the robot (top view, then 3D) to fit it, onto the
+  // field away from the robot to take it off. Real pointer events, dropped where the robot is drawn on the screen.
+  partsdrag: {
+    seed: 11, profile: 0,
+    run(E) {
+      E.tap('R1');                                      // first input at once: the robot's 3:00 timer starts with it
+      const $ = id => document.getElementById(id), sim = window.__sim;
+      const on = (list, k) => $(list).querySelector('input[data-k=' + k + ']').checked;
+      const k = [...$('partList').querySelectorAll('input')].map(i => i.dataset.k).find(k => !on('partList', k) && !$('partList').querySelector('input[data-k=' + k + ']').disabled);
+      const pe = (type, el, x, y) => el.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, pointerId: 7, bubbles: true, button: 0 }));
+      function drag(list, k, x, y) {                    // press on the part's name, move in steps, release over (x, y)
+        const lab = $(list).querySelector('input[data-k=' + k + ']').closest('label').querySelector('span');
+        const b = lab.getBoundingClientRect(), x0 = b.left + 10, y0 = b.top + 5;
+        pe('pointerdown', lab, x0, y0);
+        for (let i = 1; i <= 5; i++) pe('pointermove', document.body, x0 + (x - x0) * i / 5, y0 + (y - y0) * i / 5);
+        const ghost = !!$('partGhost'), over = document.getElementById('partGhost') && $('partGhost').textContent;
+        pe('pointerup', document.body, x, y); E.wait(0.3);
+        return { ghost, over };
+      }
+      // top view: scroll the robot into sight, then drop on it
+      const cv = $('cv'), r = E.st().robot;
+      const at = (x, y) => { const b = cv.getBoundingClientRect(); return [b.left + x / 2400 * b.width, b.top + y / 2400 * b.height]; };
+      window.scrollTo(0, cv.getBoundingClientRect().top + window.scrollY + r.y / 2400 * cv.getBoundingClientRect().height - innerHeight / 2);
+      let [x, y] = at(r.x, r.y);
+      const flashes0 = sim.logs.filter(l => l.indexOf('flashed new program') >= 0).length;
+      let d = drag('partList', k, x, y);
+      E.check('drag ' + k + ' onto the robot (top view): fitted, program flashed', d.ghost && on('partList', k) && on('partList3', k) &&
+        sim.logs.filter(l => l.indexOf('flashed new program') >= 0).length > flashes0, JSON.stringify(d) + ' ' + $('partMsg').textContent);
+      [x, y] = at(1200, 1200);                          // the field centre, away from the robot
+      if (y < 0 || y > innerHeight) { window.scrollTo(0, cv.getBoundingClientRect().top + window.scrollY + cv.getBoundingClientRect().height / 2 - innerHeight / 2); [x, y] = at(1200, 1200); }
+      d = drag('partList', k, x, y);
+      E.check('drag ' + k + ' onto the field: taken off', !on('partList', k), JSON.stringify(d) + ' ' + $('partMsg').textContent);
+      // a short drag that never reaches the field changes nothing; a plain click still ticks the box
+      d = drag('partList', k, $('partList').getBoundingClientRect().left + 40, $('partList').getBoundingClientRect().top + 40);
+      E.check('drop back on the list: nothing changes', !on('partList', k), JSON.stringify(d));
+      // 3D: the "Theo robot" camera looks at the robot, so the canvas centre is on it
+      E.click('t-3d'); E.wait(0.3);
+      if (sim.view3d().state === 'ok') {
+        document.querySelector('#v3Cams [data-cam=follow]').click(); E.wait(0.2);
+        const c3 = $('cv3'); window.scrollTo(0, c3.getBoundingClientRect().top + window.scrollY - 10);
+        const b3 = c3.getBoundingClientRect();
+        d = drag('partList3', k, b3.left + b3.width / 2, b3.top + b3.height / 2);
+        E.check('drag ' + k + ' onto the robot in 3D: fitted', on('partList3', k) && on('partList', k), JSON.stringify(d) + ' ' + $('partMsg3').textContent);
+        d = drag('partList3', k, b3.left + 30, b3.top + 30);
+        E.check('drag ' + k + ' onto the 3D field: taken off', !on('partList3', k), JSON.stringify(d));
+      } else E.note('KNOWN no WebGL: 3D drop not tested');
+      E.click('t-match'); E.wait(0.2);
+      E.check('no drag left over', !$('partGhost'));
+    },
+  },
   // The 3D tab: three.js loads from the embedded text, the scene draws every ball, the camera presets work, and
   // closing the tab gives the top view back. Without WebGL (some headless browsers) the tab says so, no JS error.
   view3d: {

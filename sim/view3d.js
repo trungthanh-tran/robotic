@@ -135,7 +135,7 @@ const V3 = (() => {
       const w = new T.Mesh(new T.CylinderGeometry(40, 40, 30, 20), mat('#22252c'));
       w.rotation.z = Math.PI / 2; w.position.set(sx * (RH - 15), 40, sz * (RH - 50)); w.castShadow = true; g.add(w);
     });
-    box(RH * 2, 90, RH * 2, '#e53935', 0, 90, 0, g);
+    robot.body = box(RH * 2, 90, RH * 2, '#e53935', 0, 90, 0, g);
     box(RH * 2 - 44, 6, RH * 2 - 44, '#23262f', 0, 138, 0, g);
     robot.hopper = box(220, 80, 210, new T.MeshLambertMaterial({ color: '#b7c3e0', transparent: true, opacity: 0.28 }), 0, 180, 15, g);
     robot.roller = rod([-70, 30, -RH - 8], [70, 30, -RH - 8], 24, '#555a66', g);
@@ -306,6 +306,18 @@ const V3 = (() => {
     build(); wire(); preset('overview');
     v.state = 'ok'; return true;
   }
+  // dragging a part (the parts list): what is under the pointer, 'robot' or 'field'; the robot glows while a drop
+  // on it would fit the part
+  v.pick = (cx, cy) => {
+    if (v.state !== 'ok') return null;
+    const b = cvs.getBoundingClientRect(), ray = new T.Raycaster();
+    ray.setFromCamera(new T.Vector2((cx - b.left) / b.width * 2 - 1, 1 - (cy - b.top) / b.height * 2), cam);
+    if (ray.intersectObject(robot.g, true).length) return 'robot';
+    const p = new T.Vector3();                            // near the robot counts too: it is small from far away
+    if (ray.ray.intersectPlane(new T.Plane(new T.Vector3(0, 1, 0), -100), p) && Math.hypot(p.x - S.r.x, p.z - S.r.y) < RH * 1.4) return 'robot';
+    return 'field';
+  };
+  v.highlight = over => { if (robot.body) robot.body.material.emissive.set(over === 'robot' ? '#1f6f2a' : '#000000'); };
   v.nextCam = () => { const k = Object.keys(PRESETS); preset(k[(k.indexOf(v.mode) + 1) % k.length]); };
   v.fit = (w, h) => {
     if (!cvs) cvs = document.getElementById('cv3');
