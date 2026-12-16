@@ -414,8 +414,14 @@ module.exports = {
         const b3 = c3.getBoundingClientRect();
         d = drag('partList3', k, b3.left + b3.width / 2, b3.top + b3.height / 2);
         E.check('drag ' + k + ' onto the robot in 3D: fitted', on('partList3', k) && on('partList', k), JSON.stringify(d) + ' ' + $('partMsg3').textContent);
+        E.wait(0.2);
+        E.check(k + ' now drawn on the 3D robot', sim.view3d().parts.includes(k), JSON.stringify(sim.view3d().parts));
         d = drag('partList3', k, b3.left + 30, b3.top + 30);
         E.check('drag ' + k + ' onto the 3D field: taken off', !on('partList3', k), JSON.stringify(d));
+        E.wait(0.2);
+        E.check(k + ' gone from the 3D robot', !sim.view3d().parts.includes(k), JSON.stringify(sim.view3d().parts));
+        document.querySelector('#partPresets [data-p=all]').click(); E.wait(0.3);
+        E.check('every part on: all 13 drawn on the 3D robot', sim.view3d().parts.length === 13, JSON.stringify(sim.view3d().parts));
       } else E.note('KNOWN no WebGL: 3D drop not tested');
       E.click('t-match'); E.wait(0.2);
       E.check('no drag left over', !$('partGhost'));

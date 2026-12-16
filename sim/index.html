@@ -1771,6 +1771,67 @@ const V3 = (() => {
     robot.flag = new T.Mesh(new T.PlaneGeometry(72, 48), new T.MeshLambertMaterial({ map: flagTexture(), side: T.DoubleSide }));
     robot.flag.position.set(0, 300, 0); robot.flag.rotation.y = Math.PI / 2; robot.armPivot.add(robot.flag);
     buildChute();
+    buildParts(g);
+  }
+  // The optional parts (cfg.HAS_*), where docs/layout.md and docs/sensors.md mount them; each shows while the running
+  // program has its flag on (fitting one in the parts list, or by dragging it onto the robot, makes it appear).
+  // Modules are drawn about 1.5 x real size so they can be seen. Local frame: front -z, right +x, up +y.
+  const PCB = { blue: '#1d4fbf', purple: '#6a2bb0', green: '#1f7a3a', black: '#16181d' };
+  function buildParts(g) {
+    robot.parts = {};
+    const part = (flag, build) => { const p = new T.Group(); p.visible = false; build(p); g.add(p); robot.parts[flag] = p; };
+    const lens = (p, x, y, z) => { const m = new T.Mesh(new T.SphereGeometry(4, 10, 8), mat('#111111', { emissive: '#3a0010' })); m.position.set(x, y, z); p.add(m); };
+    // colour sensor TCS34725: at the top throat, where the lift meets the raised hopper, in a black hood
+    part('HAS_COLOUR_SENSOR', p => {
+      box(30, 6, 30, PCB.blue, 0, 232, -RH + 40, p);
+      rod([0, 229, -RH + 40], [0, 214, -RH + 40], 9, PCB.black, p);
+      const led = new T.Mesh(new T.SphereGeometry(3, 8, 6), mat('#ffffff', { emissive: '#ffffff' })); led.position.set(8, 229, -RH + 32); p.add(led);
+    });
+    // hook switch: in the bottom of the hook (closes when the bar sits in it)
+    part('HAS_HOOK_SWITCH', p => { box(18, 10, 22, PCB.black, 0, MAST_H - 6, -22, p); box(4, 8, 12, '#e53935', 0, MAST_H + 2, -22, p); });
+    // hopper mouth beam: emitter and receiver either side of the hopper mouth, a faint red beam between
+    part('HAS_HOPPER_BEAM', p => {
+      box(10, 24, 10, PCB.black, -112, 200, -80, p); box(10, 24, 10, PCB.black, 112, 200, -80, p);
+      rod([-106, 204, -80], [106, 204, -80], 1.5, new T.MeshBasicMaterial({ color: '#ff3030', transparent: true, opacity: 0.6 }), p);
+    });
+    // front distance sensors VL53L0X: on the front face, same height, 120 mm apart: first on the left, second on the right
+    const tof = (x, p) => { box(26, 20, 5, PCB.purple, x, 115, -RH - 3, p); lens(p, x - 5, 115, -RH - 6); lens(p, x + 5, 115, -RH - 6); };
+    part('HAS_DISTANCE', p => tof(-60, p));
+    part('HAS_DISTANCE2', p => tof(60, p));
+    // line sensors TCRT5000: under the two front corners, ~200 mm apart, ~10 mm above the floor, looking down
+    part('HAS_LINE_SENSORS', p => { [-100, 100].forEach(x => { box(16, 5, 34, PCB.blue, x, 14, -RH + 40, p); lens(p, x, 10, -RH + 30); }); });
+    // IMU MPU6050: flat, near the middle of the body, away from motors
+    part('HAS_IMU', p => { box(24, 4, 20, PCB.blue, 60, 143, 40, p); box(6, 2, 6, PCB.black, 60, 146, 40, p); });
+    // lift limit switch: top of the climb column, the hook assembly presses it at the top stop
+    part('HAS_LIFT_LIMIT', p => { box(20, 14, 12, PCB.black, 0, MAST_H - 40, 48, p); box(3, 3, 22, '#c0c4cc', 0, MAST_H - 30, 40, p); });
+    // bar-end switch: a lever ahead of the traverse wheel, on the hook assembly
+    part('HAS_TRAVERSE_END', p => { box(14, 12, 18, PCB.black, 16, MAST_H + 4, 34, p); box(3, 3, 40, '#c0c4cc', 16, MAST_H + 12, 56, p); });
+    // power monitor INA219: near the power switch at the back, on the battery's + wire
+    part('HAS_POWER_MONITOR', p => { box(28, 4, 22, PCB.purple, -90, 143, RH - 34, p); rod([-104, 146, RH - 34], [-130, 146, RH - 10], 3, '#d32f2f', p); });
+    // bar-mark sensor: on the hook assembly, looking at the bar
+    part('HAS_BAR_MARK', p => { box(16, 5, 30, PCB.blue, 0, MAST_H + 15, 12, p); lens(p, 0, MAST_H + 12, 4); });
+    // battery divider (Mega): a small board by the battery lead at the back
+    part('HAS_BATTERY_SENSE', p => box(18, 4, 12, PCB.green, 100, 143, RH - 30, p));
+    // status screen OLED: top, back, facing the driver; shows the robot's own screen
+    part('HAS_DISPLAY', p => {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+      robot.oled = { c, tex: new T.CanvasTexture(c), text: '' };
+      const scr = new T.Group(); scr.position.set(0, 168, RH - 20); scr.rotation.x = -0.6; p.add(scr);
+      box(84, 48, 6, PCB.black, 0, 0, 0, scr);
+      const face = new T.Mesh(new T.PlaneGeometry(76, 38), new T.MeshBasicMaterial({ map: robot.oled.tex }));
+      face.position.set(0, 0, 3.2); scr.add(face);
+      rod([0, 140, RH - 24], [0, 152, RH - 20], 4, '#555a66', p);
+    });
+  }
+  function drawOled() {
+    const o = robot.oled, text = oled.join('\n');
+    if (!o || o.text === text) return;
+    o.text = text;
+    const g = o.c.getContext('2d');
+    g.fillStyle = '#000'; g.fillRect(0, 0, 256, 128);
+    g.fillStyle = '#7fd7ff'; g.font = '20px ui-monospace,Consolas,monospace'; g.textBaseline = 'top';
+    oled.forEach((l, i) => g.fillText(l.slice(0, 21), 4, 6 + i * 30));
+    o.tex.needsUpdate = true;
   }
   // elevated chute (sim/ramp.js design on the "Máng nhả" tab): from the raised hopper's gate down to the lip
   function buildChute() {
@@ -1881,6 +1942,8 @@ const V3 = (() => {
     floorFlag.visible = !!S.flagFloor;
     if (S.flagFloor) floorFlag.position.set(S.flagFloor.x, 2, S.flagFloor.y);
     barMarks.forEach(b => { b.visible = !!(fwCfg && fwCfg.HAS_BAR_MARK); });
+    for (const f in robot.parts) robot.parts[f].visible = !!(fwCfg && fwCfg[f]);   // fitted parts on the robot
+    if (robot.parts.HAS_DISPLAY.visible) drawOled();
     const n = { or: 0, gr: 0 }, m4 = new T.Matrix4();
     for (const [x, y, z, c] of ballList()) {
       if (n[c] >= 420) continue;
@@ -1965,7 +2028,8 @@ const V3 = (() => {
     if (!v.on || v.state !== 'ok') return;
     update(); placeCamera(); ren.render(scene, cam); v.frames++;
   };
-  v.stats = () => ({ state: v.state, frames: v.frames, mode: v.mode, balls: balls.or ? balls.or.count + balls.gr.count : 0, flights: flightsTotal, flying: flyingNow });
+  v.stats = () => ({ state: v.state, frames: v.frames, mode: v.mode, balls: balls.or ? balls.or.count + balls.gr.count : 0, flights: flightsTotal, flying: flyingNow,
+    parts: robot.parts ? Object.keys(robot.parts).filter(f => robot.parts[f].visible) : [] });
   return v;
 })();
 
