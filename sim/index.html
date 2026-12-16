@@ -45,6 +45,7 @@ button.go{background:var(--yel);color:#1a1300;border-color:var(--yel)}
 .ramp .bad{color:#ff7b72}.ramp .ok{color:#7ee787}
 .chip{background:#0e1640;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 .chip small{display:block;color:var(--dim);font-size:13px}
+.b.rec[aria-pressed=true]{background:#d32f2f;border-color:#d32f2f;color:#fff}
 .fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 12px;margin:6px 0}.fieldset label{display:grid;gap:2px;font-size:13px}.fieldset input{width:100%;box-sizing:border-box}
 .parts{display:grid;gap:6px;margin-top:6px}.parts label{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;align-items:start;cursor:pointer}
 .parts label{user-select:none;touch-action:pan-y}.parts label:active{cursor:grabbing}
@@ -125,6 +126,7 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
         <button class="b" id="btnAuto" aria-pressed="false" title="Trang tự lái robot cả trận bằng nút và cần như người lái: gom bóng màu mục tiêu, nhả (cam: Fire Zone; xanh: giữ R3 ở núi), rồi tự leo. Theo profile và màu mục tiêu đang chọn.">Tự chơi</button>
         <button class="b" id="btnReset">Đặt lại sân</button>
         <button class="b" id="btnPause">Tạm dừng</button>
+        <button class="b rec" id="btnRec" aria-pressed="false" title="Quay video khung sân đang xem (hình từ trên hoặc 3D) kèm đồng hồ và điểm. Bấm lần nữa để dừng: tải về file .webm (phím B)">⏺ Quay video</button>
         <button class="b" id="btnUnplug" aria-pressed="false">Rút tay PS2</button>
         <button class="b" id="btnBrownout" title="Board khởi động lại giữa trận, như khi pin bị sụt áp (board tắt 1 s rồi chạy lại)">Sụt áp</button>
         <button class="b" id="btnColour" aria-pressed="false" title="Cảm biến màu ngừng trả lời giữa trận (lỏng dây I²C). Robot chuyển sang nhả hết theo thời gian">Hỏng cảm biến màu</button>
@@ -182,6 +184,7 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
           <li><kbd>C</kbd>+<kbd>Enter</kbd> giữ 2 s: đặt lại trận (SELECT+START)</li>
           <li><kbd>P</kbd> tạm dừng, <kbd>R</kbd> đặt lại sân</li>
           <li><kbd>V</kbd> tab Xem 3D: đổi góc camera</li>
+          <li><kbd>B</kbd> bắt đầu / dừng quay video (tải về file .webm)</li>
         </ul>
       </details>
       <p class="msg">Bạn chơi một mình bên Đỏ: thanh leo của bạn có vạch đỏ (bên trái), Khu nạp bóng ở góc dưới bên trái. Human Player nhặt bóng bạn thả trong Khu xuất phát đỏ và nạp lại cho bạn bóng đúng màu mục tiêu. Sân theo Hình 1 của luật; vị trí chỉ gần đúng.</p>
@@ -202,6 +205,7 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
         <button class="b" data-proxy="btnAuto" aria-pressed="false">Tự chơi</button>
         <button class="b" data-proxy="btnPause">Tạm dừng</button>
         <button class="b" data-proxy="btnReset">Đặt lại sân</button>
+        <button class="b rec" data-proxy="btnRec" aria-pressed="false">⏺ Quay video</button>
         <button class="b" id="v3Full" title="Sân 3D chiếm cả màn hình, điểm và đồng hồ hiện trên sân. Esc để thoát">Toàn màn hình</button>
       </div>
       <p class="msg" id="autoWhat3" aria-live="polite"></p>
@@ -2202,6 +2206,7 @@ addEventListener('keydown', e => {
   if (k === 'r') { resetField(); return; }
   if (k === 'g' && S.phase === 'ready') startMatch();
   if (k === 'v' && V3.on) { V3.nextCam(); return; }      // 3D tab: next camera angle
+  if (k === 'b' && !e.repeat) { $('btnRec').click(); return; }   // start / stop the video recording
   keys.add(k === ' ' ? 'space' : k);
   if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'enter'].includes(k) || k === ' ') e.preventDefault();
 });
@@ -2574,6 +2579,7 @@ function tick(nowT) {
   }
   if (V3.on) V3.frame(); else render();
   hud();
+  if (REC.on) recFrame();                          // after drawing: a WebGL canvas is only readable in the frame it was drawn
   requestAnimationFrame(tick);
 }
 function simStep(dt) {
@@ -2753,6 +2759,7 @@ function hud() {
       (st.approachOnLine ? ' (theo vạch)' : st.approachSlot ? ' (Slot ' + st.approachSlot + ')' : '') : '');
   $('hp').textContent = S.hpStock.or + ' cam · ' + S.hpStock.gr + ' xanh';
   $('oled').textContent = oled.map(l => l.padEnd(21)).join(String.fromCharCode(10));
+  recButton();                                      // before hud3: the 3D tab copies its text
   if (V3.on) hud3();
 }
 // the 3D tab is a full play screen: its panel copies the match panel, and a heads-up display sits on the 3D field
@@ -2911,6 +2918,72 @@ if (document.addEventListener) document.addEventListener('fullscreenchange', () 
   mb.addEventListener('pointerdown', e => { e.preventDefault(); menuHeld = true; });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => mb.addEventListener(ev, () => { menuHeld = false; })); }
 $('btnStart').onclick = startMatch; $('btnReset').onclick = resetField; $('btnPause').onclick = togglePause;
+// ===== video recording ("Quay video" / "Dừng quay"): the field view on screen (top view, or 3D while that tab
+// is open) with the clock, phase and score drawn over it, 1280 x 720 at 30 fps, recorded in the browser
+// (MediaRecorder on a canvas stream) and saved as a .webm download. Nothing leaves this computer.
+const REC = { on: false, rec: null, chunks: [], cv: null, cx: null, t0: 0, frames: 0, last: null, error: '' };
+const REC_W = 1280, REC_H = 720;
+function recMime() {
+  if (typeof MediaRecorder === 'undefined') return null;
+  return ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(m => MediaRecorder.isTypeSupported(m)) || '';
+}
+function recStart() {
+  const mime = recMime();
+  if (mime === null || !HTMLCanvasElement.prototype.captureStream) { REC.error = 'Trình duyệt này không quay được video (cần Edge, Chrome hoặc Firefox mới).'; log('video: recording not supported in this browser'); return; }
+  REC.cv = REC.cv || Object.assign(document.createElement('canvas'), { width: REC_W, height: REC_H });
+  REC.cx = REC.cv.getContext('2d'); REC.chunks = []; REC.frames = 0; REC.error = '';
+  recFrame();                                      // a first frame before the stream starts
+  try {
+    REC.rec = new MediaRecorder(REC.cv.captureStream(30), Object.assign({ videoBitsPerSecond: 6e6 }, mime ? { mimeType: mime } : {}));
+  } catch (e) { REC.error = 'Không bắt đầu quay được: ' + e.message; log('video: ' + e.message); return; }
+  REC.rec.ondataavailable = e => { if (e.data && e.data.size) REC.chunks.push(e.data); };
+  REC.rec.onstop = recSave;
+  REC.rec.start(1000);                             // a chunk every second
+  REC.on = true; REC.t0 = performance.now();
+  log('video: recording started');
+}
+function recStop() {
+  if (!REC.on) return;
+  REC.on = false;
+  if (REC.rec && REC.rec.state !== 'inactive') REC.rec.stop();   // recSave runs when the last chunk is in
+}
+function recSave() {
+  const type = (REC.rec && REC.rec.mimeType) || 'video/webm', blob = new Blob(REC.chunks, { type: type.split(';')[0] });
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  const name = 'robot-sim-' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) + '.webm';
+  REC.last = { name, size: blob.size, type: blob.type, sec: Math.round((performance.now() - REC.t0) / 100) / 10, frames: REC.frames };
+  REC.chunks = [];
+  if (!blob.size) { REC.error = 'Video rỗng (chưa quay được khung hình nào).'; log('video: empty recording'); return; }
+  const url = URL.createObjectURL(blob), a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  log('video: saved ' + name + ' (' + (blob.size / 1048576).toFixed(1) + ' MB)');
+}
+function recFrame() {
+  const c = REC.cx, src = V3.on ? $('cv3') : cv;
+  c.fillStyle = '#0d1117'; c.fillRect(0, 0, REC_W, REC_H);
+  if (src.width && src.height) {                   // fit the view, centred, keep its shape
+    const k = Math.min(REC_W / src.width, REC_H / src.height), w = src.width * k, h = src.height * k;
+    try { c.drawImage(src, (REC_W - w) / 2, (REC_H - h) / 2, w, h); } catch (e) {}
+  }
+  c.fillStyle = 'rgba(0,0,0,0.55)'; c.fillRect(12, 12, 300, 92);
+  c.fillStyle = '#ffde00'; c.font = 'bold 40px ui-monospace,Consolas,monospace'; c.textBaseline = 'top';
+  c.fillText($('clock').textContent, 24, 18);
+  c.fillStyle = '#e6edf3'; c.font = '18px system-ui,sans-serif';
+  c.fillText($('phase').textContent.slice(0, 30), 24, 64);
+  c.font = 'bold 32px system-ui,sans-serif'; c.textAlign = 'right';
+  c.fillText($('score').textContent + ' điểm', 300, 22); c.textAlign = 'left';
+  c.fillStyle = '#ff5252'; c.beginPath(); c.arc(REC_W - 30, 30, 10, 0, 7); c.fill();   // recording dot
+  REC.frames++;
+}
+function recButton() {
+  const b = $('btnRec'), sec = Math.floor((performance.now() - REC.t0) / 1000);
+  const t = REC.on ? '⏹ Dừng quay ' + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0') : '⏺ Quay video';
+  if (b.textContent !== t) b.textContent = t;
+  b.setAttribute('aria-pressed', REC.on ? 'true' : 'false');
+  if (REC.error && b.title !== REC.error) b.title = REC.error;
+}
+$('btnRec').onclick = () => { if (REC.on) recStop(); else recStart(); recButton(); };
 // field settings: show the saved values; Apply = save, resize the balls, reset the field
 function showField(msg) {
   $('fsOrange').value = FIELD.orange; $('fsGreen').value = FIELD.green; $('fsBallD').value = FIELD.ballD;
@@ -3487,8 +3560,9 @@ $('btnExport').onclick = async () => {
 };
 
 // test hook: advance the simulation without a browser frame loop
-window.__sim = { step(sec) { for (let i = 0; i < sec * 240; i++) simStep(1 / 240); if (!window.__noDraw) { if (V3.on) V3.frame(); else render(); hud(); } }, start: startMatch,
-  view3d: () => V3.stats(),   // the 3D tab: state ('off' until opened, 'ok', 'nogl', 'nolib'), frames drawn, balls drawn   // __noDraw: sim/test/tune (Node)
+window.__sim = { step(sec) { for (let i = 0; i < sec * 240; i++) simStep(1 / 240); if (!window.__noDraw) { if (V3.on) V3.frame(); else render(); hud(); if (REC.on) recFrame(); } }, start: startMatch,
+  view3d: () => V3.stats(),
+  recording: () => ({ on: REC.on, frames: REC.frames, state: REC.rec ? REC.rec.state : 'none', last: REC.last, error: REC.error }),   // video recording   // the 3D tab: state ('off' until opened, 'ok', 'nogl', 'nolib'), frames drawn, balls drawn   // __noDraw: sim/test/tune (Node)
   feed(col) { if (!S.r.throat) { S.r.throat = col; S.r.throatT = 0; } },   // a ball arrives at the intake sensor
   // benchmarks (sim/test/bench): put the robot somewhere (heading in degrees, 0 = up), clear balls
   // around a point, empty a mountain's slots

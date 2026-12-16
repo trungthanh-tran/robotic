@@ -130,6 +130,13 @@ Các nút này giả lập sự cố để xem robot xử lý thế nào (so v�
 ### Bật/tắt linh kiện (mục **Linh kiện của robot**)
 Trong tab **Trận đấu**, mở mục **Linh kiện của robot (bật/tắt cảm biến)**: có **mọi** cờ `HAS_*` của `config.h`, mỗi ô một linh kiện. Tích / bỏ tích là robot nạp lại chương trình ngay (như khởi động lại). Cũng có thể **kéo thả**: kéo một linh kiện trong danh sách thả vào robot trên sân (hình nhìn từ trên hoặc 3D) để lắp, thả ra sân (chỗ không có robot) để tháo; lúc kéo, robot được khoanh xanh (thả là lắp) hoặc đỏ (thả là tháo). Tab **Xem 3D** có cùng danh sách, và mỗi linh kiện đang lắp hiện trên robot 3D đúng chỗ lắp ở [layout.md](layout.md) / [sensors.md](sensors.md) (vẽ to hơn thật khoảng 1,5 lần cho dễ thấy; màn OLED hiện đúng chữ của màn hình robot). Nhãn **đã chọn** = `config.h` là 1; **chờ quyết định** = đội chưa quyết định lắp (quyết định sau khi thử ở đây và hỏi BTC); **mới** = cảm biến đề xuất chưa chạy trên phần cứng (cảm biến khoảng cách thứ hai, đo dòng INA219, vạch trên thanh). Nút nhanh: **Bật tất cả**, **Như config.h (robot thật)**, **Mặc định trình mô phỏng**. Bật vạch trên thanh thì sân vẽ thêm vạch trên các thanh leo. Chi tiết từng cảm biến: [sensors.md](sensors.md).
 
+### Quay video (nút **Quay video**)
+- Bấm **⏺ Quay video** (tab **Trận đấu** hoặc **Xem 3D**), hoặc phím **B**, để bắt đầu quay. Nút chuyển sang đỏ và hiện **⏹ Dừng quay m:ss**.
+- Video ghi khung sân đang xem: hình nhìn từ trên, hoặc hình 3D khi đang ở tab **Xem 3D**. Đổi tab giữa chừng thì video đổi theo. Góc trên bên trái có đồng hồ trận, giai đoạn và điểm.
+- Bấm nút lần nữa (hoặc **B**) để dừng: trình duyệt tải về file `robot-sim-<ngày>-<giờ>.webm` (1280 × 720, 30 khung/giây, khoảng 2 MB mỗi 10 giây).
+- Video chỉ được ghi và lưu trên máy này, không gửi đi đâu.
+- Cần Edge, Chrome hoặc Firefox mới. Trình duyệt không quay được thì nút hiện lý do khi rê chuột vào. Tab trình duyệt bị ẩn thì trang ngừng vẽ, video cũng dừng theo.
+
 ### Cài đặt sân (mục **Cài đặt sân**)
 Trong tab **Trận đấu**, mở mục **Cài đặt sân (số bóng, kích thước bóng)** để đổi cài đặt chung của sân:
 

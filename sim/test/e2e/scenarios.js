@@ -482,6 +482,32 @@ module.exports = {
       sim.start();                                      // play the match out (the runner waits for its end)
     },
   },
+  videorec: {
+    seed: 11, profile: 0,
+    run(E) {
+      E.tap('R1');                                      // first input at once
+      const sim = window.__sim, $ = id => document.getElementById(id), rec = () => sim.recording();
+      $('btnRec').click(); E.wait(1);
+      let r = rec();
+      if (r.error) { E.check('recording: this browser cannot record (' + r.error + ')', /không quay được/.test(r.error)); return; }
+      E.check('Quay video: recording, frames drawn from the top view', r.on && r.state === 'recording' && r.frames > 5, JSON.stringify(r));
+      E.check('button shows Dừng quay with the time, pressed', /^⏹ Dừng quay \d+:\d\d$/.test($('btnRec').textContent) && $('btnRec').getAttribute('aria-pressed') === 'true', $('btnRec').textContent);
+      const f0 = r.frames;
+      E.click('t-3d'); E.wait(1);
+      r = rec();
+      E.check('keeps recording on the 3D tab', r.on && r.frames > f0, JSON.stringify(r));
+      const proxy = document.querySelector('#v3Btns [data-proxy=btnRec]');
+      E.check('3D tab copy of the button shows the recording', /Dừng quay/.test(proxy.textContent) && proxy.getAttribute('aria-pressed') === 'true', proxy.textContent);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', bubbles: true })); E.wait(0.2);
+      r = rec();
+      E.check('key B stops the recording', !r.on && r.state !== 'recording' && $('btnRec').textContent === '⏺ Quay video' && $('btnRec').getAttribute('aria-pressed') === 'false', JSON.stringify(r) + ' ' + $('btnRec').textContent);
+      proxy.click(); E.wait(0.5);
+      E.check('the 3D tab button starts it again', rec().on, JSON.stringify(rec()));
+      proxy.click(); E.wait(0.2);
+      E.check('... and stops it', !rec().on, JSON.stringify(rec()));
+      E.click('t-match'); E.wait(0.2);
+    },
+  },
   view3d: {
     seed: 11, profile: 2,
     run(E) {
