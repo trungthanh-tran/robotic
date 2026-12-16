@@ -73,7 +73,7 @@ Có lỗi khi kiểm tra: tra [error-handling.md](error-handling.md) theo dòng 
 
 ## 6. Chạy thử trong trình mô phỏng (bằng tay)
 
-Trình mô phỏng chạy **cùng logic** với firmware (bản JavaScript, cùng tên tính năng), trên sân nhìn từ trên xuống.
+Trình mô phỏng chạy **cùng logic** với firmware (bản JavaScript, cùng tên tính năng), trên sân **3D**. Hình nhìn từ trên chỉ còn dùng khi trình duyệt không vẽ được 3D (không có WebGL).
 
 ### Mở trang
 1. Nếu vừa sửa code: `node sim/build.js` (bước 2 cũng làm việc này).
@@ -82,9 +82,11 @@ Trình mô phỏng chạy **cùng logic** với firmware (bản JavaScript, cùn
 Sửa trang thì sửa `sim/simulator.html`, **không** sửa `sim/index.html` (file này được tạo lại mỗi lần build).
 
 ### Chơi một trận
-1. Trước trận (tuỳ chọn): chọn profile bằng **Enter** + **I / O / K / U** (profile 0–3), hoặc phím **M** / nút **Nút SW (menu)** để mở menu cài đặt trên màn hình robot.
+Trang có 4 tab: **Trận đấu** (đồng hồ, nút trận, điểm, trạng thái robot, góc camera), **Cài đặt trận**, **Máng nhả**, **Mã robot**. Dòng **Cài đặt:** dưới các nút của tab Trận đấu luôn cho biết robot đang dùng gì: profile, màu mục tiêu, lọc màu, số bóng / cỡ bóng của sân, số linh kiện tuỳ chọn đang lắp.
+
+1. Trước trận (tuỳ chọn): mở tab **Cài đặt trận**, bấm **Profile**, **Màu mục tiêu**, **Khi hút bóng** (Lọc màu / Gom hết). Trang bấm giúp nút SW trên board (menu cài đặt của robot) đến khi robot nhận đúng; dòng cuối màn hình robot hiện menu trong lúc đó. Chỉ đổi được khi robot đang chờ trận; trận bắt đầu thì các nút bị khoá (đổi màu bằng SELECT, lọc màu bằng D-pad ←). Vẫn dùng được cách cũ: **Enter** + **I / O / K / U** (profile 0–3), hoặc phím **M** / nút **Nút SW (menu)**.
 2. Bấm **Bắt đầu trận** (hoặc phím **G**): 10 s chuẩn bị (máy phát bóng rải bóng, robot đứng yên), rồi 3:00 thi đấu.
-3. Lái bằng bàn phím, tay cầm USB/PS2 cắm vào máy, hoặc nút cảm ứng trên điện thoại/máy tính bảng. Danh sách phím ở mục **Điều khiển** trong tab **Trận đấu**; những phím hay dùng:
+3. Lái tay (khi **không** bật **Tự chơi**): **tay PS2 trên màn hình** hiện ở dưới sân 3D, giống tay PS2 thật: L1/L2/R1/R2 ở trên, D-pad bên trái, △ ○ ✕ □ bên phải, hai cần ở giữa, SELECT / START / L2+R2 ở giữa, L3 / R3 dưới hai cần. Kéo cần bằng chuột hoặc ngón tay, giữ nút để bấm giữ (điện thoại / máy tính bảng: bấm nhiều nút cùng lúc bằng nhiều ngón). Nút **L2+R2** bấm cả hai một lần (vào / thoát chế độ leo). Nút **Ẩn** cất tay PS2, nút **🎮 Tay PS2** ở góc dưới mở lại. Bật **Tự chơi** thì tay PS2 tự ẩn. Bàn phím và tay cầm USB cắm vào máy chạy cùng lúc; danh sách phím ở mục **Điều khiển** trong tab **Trận đấu**; những phím hay dùng:
 
 | Phím | Nút PS2 | Việc |
 |---|---|---|
@@ -129,17 +131,17 @@ Các nút này giả lập sự cố để xem robot xử lý thế nào (so v�
 | **Nút SW (menu)** | nút trên board | trước trận: nhấn nhanh = mục tiếp theo, giữ 0.7 s = đổi giá trị |
 
 ### Bật/tắt linh kiện (mục **Linh kiện của robot**)
-Trong tab **Trận đấu**, mở mục **Linh kiện của robot (bật/tắt cảm biến)**: có **mọi** cờ `HAS_*` của `config.h`, mỗi ô một linh kiện. Tích / bỏ tích là robot nạp lại chương trình ngay (như khởi động lại). Cũng có thể **kéo thả**: kéo một linh kiện trong danh sách thả vào robot trên sân (hình nhìn từ trên hoặc 3D) để lắp, thả ra sân (chỗ không có robot) để tháo; lúc kéo, robot được khoanh xanh (thả là lắp) hoặc đỏ (thả là tháo). Tab **Xem 3D** có cùng danh sách, và mỗi linh kiện đang lắp hiện trên robot 3D đúng chỗ lắp ở [layout.md](layout.md) / [sensors.md](sensors.md) (vẽ to hơn thật khoảng 1,5 lần cho dễ thấy; màn OLED hiện đúng chữ của màn hình robot). Nhãn **đã chọn** = `config.h` là 1; **chờ quyết định** = đội chưa quyết định lắp (quyết định sau khi thử ở đây và hỏi BTC); **mới** = cảm biến đề xuất chưa chạy trên phần cứng (cảm biến khoảng cách thứ hai, đo dòng INA219, vạch trên thanh). Nút nhanh: **Bật tất cả**, **Như config.h (robot thật)**, **Mặc định trình mô phỏng**. Bật vạch trên thanh thì sân vẽ thêm vạch trên các thanh leo. Chi tiết từng cảm biến: [sensors.md](sensors.md).
+Trong tab **Cài đặt trận**, mục **Linh kiện của robot (bật/tắt cảm biến)**: có **mọi** cờ `HAS_*` của `config.h`, mỗi ô một linh kiện. Tích / bỏ tích là robot nạp lại chương trình ngay (như khởi động lại). Cũng có thể **kéo thả**: kéo một linh kiện trong danh sách thả vào robot trên sân 3D để lắp, thả ra sân (chỗ không có robot) để tháo; lúc kéo, robot được khoanh xanh (thả là lắp) hoặc đỏ (thả là tháo). Mỗi linh kiện đang lắp hiện trên robot 3D đúng chỗ lắp ở [layout.md](layout.md) / [sensors.md](sensors.md) (vẽ to hơn thật khoảng 1,5 lần cho dễ thấy; màn OLED hiện đúng chữ của màn hình robot). Nhãn **đã chọn** = `config.h` là 1; **chờ quyết định** = đội chưa quyết định lắp (quyết định sau khi thử ở đây và hỏi BTC); **mới** = cảm biến đề xuất chưa chạy trên phần cứng (cảm biến khoảng cách thứ hai, đo dòng INA219, vạch trên thanh). Nút nhanh: **Bật tất cả**, **Như config.h (robot thật)**, **Mặc định trình mô phỏng**. Bật vạch trên thanh thì sân vẽ thêm vạch trên các thanh leo. Chi tiết từng cảm biến: [sensors.md](sensors.md).
 
 ### Quay video (nút **Quay video**)
-- Bấm **⏺ Quay video** (tab **Trận đấu** hoặc **Xem 3D**), hoặc phím **B**, để bắt đầu quay. Nút chuyển sang đỏ và hiện **⏹ Dừng quay m:ss**.
-- Video ghi khung sân đang xem: hình nhìn từ trên, hoặc hình 3D khi đang ở tab **Xem 3D**. Đổi tab giữa chừng thì video đổi theo. Góc trên bên trái có đồng hồ trận, giai đoạn và điểm.
+- Bấm **⏺ Quay video** (tab **Trận đấu**), hoặc phím **B**, để bắt đầu quay. Nút chuyển sang đỏ và hiện **⏹ Dừng quay m:ss**.
+- Video ghi sân 3D theo góc camera đang chọn (đổi góc giữa chừng thì video đổi theo; tay PS2 trên màn hình không vào video). Góc trên bên trái có đồng hồ trận, giai đoạn và điểm.
 - Bấm nút lần nữa (hoặc **B**) để dừng: trình duyệt tải về file `robot-sim-<ngày>-<giờ>.webm` (1280 × 720, 30 khung/giây, khoảng 2 MB mỗi 10 giây).
 - Video chỉ được ghi và lưu trên máy này, không gửi đi đâu.
 - Cần Edge, Chrome hoặc Firefox mới. Trình duyệt không quay được thì nút hiện lý do khi rê chuột vào. Tab trình duyệt bị ẩn thì trang ngừng vẽ, video cũng dừng theo.
 
 ### Cài đặt sân (mục **Cài đặt sân**)
-Trong tab **Trận đấu**, mở mục **Cài đặt sân (số bóng, kích thước bóng)** để đổi cài đặt chung của sân:
+Trong tab **Cài đặt trận**, mục **Cài đặt sân (số bóng, kích thước bóng)** để đổi cài đặt chung của sân:
 
 | | Mặc định (luật) | Khoảng cho phép |
 |---|---|---|
@@ -149,7 +151,7 @@ Trong tab **Trận đấu**, mở mục **Cài đặt sân (số bóng, kích th
 
 - Bấm **Áp dụng (đặt lại sân)**: cài đặt được lưu trong trình duyệt và sân được đặt lại. Bấm **Bắt đầu**: máng chia bóng thả đúng số bóng đã đặt, mọi bóng ra hết trong 3 s.
 - Đường kính bóng đổi theo:
-  - kích thước bóng trên hình nhìn từ trên và trong 3D;
+  - kích thước bóng trong 3D;
   - va chạm giữa các bóng;
   - đường bay của bóng từ máng nhả;
   - sức chứa mỗi Slot và bậc trang trí (tỉ lệ nghịch với đường kính). Ví dụ bóng 48 mm: Slot 1/2/3 chứa 18 / 10 / 6 bóng, bậc trang trí 16; bóng 40 mm: 22 / 12 / 8 và 20.
@@ -159,12 +161,12 @@ Trong tab **Trận đấu**, mở mục **Cài đặt sân (số bóng, kích th
 ### Thiết kế máng nhả (tab **Máng nhả**)
 Kéo các thanh trượt (độ cao mép máng, máng thò ra trước, độ dốc, bóng lăn từ cao bao nhiêu): hình nhìn ngang vẽ đường bay của bóng lên núi, bảng cho dải khoảng cách của từng Slot và đề xuất `APPROACH_TARGET_MM` / `APPROACH_SLOT2_MM` / `APPROACH_SLOT1_MM`. Nút **Áp dụng khoảng cách nhả vào chương trình** ghi ba số đó vào chương trình trong trang. Mọi lần nhả bóng trong trận đều dùng thiết kế đang chọn. Chi tiết: [layout.md](layout.md) mục 5.
 
-### Chơi 3D (tab **Xem 3D**)
-Tab này là một màn chơi đầy đủ: hình 3D của trận thay chỗ hình nhìn từ trên, bảng bên phải có đồng hồ, nút **Bắt đầu trận**, **Tự chơi**, **Tạm dừng**, **Đặt lại sân** (cùng nút với tab Trận đấu), bảng điểm chi tiết, phễu, màu mục tiêu, leo, tay cầm và màn hình robot. Trên sân 3D có đồng hồ, điểm và việc Tự chơi đang làm. Lái bằng bàn phím / tay cầm như tab Trận đấu (**G** bắt đầu trận, **P** tạm dừng).
+### Sân 3D
+Sân luôn vẽ 3D. Trên sân có đồng hồ, điểm và việc Tự chơi đang làm (**G** bắt đầu trận, **P** tạm dừng). Khi lắp thanh nối nghiêng máng (`HAS_CHUTE_TILT`), một vòng tròn trước robot cho biết bóng sẽ rơi ở đâu nếu nhả bây giờ, màu theo Slot.
 - Góc camera: **Lái xe** (sau robot, nhìn về phía trước), **Theo robot**, **Ngang robot** (thấp, bên hông robot), **Toàn sân**, **Từ trên**, **Thanh leo**. Phím **V**: góc tiếp theo. Kéo chuột để xoay, lăn chuột để phóng to / thu nhỏ.
 - **Toàn màn hình**: sân 3D chiếm cả màn hình, đồng hồ và điểm hiện trên sân; **Esc** để thoát.
 - Bóng nhả qua máng được vẽ bay: lăn xuống máng, bay theo đường tính ở tab **Máng nhả**, rồi lăn vào chỗ trên bậc núi, kèm vệt mờ của đường bay; điểm vẫn tính ngay lúc nhả, hình bay chỉ phát lại.
-- Vật lý vẫn tính trên mặt phẳng như hình nhìn từ trên (bóng không nảy lên cao); độ cao núi, thanh leo và tường lấy từ luật và mô hình 3D sân. Thư viện three.js (r149, giấy phép MIT, `sim/vendor/`) nằm sẵn trong trang, không cần mạng, và chỉ chạy lần đầu mở tab. Cần trình duyệt có WebGL (Edge / Chrome bản mới).
+- Vật lý vẫn tính trên mặt phẳng như hình nhìn từ trên (bóng không nảy lên cao); độ cao núi, thanh leo và tường lấy từ luật và mô hình 3D sân. Thư viện three.js (r149, giấy phép MIT, `sim/vendor/`) nằm sẵn trong trang, không cần mạng. Cần trình duyệt có WebGL (Edge / Chrome bản mới); không có WebGL thì trang báo và tạm hiện sân nhìn từ trên.
 
 ### Sửa chương trình ngay trong trang (tab **Mã robot**)
 - Ô lớn là chương trình robot (JavaScript, cùng tên với firmware C++). Sửa rồi bấm **Nạp vào robot** (Ctrl+S): robot khởi động lại với mã mới. Lỗi cú pháp hiện ngay dưới nút.

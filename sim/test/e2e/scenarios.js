@@ -371,18 +371,19 @@ module.exports = {
       E.waitUntil(185);
     },
   },
-  // Parts by drag and drop: drag a part from the parts list onto the robot (top view, then 3D) to fit it, onto the
-  // field away from the robot to take it off. Real pointer events, dropped where the robot is drawn on the screen.
+  // Parts by drag and drop (tab Cài đặt trận): drag a part from the parts list onto the robot on the 3D field to
+  // fit it, onto the field away from the robot to take it off. Real pointer events, dropped where the robot is drawn.
   partsdrag: {
     seed: 11, profile: 0,
     run(E) {
       E.tap('R1');                                      // first input at once: the robot's 3:00 timer starts with it
       const $ = id => document.getElementById(id), sim = window.__sim;
-      const on = (list, k) => $(list).querySelector('input[data-k=' + k + ']').checked;
-      const k = [...$('partList').querySelectorAll('input')].map(i => i.dataset.k).find(k => !on('partList', k) && !$('partList').querySelector('input[data-k=' + k + ']').disabled);
+      E.click('t-set'); E.wait(0.2);
+      const on = k => $('partList').querySelector('input[data-k=' + k + ']').checked;
+      const k = [...$('partList').querySelectorAll('input')].map(i => i.dataset.k).find(k => !on(k) && !$('partList').querySelector('input[data-k=' + k + ']').disabled);
       const pe = (type, el, x, y) => el.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, pointerId: 7, bubbles: true, button: 0 }));
-      function drag(list, k, x, y) {                    // press on the part's name, move in steps, release over (x, y)
-        const lab = $(list).querySelector('input[data-k=' + k + ']').closest('label').querySelector('span');
+      function drag(k, x, y) {                          // press on the part's name, move in steps, release over (x, y)
+        const lab = $('partList').querySelector('input[data-k=' + k + ']').closest('label').querySelector('span');
         const b = lab.getBoundingClientRect(), x0 = b.left + 10, y0 = b.top + 5;
         pe('pointerdown', lab, x0, y0);
         for (let i = 1; i <= 5; i++) pe('pointermove', document.body, x0 + (x - x0) * i / 5, y0 + (y - y0) * i / 5);
@@ -390,38 +391,27 @@ module.exports = {
         pe('pointerup', document.body, x, y); E.wait(0.3);
         return { ghost, over };
       }
-      // top view: scroll the robot into sight, then drop on it
-      const cv = $('cv'), r = E.st().robot;
-      const at = (x, y) => { const b = cv.getBoundingClientRect(); return [b.left + x / 2400 * b.width, b.top + y / 2400 * b.height]; };
-      window.scrollTo(0, cv.getBoundingClientRect().top + window.scrollY + r.y / 2400 * cv.getBoundingClientRect().height - innerHeight / 2);
-      let [x, y] = at(r.x, r.y);
-      const flashes0 = sim.logs.filter(l => l.indexOf('flashed new program') >= 0).length;
-      let d = drag('partList', k, x, y);
-      E.check('drag ' + k + ' onto the robot (top view): fitted, program flashed', d.ghost && on('partList', k) && on('partList3', k) &&
-        sim.logs.filter(l => l.indexOf('flashed new program') >= 0).length > flashes0, JSON.stringify(d) + ' ' + $('partMsg').textContent);
-      [x, y] = at(1200, 1200);                          // the field centre, away from the robot
-      if (y < 0 || y > innerHeight) { window.scrollTo(0, cv.getBoundingClientRect().top + window.scrollY + cv.getBoundingClientRect().height / 2 - innerHeight / 2); [x, y] = at(1200, 1200); }
-      d = drag('partList', k, x, y);
-      E.check('drag ' + k + ' onto the field: taken off', !on('partList', k), JSON.stringify(d) + ' ' + $('partMsg').textContent);
-      // a short drag that never reaches the field changes nothing; a plain click still ticks the box
-      d = drag('partList', k, $('partList').getBoundingClientRect().left + 40, $('partList').getBoundingClientRect().top + 40);
-      E.check('drop back on the list: nothing changes', !on('partList', k), JSON.stringify(d));
-      // 3D: the "Theo robot" camera looks at the robot, so the canvas centre is on it
-      E.click('t-3d'); E.wait(0.3);
       if (sim.view3d().state === 'ok') {
+        // the "Theo robot" camera looks at the robot, so the canvas centre is on it
         document.querySelector('#v3Cams [data-cam=follow]').click(); E.wait(0.2);
         const c3 = $('cv3'); window.scrollTo(0, c3.getBoundingClientRect().top + window.scrollY - 10);
         const b3 = c3.getBoundingClientRect();
-        d = drag('partList3', k, b3.left + b3.width / 2, b3.top + b3.height / 2);
-        E.check('drag ' + k + ' onto the robot in 3D: fitted', on('partList3', k) && on('partList', k), JSON.stringify(d) + ' ' + $('partMsg3').textContent);
+        const flashes0 = sim.logs.filter(l => l.indexOf('flashed new program') >= 0).length;
+        let d = drag(k, b3.left + b3.width / 2, b3.top + b3.height / 2);
+        E.check('drag ' + k + ' onto the robot in 3D: fitted, program flashed', d.ghost && on(k) &&
+          sim.logs.filter(l => l.indexOf('flashed new program') >= 0).length > flashes0, JSON.stringify(d) + ' ' + $('partMsg').textContent);
         E.wait(0.2);
         E.check(k + ' now drawn on the 3D robot', sim.view3d().parts.includes(k), JSON.stringify(sim.view3d().parts));
-        d = drag('partList3', k, b3.left + 30, b3.top + 30);
-        E.check('drag ' + k + ' onto the 3D field: taken off', !on('partList3', k), JSON.stringify(d));
+        d = drag(k, b3.left + 30, b3.top + 30);
+        E.check('drag ' + k + ' onto the 3D field: taken off', !on(k), JSON.stringify(d) + ' ' + $('partMsg').textContent);
         E.wait(0.2);
         E.check(k + ' gone from the 3D robot', !sim.view3d().parts.includes(k), JSON.stringify(sim.view3d().parts));
+        // a short drag that never reaches the field changes nothing
+        d = drag(k, $('partList').getBoundingClientRect().left + 40, $('partList').getBoundingClientRect().top + 40);
+        E.check('drop back on the list: nothing changes', !on(k), JSON.stringify(d));
         document.querySelector('#partPresets [data-p=all]').click(); E.wait(0.3);
         E.check('every part on: all 14 drawn on the 3D robot', sim.view3d().parts.length === 14, JSON.stringify(sim.view3d().parts));
+        E.check('match tab summary counts the parts', /14\/14 linh kiện/.test($('matchSet').textContent), $('matchSet').textContent);
       } else E.note('KNOWN no WebGL: 3D drop not tested');
       E.click('t-match'); E.wait(0.2);
       E.check('no drag left over', !$('partGhost'));
@@ -490,22 +480,20 @@ module.exports = {
       $('btnRec').click(); E.wait(1);
       let r = rec();
       if (r.error) { E.check('recording: this browser cannot record (' + r.error + ')', /không quay được/.test(r.error)); return; }
-      E.check('Quay video: recording, frames drawn from the top view', r.on && r.state === 'recording' && r.frames > 5, JSON.stringify(r));
+      E.check('Quay video: recording, frames drawn from the field view', r.on && r.state === 'recording' && r.frames > 5, JSON.stringify(r));
       E.check('button shows Dừng quay with the time, pressed', /^⏹ Dừng quay \d+:\d\d$/.test($('btnRec').textContent) && $('btnRec').getAttribute('aria-pressed') === 'true', $('btnRec').textContent);
       const f0 = r.frames;
-      E.click('t-3d'); E.wait(1);
+      E.click('t-set'); E.wait(1);
       r = rec();
-      E.check('keeps recording on the 3D tab', r.on && r.frames > f0, JSON.stringify(r));
-      const proxy = document.querySelector('#v3Btns [data-proxy=btnRec]');
-      E.check('3D tab copy of the button shows the recording', /Dừng quay/.test(proxy.textContent) && proxy.getAttribute('aria-pressed') === 'true', proxy.textContent);
+      E.check('keeps recording on another tab', r.on && r.frames > f0, JSON.stringify(r));
+      E.click('t-match');
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', bubbles: true })); E.wait(0.2);
       r = rec();
       E.check('key B stops the recording', !r.on && r.state !== 'recording' && $('btnRec').textContent === '⏺ Quay video' && $('btnRec').getAttribute('aria-pressed') === 'false', JSON.stringify(r) + ' ' + $('btnRec').textContent);
-      proxy.click(); E.wait(0.5);
-      E.check('the 3D tab button starts it again', rec().on, JSON.stringify(rec()));
-      proxy.click(); E.wait(0.2);
+      $('btnRec').click(); E.wait(0.5);
+      E.check('the button starts it again', rec().on, JSON.stringify(rec()));
+      $('btnRec').click(); E.wait(0.2);
       E.check('... and stops it', !rec().on, JSON.stringify(rec()));
-      E.click('t-match'); E.wait(0.2);
     },
   },
   chuteaim: {
@@ -535,12 +523,13 @@ module.exports = {
     seed: 11, profile: 2,
     run(E) {
       E.tap('R1');                                      // first input at once: the robot's 3:00 timer starts with it
-      E.click('t-3d'); E.wait(0.5);
+      E.wait(0.5);
       let s = window.__sim.view3d();
       const top = document.getElementById('cv'), v3 = document.getElementById('cv3');
-      E.check('3D tab opens: three.js loaded (' + s.state + ')', s.state === 'ok' || s.state === 'nogl', JSON.stringify(s));
+      E.check('3D view at start: three.js loaded (' + s.state + ')', s.state === 'ok' || s.state === 'nogl', JSON.stringify(s));
       const shown = el => getComputedStyle(el).display !== 'none';
-      E.check('3D canvas replaces the top view', !shown(top) && shown(v3));
+      E.check(s.state === 'ok' ? 'the 3D field is the view, no top view' : 'no WebGL: the top view stands in', s.state === 'ok' ? !shown(top) && shown(v3) : shown(top) && !shown(v3));
+      E.check('no 3D tab any more', !document.getElementById('t-3d') && !document.getElementById('p-3d'));
       if (s.state === 'ok') {
         E.check('3D scene drawn with every ball on the field', s.frames > 10 && s.balls >= 250, JSON.stringify(s));
         E.stick(0, 0.6, 0); E.wait(2); E.stick(0, 0, 0);
@@ -551,20 +540,14 @@ module.exports = {
         }
         s = window.__sim.view3d();
         E.check('3D keeps drawing while the robot drives', s.frames > f0, JSON.stringify(s));
-        // a full play screen: the panel copies the match panel, a HUD sits on the field, V changes the camera,
-        // the tab's buttons press the match tab's own
+        // a HUD sits on the field, V changes the camera
         const $ = id => document.getElementById(id);
-        E.check('3D tab shows the score, breakdown and clock of the match tab', $('score3').textContent === $('score').textContent &&
-          $('bd3').rows.length === $('bd').rows.length && $('bd3').rows.length > 3 && $('clock3').textContent === $('clock').textContent, $('score3').textContent + ' / ' + $('score').textContent);
         E.check('HUD on the 3D field: clock and score', shown($('hud3')) && $('hudScore').textContent === $('score').textContent && $('hudClock').textContent === $('clock').textContent);
         const key = k => { dispatchEvent(new KeyboardEvent('keydown', { key: k })); dispatchEvent(new KeyboardEvent('keyup', { key: k })); };
         key('v'); E.wait(0.1);
         E.check('V: next camera angle (overview -> top)', window.__sim.view3d().mode === 'top', window.__sim.view3d().mode);
         key('v'); key('v'); key('v'); E.wait(0.1);                       // top -> bar -> drive -> follow (wraps round)
         E.check('V wraps round the camera list', window.__sim.view3d().mode === 'follow', window.__sim.view3d().mode);
-        const pb = document.querySelector('#v3Btns [data-proxy=btnPause]'), p0 = $('btnPause').textContent;
-        pb.click(); const p1 = $('btnPause').textContent; pb.click();       // twice in one go: the pilot keeps the page paused
-        E.check('3D tab pause button presses the match tab pause', p1 !== p0 && $('btnPause').textContent === p0, p0 + ' -> ' + p1);
         // a release from the chute flies in 3D: the ball is drawn in the air, then joins the floor
         E.collect({ colour: 'gr', count: 2, until: E.t() + 20 });
         const n0 = window.__sim.view3d().flights, before = E.st().status.hopper;
@@ -576,8 +559,76 @@ module.exports = {
         E.check('a chute release flies in 3D (hopper ' + before + ')', s.flights > n0 && flying > 0, JSON.stringify(s) + ', flying seen ' + flying);
         E.check('the flight ends: no ball left in the air', s.flying === 0, JSON.stringify(s));
       } else E.note('KNOWN no WebGL in this browser: ' + document.getElementById('v3Msg').textContent);
-      E.click('t-match'); E.wait(0.2);
-      E.check('match tab gives the top view back', shown(top) && !shown(v3));
+    },
+  },
+  // The on-screen PS2 pad: shown in manual driving, hidden while the page drives ("Tự chơi"); its buttons and sticks
+  // reach the robot like the real controller. Real pointer events on the pad's own elements.
+  ps2pad: {
+    seed: 11, profile: 0,
+    run(E) {
+      E.tap('R1');                                      // first input at once: intake on
+      const sim = window.__sim, $ = id => document.getElementById(id), R = () => E.st().robot;
+      const shown = el => getComputedStyle(el).display !== 'none';
+      const pe = (type, el, x, y) => el.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, pointerId: 9, bubbles: true, button: 0 }));
+      const btn = b => document.querySelector('#ps2 [data-b=' + b + ']');
+      const tapPad = (b, s = 0.15) => { const el = btn(b), r = el.getBoundingClientRect(); pe('pointerdown', el, r.left + 5, r.top + 5); E.wait(s); pe('pointerup', el, r.left + 5, r.top + 5); E.wait(0.1); };
+      E.check('manual driving: the PS2 pad is on the field', shown($('ps2')) && !shown($('ps2Show')));
+      E.check('intake on (keyboard R1)', R().out.roller > 0.9, JSON.stringify(R().out));
+      tapPad('R1');
+      E.check('pad R1: intake off', Math.abs(R().out.roller) < 0.1, JSON.stringify(R().out));
+      tapPad('R1');
+      E.check('pad R1 again: intake on', R().out.roller > 0.9, JSON.stringify(R().out));
+      sim.place(1200, 1500, 0); sim.clearBalls(1200, 1300, 400);
+      const stickTo = (id, fx, fy) => { const el = $(id), b = el.getBoundingClientRect(), cx = b.left + b.width / 2, cy = b.top + b.height / 2;
+        pe('pointerdown', el, cx, cy); pe('pointermove', el, cx + fx * b.width / 2, cy + fy * b.height / 2); return () => pe('pointerup', el, cx, cy); };
+      let y0 = R().y, up = stickTo('stickL', 0, -1); E.wait(0.8);
+      E.check('left stick pushed up: the robot drives forward', R().y < y0 - 100, 'y ' + y0 + ' -> ' + R().y);
+      up(); E.wait(1.5);                                // soft start: the wheels wind down over ~0.5 s
+      E.check('stick let go: wheels stop', R().out.motors.every(m => Math.abs(m) < 0.01), JSON.stringify(R().out.motors));
+      const h0 = R().h; up = stickTo('stickR', 1, 0); E.wait(0.6); up(); E.wait(0.3);
+      E.check('right stick right: the robot turns clockwise', R().h - h0 > 20, 'h ' + h0.toFixed(1) + ' -> ' + R().h.toFixed(1));
+      const L = btn('L1'), lb = L.getBoundingClientRect(); pe('pointerdown', L, lb.left + 5, lb.top + 5); E.wait(0.05);
+      E.check('a held pad button lights up', L.classList.contains('on'));
+      pe('pointerup', L, lb.left + 5, lb.top + 5);
+      E.check('... and goes dark when let go', !L.classList.contains('on'));
+      sim.auto(true); E.wait(0.1);
+      E.check('Tự chơi: the pad is hidden', !shown($('ps2')) && !shown($('ps2Show')));
+      sim.auto(false); E.wait(0.1);
+      E.check('Tự chơi off: the pad is back', shown($('ps2')));
+      $('ps2Hide').click(); E.wait(0.1);
+      E.check('Ẩn: pad hidden, a button to bring it back', !shown($('ps2')) && shown($('ps2Show')));
+      $('ps2Show').click(); E.wait(0.1);
+      E.check('Tay PS2: pad shown again', shown($('ps2')) && !shown($('ps2Show')));
+    },
+  },
+  // Match settings tab: before the match the page presses the board's SW button (the settings menu) until the robot
+  // has the chosen profile, target colour and sorting; after the match starts they are locked.
+  matchset: {
+    seed: 11, profile: 0,
+    run(E) {
+      E.tap('R1');                                      // first input at once (the pilot's match)
+      const sim = window.__sim, $ = id => document.getElementById(id), S = () => E.st().status;
+      $('btnReset').click(); E.wait(0.2);               // a new field: the robot waits for its match again
+      E.click('t-set'); E.wait(0.2);
+      E.check('before the match: settings open, one button per profile', S().matchState === 'wait' && $('setProfile').querySelectorAll('button').length === 4 &&
+        !$('setProfile').querySelector('button').disabled, S().matchState + ' ' + $('setProfile').children.length);
+      $('setProfile').querySelector('[data-p="2"]').click(); E.wait(3);
+      E.check('profile 2 chosen through the SW menu: its colour (green) and collect-all come with it', S().profile === 2 && S().targetOrange === false && S().sortAtIntake === false, JSON.stringify(S()));
+      E.check('the robot did not start its timer', S().matchState === 'wait', S().matchState);
+      E.check('profile 2 button pressed', $('setProfile').querySelector('[data-p="2"]').getAttribute('aria-pressed') === 'true');
+      $('setTarget').querySelector('[data-v=or]').click(); E.wait(3);
+      E.check('target orange, profile kept', S().targetOrange === true && S().profile === 2 && S().sortAtIntake === false, JSON.stringify(S()));
+      $('setSort').querySelector('[data-v="1"]').click(); E.wait(3);
+      E.check('sorting on', S().sortAtIntake === true && S().targetOrange === true && S().profile === 2, JSON.stringify(S()));
+      E.check('match tab summary', /P2 mountain sower · mục tiêu Cam · lọc màu/.test($('matchSet').textContent), $('matchSet').textContent);
+      E.check('robot screen shows the profile', /P2/.test(E.st().oled.join('|')), E.st().oled.join('|'));
+      sim.start();
+      while (E.st().phaseT < 9.8 || E.st().phase === 'ready') E.tick(8);   // as the pilot: the first input right at 3:00
+      while (E.st().phase !== 'run') E.tick();
+      E.tap('R1');                                      // the first input: the robot's 3:00 starts
+      E.check('after the start: settings locked, robot kept them', $('setProfile').querySelector('button').disabled && S().profile === 2 && S().targetOrange === true,
+        JSON.stringify({ dis: $('setProfile').querySelector('button').disabled, p: S().profile }));
+      E.click('t-match');
     },
   },
 };

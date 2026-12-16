@@ -113,7 +113,7 @@ Lý do cảm biến căn thẳng có ích: một cảm biến khoảng cách ch�
 
 Trình mô phỏng có **đủ mọi cảm biến**; chương trình robot quyết định dùng cái nào (`cfg.HAS_*`, giống `config.h`).
 
-1. Mở `sim/index.html`, tab **Trận đấu**, mở mục **Linh kiện của robot (bật/tắt cảm biến)**.
+1. Mở `sim/index.html`, tab **Cài đặt trận**, mục **Linh kiện của robot (bật/tắt cảm biến)**.
 2. Mục này có **mọi** linh kiện tuỳ chọn của `config.h`. Nhãn: **đã chọn** (`config.h` là 1), **chờ quyết định** (chưa quyết định lắp), **mới** (ba cảm biến ở mục 3, chưa chạy trên phần cứng).
 3. Tích hoặc bỏ tích từng linh kiện; robot nạp lại chương trình ngay (như khởi động lại). Ba nút nhanh:
    - **Bật tất cả**: robot có mọi linh kiện, để xem tất cả cùng chạy.

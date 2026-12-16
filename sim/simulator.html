@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Mô phỏng Robot</title>
-<meta name="claude:search" content="A top-down robot competition simulator: drive a mecanum robot around a 2.4 m field, collect orange and green balls, drop them in fire zones and on stepped green mountains, plant a flag and climb a ladder bar against a 3-minute clock. The robot's program is shown in an editor; edit it, flash it into the robot instantly, ask Claude to change it, and export it as Arduino C++. Works with keyboard, a USB gamepad or touch.">
+<meta name="claude:search" content="A 3D robot competition simulator: drive a mecanum robot around a 2.4 m field, collect orange and green balls, drop them in fire zones and on stepped green mountains, plant a flag and climb a ladder bar against a 3-minute clock. The robot's program is shown in an editor; edit it, flash it into the robot instantly, ask Claude to change it, and export it as Arduino C++. Drive with an on-screen PS2 controller, the keyboard or a USB gamepad.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 /* VOICE  occasion: a practice arena for a school robotics team, bright but tidy
@@ -11,7 +11,7 @@
    PICTURE the field itself: EVA grey floor, blue fire zones, stepped green mountains, ladder bars, live robot and balls
    COLOUR fixed night palette: deep navy housing #0b1238, EVA grey field, fire blue #2a1db0, alliance red #e53935, ball orange #ff7a1a, seedling green #3cc24f
    TYPE   Be Vietnam Pro 800 for readouts, Be Vietnam Pro for text, JetBrains Mono for code
-   LAYOUT laptop: field square on the left, panel (Match / Code) right; phone: field, touch controls, then panel */
+   LAYOUT laptop: 3D field on the left with the on-screen PS2 pad, panel (Match / Settings / Chute / Code) right; phone: field, then panel */
 :root{color-scheme:dark;--bg:#0b1238;--panel:#121b4a;--line:#26336e;--ink:#eef1ff;--dim:#a9b3e0;--or:#ff7a1a;--gr:#3cc24f;--red:#e53935;--blue:#3b7bff;--yel:#f6b81a}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
@@ -68,12 +68,29 @@ textarea{width:100%;background:#070c2a;color:#dfe6ff;border:1px solid var(--line
 dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;width:min(900px,94vw);max-height:90vh;padding:16px}
 dialog::backdrop{background:#0008}
 dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;padding:10px;max-height:52vh;overflow:auto;font:12px/1.45 "JetBrains Mono",monospace}
-.touch{display:none;position:absolute;inset:auto 12px 12px 12px;pointer-events:none;justify-content:space-between;align-items:flex-end}
-.touch>*{pointer-events:auto}
-#stick{width:130px;height:130px;border-radius:50%;background:#ffffff14;border:2px solid #ffffff33;position:relative;touch-action:none}
-#knob{position:absolute;width:56px;height:56px;border-radius:50%;background:#ffffff55;left:37px;top:37px}
-.tbtns{display:grid;grid-template-columns:repeat(3,58px);gap:6px}.tbtns button:nth-child(13){grid-column:span 3}
-.tbtns button{height:48px;border-radius:10px;border:1px solid #ffffff40;background:#0b1238cc;color:#fff;font:700 12px "Be Vietnam Pro",sans-serif;touch-action:none}
+#ps2{position:absolute;left:12px;right:12px;bottom:12px;display:flex;justify-content:space-between;align-items:flex-end;gap:8px;pointer-events:none;user-select:none;-webkit-user-select:none}
+#ps2[hidden],#ps2Show[hidden]{display:none}
+#ps2>*{pointer-events:auto}
+.ps2-side{display:grid;grid-template-columns:124px 124px;gap:8px;align-items:center;justify-items:center;background:#0b1238b3;border:1px solid #ffffff2a;border-radius:18px;padding:10px}
+.ps2-sh{grid-column:1/-1;display:flex;gap:6px;justify-self:stretch}.ps2-sh button{flex:1}
+.ps2-cross{display:grid;grid-template-columns:repeat(3,40px);grid-template-rows:repeat(3,40px);gap:2px;grid-row:2/span 2}
+.ps2-r .ps2-cross{grid-column:2}
+.ps2-cross .n{grid-area:1/2}.ps2-cross .w{grid-area:2/1}.ps2-cross .e{grid-area:2/3}.ps2-cross .s{grid-area:3/2}
+.ps2-mid{display:flex;flex-direction:column;gap:6px;background:#0b1238b3;border:1px solid #ffffff2a;border-radius:14px;padding:8px}
+#ps2 button,#ps2Show{background:#141c48e0;color:#fff;border:1px solid #ffffff40;border-radius:10px;font:700 13px/1.1 "Be Vietnam Pro",sans-serif;min-width:40px;min-height:40px;padding:4px 8px;touch-action:none;cursor:pointer}
+#ps2 button small{display:block;font:600 10px/1.2 "Be Vietnam Pro",sans-serif;color:#c9d1ff}
+#ps2 button.on{background:var(--yel);color:#1a1300;border-color:var(--yel)}#ps2 button.on small{color:#1a1300}
+#ps2 .ps2-cross button{padding:0;font-size:17px}
+#ps2 .tri{color:#4fd08a}#ps2 .cir{color:#ff6b6b}#ps2 .cro{color:#7aa8ff}#ps2 .squ{color:#ff8fd8}
+#ps2 .tiny{min-height:30px;font-size:12px;color:var(--dim)}
+.ps2-stick{width:112px;height:112px;border-radius:50%;background:#ffffff14;border:2px solid #ffffff33;position:relative;touch-action:none;cursor:grab}
+.ps2-stick .knob{position:absolute;width:50px;height:50px;border-radius:50%;background:#ffffff59;left:29px;top:29px;pointer-events:none}
+.ps2-stick small{position:absolute;left:0;right:0;bottom:-2px;text-align:center;font-size:10px;color:#c9d1ff;pointer-events:none}
+.ps2-l .ps2-stick,.ps2-l .s3{grid-column:2}.ps2-r .ps2-stick,.ps2-r .s3{grid-column:1}
+#ps2Show{position:absolute;left:24px;bottom:24px}
+@media (max-width:760px){#ps2{transform:scale(.78);transform-origin:bottom center;left:-40px;right:-40px}}
+.setgrid{display:grid;gap:10px}.setgrid .row button[aria-pressed=true]{border-color:var(--yel);color:var(--yel)}
+.setgrid button:disabled{opacity:.45;cursor:not-allowed}
 #cv[hidden],#cv3[hidden],#hud3[hidden]{display:none}
 .stage:fullscreen{background:var(--bg)}
 #hud3{position:absolute;inset:12px;pointer-events:none;color:#fff;text-shadow:0 1px 3px #000a}
@@ -88,7 +105,6 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
 #hudHint{position:absolute;right:16px;top:14px;font-size:12px;color:#ffffffb0;background:#0b123899;border-radius:6px;padding:3px 8px}
 #cv3{cursor:grab;background:#0b1238}#cv3:active{cursor:grabbing}
 #v3Cams button[aria-pressed=true]{border-color:var(--yel);color:var(--yel)}
-@media (pointer:coarse){.touch{display:flex}}
 @media (max-width:1000px){.app{grid-template-columns:minmax(0,1fr);height:auto}html,body{height:auto}.panel{border-left:0;border-top:1px solid var(--line)}.tab{overflow:visible}}
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -97,41 +113,56 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
 <body>
 <div class="app">
   <div class="stage" id="stage">
-    <canvas id="cv" width="800" height="800" aria-label="Sân thi đấu, nhìn từ trên xuống"></canvas>
-    <canvas id="cv3" hidden aria-label="Sân thi đấu, hình 3D: kéo để xoay, lăn chuột để phóng to"></canvas>
-    <div id="hud3" hidden aria-hidden="true"><div class="h3top"><b id="hudClock">3:00</b><span id="hudPhase"></span><b id="hudScore" class="h3score">0</b><span>điểm</span></div>
+    <canvas id="cv" width="800" height="800" hidden aria-label="Sân thi đấu, nhìn từ trên xuống (chỉ khi trình duyệt không vẽ được 3D)"></canvas>
+    <canvas id="cv3" aria-label="Sân thi đấu, hình 3D: kéo để xoay, lăn chuột để phóng to"></canvas>
+    <div id="hud3" aria-hidden="true"><div class="h3top"><b id="hudClock">3:00</b><span id="hudPhase"></span><b id="hudScore" class="h3score">0</b><span>điểm</span></div>
       <div id="hudWhat"></div><div id="hudCenter"></div><div id="hudHint">V: đổi góc camera · P: tạm dừng · Esc: thoát toàn màn hình</div></div>
-    <div class="touch" aria-hidden="true">
-      <div id="stick"><div id="knob"></div></div>
-      <div class="tbtns">
-        <button data-b="R1">Hút</button><button data-b="R2">Nhả</button><button data-b="SELECT">Màu</button>
-        <button data-b="TRI">Tay lên</button><button data-b="CRO">Cắm cờ</button><button data-b="L1">Chậm</button>
-        <button data-b="L2">Xả sai</button><button data-b="L2R2">Leo</button><button data-b="UP">Tời</button><button data-b="RIGHT">Trượt</button>
-        <button data-b="ROTL">⟲</button><button data-b="START">START</button><button data-b="ROTR">⟳</button>
-        <button data-b="L3">Lái theo sân</button><button data-b="R3">Tự tới núi</button>
+    <div id="ps2" aria-label="Tay PS2 trên màn hình: kéo cần, giữ nút (chuột hoặc cảm ứng)">
+      <div class="ps2-side ps2-l">
+        <div class="ps2-sh"><button data-b="L2">L2<small>Xả sai</small></button><button data-b="L1">L1<small>Chậm</small></button></div>
+        <div class="ps2-cross">
+          <button data-b="UP" class="n" title="↑ tời (chế độ leo) / chỉnh tay cờ">▲</button><button data-b="LEFT" class="w" title="← lọc màu khi hút bật/tắt; leo: trượt">◀</button>
+          <button data-b="RIGHT" class="e" title="→ đặt hướng phía trước (IMU); leo: trượt">▶</button><button data-b="DOWN" class="s" title="↓ chỉnh tay cờ; giữ R3: nhả theo bậc">▼</button>
+        </div>
+        <div class="ps2-stick" id="stickL"><div class="knob"></div><small>chạy</small></div>
+        <button data-b="L3" class="s3 tiny">L3 lái theo sân</button>
+      </div>
+      <div class="ps2-mid">
+        <button data-b="SELECT">SELECT<small>Đổi màu</small></button>
+        <button data-b="START">START<small>Nhả hết · tự leo</small></button>
+        <button data-b="L2R2">L2+R2<small>Chế độ leo</small></button>
+        <button id="ps2Hide" class="tiny" title="Ẩn tay PS2 trên màn hình (bàn phím và tay cầm USB vẫn chạy)">Ẩn</button>
+      </div>
+      <div class="ps2-side ps2-r">
+        <div class="ps2-sh"><button data-b="R1">R1<small>Hút</small></button><button data-b="R2">R2<small>Nhả</small></button></div>
+        <div class="ps2-stick" id="stickR"><div class="knob"></div><small>xoay · máng</small></div>
+        <div class="ps2-cross">
+          <button data-b="TRI" class="n tri" title="△ tay cờ lên">△</button><button data-b="SQU" class="w squ" title="□ giữ: nhổ bóng">□</button>
+          <button data-b="CIR" class="e cir" title="○ thu tay cờ">○</button><button data-b="CRO" class="s cro" title="✕ cắm cờ">✕</button>
+        </div>
+        <button data-b="R3" class="s3 tiny">R3 giữ: tự tới núi</button>
       </div>
     </div>
+    <button id="ps2Show" hidden title="Hiện tay PS2 trên màn hình">🎮 Tay PS2</button>
   </div>
   <div class="panel">
     <div class="tabs" role="tablist">
       <button role="tab" id="t-match" aria-selected="true">Trận đấu</button>
-      <button role="tab" id="t-code" aria-selected="false">Mã robot</button>
+      <button role="tab" id="t-set" aria-selected="false">Cài đặt trận</button>
       <button role="tab" id="t-ramp" aria-selected="false">Máng nhả</button>
-      <button role="tab" id="t-3d" aria-selected="false">Xem 3D</button>
+      <button role="tab" id="t-code" aria-selected="false">Mã robot</button>
     </div>
     <section class="tab on" id="p-match">
       <div class="clock"><b id="clock">3:00</b><span class="phase" id="phase">Bấm Bắt đầu</span></div>
       <div class="row">
         <button class="b go" id="btnStart">Bắt đầu trận</button>
-        <button class="b" id="btnAuto" aria-pressed="false" title="Trang tự lái robot cả trận bằng nút và cần như người lái: gom bóng màu mục tiêu, nhả (cam: Fire Zone; xanh: giữ R3 ở núi), rồi tự leo. Theo profile và màu mục tiêu đang chọn.">Tự chơi</button>
+        <button class="b" id="btnAuto" aria-pressed="false" title="Trang tự lái robot cả trận bằng nút và cần như người lái: gom bóng màu mục tiêu, nhả (cam: Fire Zone; xanh: giữ R3 ở núi), rồi tự leo. Theo profile và màu mục tiêu đang chọn. Tắt = lái tay bằng tay PS2.">Tự chơi</button>
         <button class="b" id="btnReset">Đặt lại sân</button>
         <button class="b" id="btnPause">Tạm dừng</button>
-        <button class="b rec" id="btnRec" aria-pressed="false" title="Quay video khung sân đang xem (hình từ trên hoặc 3D) kèm đồng hồ và điểm. Bấm lần nữa để dừng: tải về file .webm (phím B)">⏺ Quay video</button>
-        <button class="b" id="btnUnplug" aria-pressed="false">Rút tay PS2</button>
-        <button class="b" id="btnBrownout" title="Board khởi động lại giữa trận, như khi pin bị sụt áp (board tắt 1 s rồi chạy lại)">Sụt áp</button>
-        <button class="b" id="btnColour" aria-pressed="false" title="Cảm biến màu ngừng trả lời giữa trận (lỏng dây I²C). Robot chuyển sang nhả hết theo thời gian">Hỏng cảm biến màu</button>
-        <button class="b" id="btnMenu" title="Nút SW trên board: menu cài đặt trước trận. Nhấn nhanh = mục tiếp theo, giữ 0.7 s = đổi giá trị">Nút SW (menu)</button>
+        <button class="b rec" id="btnRec" aria-pressed="false" title="Quay video sân 3D kèm đồng hồ và điểm. Bấm lần nữa để dừng: tải về file .webm (phím B)">⏺ Quay video</button>
+        <button class="b" id="v3Full" title="Sân 3D chiếm cả màn hình, điểm và đồng hồ hiện trên sân. Esc để thoát">Toàn màn hình</button>
       </div>
+      <p class="msg" id="matchSet" title="Đổi ở tab Cài đặt trận"></p>
       <p class="msg" id="autoWhat" aria-live="polite"></p>
       <div class="score"><b id="score">0</b><span class="phase">điểm trận <span id="formula"></span></span></div>
       <table><tbody id="bd"></tbody></table>
@@ -145,24 +176,18 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
         <div class="chip"><small>Bóng của Human Player</small><span id="hp">0 cam · 0 xanh</span></div>
         <div class="chip oled"><small>Màn hình robot (HAS_DISPLAY)</small><pre id="oled"></pre></div>
       </div>
-      <details id="parts"><summary>Linh kiện của robot (bật/tắt cảm biến)</summary>
-        <p class="msg">Bật hoặc tắt từng linh kiện tuỳ chọn trong chương trình robot (<code>cfg.HAS_…</code>, giống <code>config.h</code>); robot nạp lại chương trình ngay (như khởi động lại). Có <b>mọi</b> linh kiện tuỳ chọn. <b style="color:#7ee787">đã chọn</b> = bật trong <code>config.h</code> (robot thật có); <b style="color:#ffde00">chờ quyết định</b> = chưa quyết định lắp: thử ở đây, hỏi BTC, rồi mới chọn; <b style="color:#79c0ff">mới</b> = cảm biến đề xuất, chưa chạy trên phần cứng. Chi tiết: <code>docs/sensors.md</code>.</p>
-        <div class="row" id="partPresets"><button data-p="all">Bật tất cả</button><button data-p="config">Như config.h (robot thật)</button><button data-p="sim">Mặc định trình mô phỏng</button></div>
-        <p class="msg">Hoặc <b>kéo</b> một linh kiện thả vào robot trên sân để lắp, thả ra sân (chỗ không có robot) để tháo.</p>
-        <div class="parts" id="partList"></div>
-        <p class="msg" id="partMsg" aria-live="polite"></p>
-      </details>
-      <details id="fieldSet"><summary>Cài đặt sân (số bóng, kích thước bóng)</summary>
-        <p class="msg">Cài đặt chung của sân: số bóng mỗi màu thả ra từ máng chia bóng và đường kính bóng. Mặc định theo luật: 100 cam, 200 xanh, Ø 40 mm. Lưu trong trình duyệt này; có hiệu lực khi bấm <b>Áp dụng</b> (sân được đặt lại).</p>
-        <div class="fieldset">
-          <label>Bóng cam <input type="number" id="fsOrange" min="0" max="400" step="1"></label>
-          <label>Bóng xanh <input type="number" id="fsGreen" min="0" max="400" step="1"></label>
-          <label>Đường kính bóng (mm) <input type="number" id="fsBallD" min="30" max="50" step="1"></label>
-        </div>
-        <div class="row"><button id="fsApply">Áp dụng (đặt lại sân)</button><button id="fsDefault">Mặc định</button></div>
-        <p class="msg" id="fsInfo" aria-live="polite"></p>
-      </details>
-      <details open><summary>Điều khiển (bàn phím / PS2 / tay cầm USB)</summary>
+      <div><span class="phase">Góc camera (phím <kbd>V</kbd>: góc tiếp theo)</span>
+      <div class="row" id="v3Cams">
+        <button class="b" data-cam="drive" aria-pressed="false" title="Sát sau robot, thấp: lái như ngồi sau robot">Lái xe</button>
+        <button class="b" data-cam="follow" aria-pressed="false">Theo robot</button>
+        <button class="b" data-cam="side" aria-pressed="false" title="Camera thấp bên hông robot: xem bóng bay từ máng lên núi">Ngang robot</button>
+        <button class="b" data-cam="overview" aria-pressed="true">Toàn sân</button>
+        <button class="b" data-cam="top" aria-pressed="false">Từ trên</button>
+        <button class="b" data-cam="bar" aria-pressed="false">Thanh leo</button>
+      </div></div>
+      <p class="msg" id="v3Msg">Kéo chuột trên sân để xoay camera, lăn chuột để phóng to / thu nhỏ.</p>
+      <details><summary>Điều khiển (tay PS2 trên màn hình / bàn phím / tay cầm USB)</summary>
+        <p class="msg">Khi không bật <b>Tự chơi</b>, tay PS2 hiện ở dưới sân: kéo hai cần, giữ nút bằng chuột hoặc ngón tay. Bàn phím và tay cầm USB chạy cùng lúc.</p>
         <ul class="keys">
           <li><kbd>W A S D</kbd> chạy (cần trái)</li>
           <li><kbd>Q</kbd> <kbd>E</kbd> xoay (cần phải)</li>
@@ -184,12 +209,46 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
           <li><kbd>← →</kbd> trượt dọc thanh khi leo</li>
           <li><kbd>C</kbd>+<kbd>Enter</kbd> giữ 2 s: đặt lại trận (SELECT+START)</li>
           <li><kbd>P</kbd> tạm dừng, <kbd>R</kbd> đặt lại sân</li>
-          <li><kbd>V</kbd> tab Xem 3D: đổi góc camera</li>
+          <li><kbd>V</kbd> đổi góc camera</li>
           <li><kbd>Y</kbd> / <kbd>H</kbd> cần phải lên / xuống: khi robot đứng yên, nghiêng máng (bóng bay xa / gần hơn)</li>
           <li><kbd>B</kbd> bắt đầu / dừng quay video (tải về file .webm)</li>
         </ul>
       </details>
       <p class="msg">Bạn chơi một mình bên Đỏ: thanh leo của bạn có vạch đỏ (bên trái), Khu nạp bóng ở góc dưới bên trái. Human Player nhặt bóng bạn thả trong Khu xuất phát đỏ và nạp lại cho bạn bóng đúng màu mục tiêu. Sân theo Hình 1 của luật; vị trí chỉ gần đúng.</p>
+      <p class="msg">Bóng nhả qua máng được vẽ bay: lăn xuống máng, bay theo đường tính ở tab Máng nhả, rồi lăn vào chỗ trên bậc núi. Điểm được tính ngay lúc nhả, hình bay chỉ phát lại. Xem rõ nhất với góc <b>Ngang robot</b>. Vật lý tính trên mặt phẳng (bóng lăn trên sàn, không nảy); độ cao lấy từ luật: bậc núi 15 / 50 / 95 / 130 / 160 mm, thanh leo ≈ 655 mm.</p>
+    </section>
+    <section class="tab" id="p-set">
+      <p class="msg"><b>Cài đặt trước trận.</b> Trang bấm giúp nút SW trên board (menu cài đặt của robot, như người lái làm ngoài sân), nên robot nhận đúng cài đặt như thật. Chỉ đổi được khi robot đang chờ trận (trước <b>Bắt đầu trận</b> và trước lần bấm đầu tiên).</p>
+      <div class="setgrid">
+        <div><span class="phase">Profile (chiến thuật)</span><div class="row" id="setProfile"></div></div>
+        <div><span class="phase">Màu mục tiêu</span><div class="row" id="setTarget"><button class="b" data-v="or" aria-pressed="false"><i class="dot" style="background:var(--or)"></i>Cam</button><button class="b" data-v="gr" aria-pressed="false"><i class="dot" style="background:var(--gr)"></i>Xanh</button></div></div>
+        <div><span class="phase">Khi hút bóng</span><div class="row" id="setSort"><button class="b" data-v="1" aria-pressed="false" title="Chỉ giữ bóng màu mục tiêu, nhổ bóng sai màu">Lọc màu</button><button class="b" data-v="0" aria-pressed="false" title="Giữ mọi bóng, nhả đúng màu bằng R2, xả sai màu bằng L2">Gom hết</button></div></div>
+      </div>
+      <p class="msg" id="setMsg" aria-live="polite"></p>
+      <details id="fieldSet" open><summary>Cài đặt sân (số bóng, kích thước bóng)</summary>
+        <p class="msg">Cài đặt chung của sân: số bóng mỗi màu thả ra từ máng chia bóng và đường kính bóng. Mặc định theo luật: 100 cam, 200 xanh, Ø 40 mm. Lưu trong trình duyệt này; có hiệu lực khi bấm <b>Áp dụng</b> (sân được đặt lại).</p>
+        <div class="fieldset">
+          <label>Bóng cam <input type="number" id="fsOrange" min="0" max="400" step="1"></label>
+          <label>Bóng xanh <input type="number" id="fsGreen" min="0" max="400" step="1"></label>
+          <label>Đường kính bóng (mm) <input type="number" id="fsBallD" min="30" max="50" step="1"></label>
+        </div>
+        <div class="row"><button id="fsApply">Áp dụng (đặt lại sân)</button><button id="fsDefault">Mặc định</button></div>
+        <p class="msg" id="fsInfo" aria-live="polite"></p>
+      </details>
+      <details id="parts" open><summary>Linh kiện của robot (bật/tắt cảm biến)</summary>
+        <p class="msg">Bật hoặc tắt từng linh kiện tuỳ chọn trong chương trình robot (<code>cfg.HAS_…</code>, giống <code>config.h</code>); robot nạp lại chương trình ngay (như khởi động lại). Có <b>mọi</b> linh kiện tuỳ chọn. <b style="color:#7ee787">đã chọn</b> = bật trong <code>config.h</code> (robot thật có); <b style="color:#ffde00">chờ quyết định</b> = chưa quyết định lắp: thử ở đây, hỏi BTC, rồi mới chọn; <b style="color:#79c0ff">mới</b> = cảm biến đề xuất, chưa chạy trên phần cứng. Chi tiết: <code>docs/sensors.md</code>.</p>
+        <div class="row" id="partPresets"><button data-p="all">Bật tất cả</button><button data-p="config">Như config.h (robot thật)</button><button data-p="sim">Mặc định trình mô phỏng</button></div>
+        <p class="msg">Hoặc <b>kéo</b> một linh kiện thả vào robot trên sân 3D để lắp, thả ra sân (chỗ không có robot) để tháo.</p>
+        <div class="parts" id="partList"></div>
+        <p class="msg" id="partMsg" aria-live="polite"></p>
+      </details>
+      <div><span class="phase">Thử lỗi (giữa trận)</span>
+      <div class="row">
+        <button class="b" id="btnUnplug" aria-pressed="false">Rút tay PS2</button>
+        <button class="b" id="btnBrownout" title="Board khởi động lại giữa trận, như khi pin bị sụt áp (board tắt 1 s rồi chạy lại)">Sụt áp</button>
+        <button class="b" id="btnColour" aria-pressed="false" title="Cảm biến màu ngừng trả lời giữa trận (lỏng dây I²C). Robot chuyển sang nhả hết theo thời gian">Hỏng cảm biến màu</button>
+        <button class="b" id="btnMenu" title="Nút SW trên board: menu cài đặt trước trận. Nhấn nhanh = mục tiếp theo, giữ 0.7 s = đổi giá trị">Nút SW (menu)</button>
+      </div></div>
     </section>
     <section class="tab ramp" id="p-ramp">
       <p class="msg"><b>Thiết kế máng nhả trên cao.</b> Muốn bóng vào Slot 2/3 thì cửa nhả phải cao hơn Slot 3 (130 mm) và vươn qua mép núi. Robot đã dùng hết 5 servo và 4 động cơ, nên máng phải <b>cố định</b>: roller hút đưa bóng lên phễu đặt cao; khi cổng phễu mở để nhả, một tấm gạt gắn cùng servo cổng chặn đường xuống sàn và mở đường ra máng. Firmware không đổi: mở cổng + roller quay ngược = bóng ra máng. Kéo các thanh trượt: hình bên dưới vẽ đường bay của bóng, bảng cho biết đứng cách núi bao xa thì bóng vào Slot nào. Trình mô phỏng dùng ngay thiết kế này khi nhả bóng. Chi tiết: <code>docs/layout.md</code> mục 5.</p>
@@ -199,44 +258,6 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
       <div class="row"><button class="b" id="rampApply">Áp dụng khoảng cách nhả vào chương trình</button><button class="b" id="rampDefault">Thiết kế mặc định</button></div>
       <div id="rampTable"></div>
       <p class="msg">Giả định của mô hình (chưa đo trên núi thật): bậc núi Slot 1 / trang trí / Slot 2 / Slot 3 / đỉnh cao 15 / 50 / 95 / 130 / 160 mm theo luật V4, sâu 53 / 30 / 50 / 47 / 50 mm tính từ mép đế (đo trên mô hình 3D sân); bóng nhựa rỗng Ø40 lăn không trượt trên máng; bóng nằm ở bậc chạm đầu tiên, đỉnh lăn về Slot 3. Bóng nằm lại trên bậc trang trí: bóng xanh ở đó 0 điểm, bóng cam −3 điểm (luật V4). Thiết kế lưu trong trình duyệt này, không vào repo.</p>
-    </section>
-    <section class="tab" id="p-3d">
-      <div class="clock"><b id="clock3">3:00</b><span class="phase" id="phase3"></span></div>
-      <div class="row" id="v3Btns">
-        <button class="b go" data-proxy="btnStart">Bắt đầu trận</button>
-        <button class="b" data-proxy="btnAuto" aria-pressed="false">Tự chơi</button>
-        <button class="b" data-proxy="btnPause">Tạm dừng</button>
-        <button class="b" data-proxy="btnReset">Đặt lại sân</button>
-        <button class="b rec" data-proxy="btnRec" aria-pressed="false">⏺ Quay video</button>
-        <button class="b" id="v3Full" title="Sân 3D chiếm cả màn hình, điểm và đồng hồ hiện trên sân. Esc để thoát">Toàn màn hình</button>
-      </div>
-      <p class="msg" id="autoWhat3" aria-live="polite"></p>
-      <div class="score"><b id="score3">0</b><span class="phase">điểm trận <span id="formula3"></span></span></div>
-      <table><tbody id="bd3"></tbody></table>
-      <div class="chips">
-        <div class="chip"><small>Phễu: thực tế · robot đếm</small><span id="hop3">0</span></div>
-        <div class="chip"><small>Màu mục tiêu</small><span id="tgt3"></span></div>
-        <div class="chip"><small>Leo</small><span id="clb3">tắt</span></div>
-        <div class="chip"><small>Tay cầm</small><span id="pad3">bàn phím</span></div>
-        <div class="chip oled"><small>Màn hình robot (HAS_DISPLAY)</small><pre id="oled3"></pre></div>
-      </div>
-      <details id="parts3"><summary>Linh kiện của robot (kéo thả vào robot)</summary>
-        <p class="msg"><b>Kéo</b> một linh kiện thả vào robot trên sân 3D để lắp, thả ra sân (chỗ không có robot) để tháo; hoặc tích ô. Robot nạp lại chương trình ngay (như khởi động lại). Giải thích từng linh kiện ở tab Trận đấu.</p>
-        <div class="parts" id="partList3"></div>
-        <p class="msg" id="partMsg3" aria-live="polite"></p>
-      </details>
-      <div><span class="phase">Góc camera (phím <kbd>V</kbd>: góc tiếp theo)</span>
-      <div class="row" id="v3Cams">
-        <button class="b" data-cam="drive" aria-pressed="false" title="Sát sau robot, thấp: lái như ngồi sau robot">Lái xe</button>
-        <button class="b" data-cam="follow" aria-pressed="false">Theo robot</button>
-        <button class="b" data-cam="side" aria-pressed="false" title="Camera thấp bên hông robot: xem bóng bay từ máng lên núi">Ngang robot</button>
-        <button class="b" data-cam="overview" aria-pressed="true">Toàn sân</button>
-        <button class="b" data-cam="top" aria-pressed="false">Từ trên</button>
-        <button class="b" data-cam="bar" aria-pressed="false">Thanh leo</button>
-      </div></div>
-      <p class="msg" id="v3Msg">Chơi cả trận ở đây: <kbd>G</kbd> hoặc <b>Bắt đầu trận</b>, lái bằng bàn phím / tay cầm như tab Trận đấu (danh sách phím ở tab đó). Kéo chuột trên sân để xoay camera, lăn chuột để phóng to / thu nhỏ.</p>
-      <p class="msg">Bóng nhả qua máng được vẽ bay: lăn xuống máng, bay theo đường tính ở tab Máng nhả, rồi lăn vào chỗ trên bậc núi (vệt mờ là đường bay). Điểm được tính ngay lúc nhả, hình bay chỉ phát lại. Xem rõ nhất với góc <b>Ngang robot</b>.</p>
-      <p class="msg">Vật lý vẫn tính trên mặt phẳng, giống hình nhìn từ trên: bóng lăn trên sàn, không nảy lên cao. Độ cao lấy từ luật và mô hình 3D sân: bậc núi 15 / 50 / 95 / 130 / 160 mm, thanh leo ≈ 655 mm, tường ≈ 300 mm.</p>
     </section>
     <section class="tab" id="p-code">
       <p class="msg">Đây là chương trình của robot: cùng logic và cùng tên tính năng như firmware Arduino (<code>src/features/…</code>), viết bằng JavaScript. Sửa rồi bấm <b>Nạp</b> (<kbd>Ctrl</kbd>+<kbd>S</kbd>): robot khởi động lại với mã mới ngay. Cài đặt robot (<code>cfg</code>) giữ tiếng Anh như trong <code>config.h</code>.</p>
@@ -1676,7 +1697,7 @@ const hal = {
   hal_currentA: () => currentNow(),                         // power monitor: the robot's total current
   hal_barMark: () => barMarkSeen(),                         // IR sensor on the hook over the tape mark on the bar
   hal_lineSensors: () => lineSensors(),
-  hal_menuButton: () => keys.has('m') || menuHeld,          // the board's SW button: key M or the "Nút SW" button
+  hal_menuButton: () => keys.has('m') || menuHeld || SETM.down,   // the board's SW button: key M, the "Nút SW" button, or the settings tab pressing it
   hal_liftLimit: () => liftAtTop(),                         // top-of-lift microswitch
   hal_traverseEnd: () => atBarEnd(),                        // bar-end lever switch
   hal_log: m => log(String(m)),
@@ -1727,7 +1748,7 @@ function fwStep(pad, ok) {
 
 // ===================== input: keyboard, gamepad, touch =====================
 const keys = new Set(); let unplugged = false, padName = 'bàn phím', menuHeld = false;
-const touch = { lx:0, ly:0, held:0 };
+const touch = { lx:0, ly:0, rx:0, ry:0, held:0 };   // the on-screen PS2 pad
 addEventListener('keydown', e => {
   if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && e.target === codeEl) { e.preventDefault(); doFlash(); }
@@ -1738,7 +1759,7 @@ addEventListener('keydown', e => {
   if (k === 'p') { togglePause(); return; }
   if (k === 'r') { resetField(); return; }
   if (k === 'g' && S.phase === 'ready') startMatch();
-  if (k === 'v' && V3.on) { V3.nextCam(); return; }      // 3D tab: next camera angle
+  if (k === 'v' && V3.on) { V3.nextCam(); return; }      // next camera angle
   if (k === 'b' && !e.repeat) { $('btnRec').click(); return; }   // start / stop the video recording
   keys.add(k === ' ' ? 'space' : k);
   if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'enter'].includes(k) || k === ' ') e.preventDefault();
@@ -1766,8 +1787,7 @@ function readPad() {
     if (rumble && g.vibrationActuator) { try { g.vibrationActuator.playEffect('dual-rumble', {duration:60, strongMagnitude:rumble/255, weakMagnitude:0}); } catch (e) {} }
     break;
   }
-  lx += touch.lx; ly += touch.ly; held |= touch.held;
-  if (touch.held & 0x10000) { rx -= 1; } if (touch.held & 0x20000) { rx += 1; }
+  lx += touch.lx; ly += touch.ly; rx += touch.rx; ry += touch.ry; held |= touch.held;
   held &= 0xffff;
   const c = v => Math.max(-1, Math.min(1, v));
   return { lx:c(lx), ly:c(ly), rx:c(rx), ry:c(ry), held };
@@ -2133,6 +2153,7 @@ function simStep(dt) {
   while (fwAcc >= 20) {
     fwAcc -= 20;
     if (bootAt && S.clockMs >= bootAt) { bootAt = 0; if (!flash(codeEl.value, true)) log('--- restart failed: the program does not load ---'); }
+    setStep();                                       // the settings tab presses the board's SW button for you
     let pad = AUTO.on ? autoPad() : readPad();      // "Tự chơi": the page's autopilot drives instead of you
     // before the match only quick-config combos (START + face button) reach the robot
     if (S.phase !== 'run') pad = { lx:0, ly:0, rx:0, held: S.phase === 'ready' && (pad.held & BTN.START) ? pad.held & (BTN.START|BTN.TRI|BTN.CIR|BTN.CRO|BTN.SQU) : 0 };
@@ -2307,40 +2328,108 @@ function hud() {
       (st.approachOnLine ? ' (theo vạch)' : st.approachSlot ? ' (Slot ' + st.approachSlot + ')' : '') : '');
   $('hp').textContent = S.hpStock.or + ' cam · ' + S.hpStock.gr + ' xanh';
   $('oled').textContent = oled.map(l => l.padEnd(21)).join(String.fromCharCode(10));
-  recButton();                                      // before hud3: the 3D tab copies its text
+  recButton();
+  setUi(); padUi();
   if (V3.on) hud3();
 }
-// the 3D tab is a full play screen: its panel copies the match panel, and a heads-up display sits on the 3D field
+// heads-up display on the 3D field: clock, score, what the autopilot does
 function hud3() {
-  for (const id of ['clock', 'phase', 'score', 'formula', 'hop', 'tgt', 'clb', 'pad', 'oled', 'autoWhat']) $(id + '3').textContent = $(id).textContent;
-  $('bd3').innerHTML = $('bd').innerHTML;
-  document.querySelectorAll('#v3Btns [data-proxy]').forEach(b => {
-    const o = $(b.dataset.proxy); b.textContent = o.textContent;
-    if (o.hasAttribute('aria-pressed')) b.setAttribute('aria-pressed', o.getAttribute('aria-pressed'));
-  });
   $('hudClock').textContent = $('clock').textContent; $('hudPhase').textContent = $('phase').textContent;
   $('hudScore').textContent = $('score').textContent; $('hudWhat').textContent = $('autoWhat').textContent;
   const center = S.paused ? 'Tạm dừng<small>Bấm P để tiếp tục</small>' : S.phase === 'ready' ? 'Bấm Bắt đầu<small>Phím G, hoặc nút Bắt đầu trận</small>' : '';
   if ($('hudCenter').innerHTML !== center) $('hudCenter').innerHTML = center;
 }
 
-// ===================== touch controls =====================
-const stick = $('stick'), knob = $('knob');
-let stickId = null;
-const moveStick = e => {
-  const b = stick.getBoundingClientRect(), dx = (e.clientX - b.left - 65) / 50, dy = (e.clientY - b.top - 65) / 50, m = Math.max(1, Math.hypot(dx, dy));
-  touch.lx = dx / m; touch.ly = -dy / m; knob.style.transform = 'translate(' + (dx / m * 40) + 'px,' + (dy / m * 40) + 'px)';
-};
-stick.addEventListener('pointerdown', e => { stickId = e.pointerId; stick.setPointerCapture(e.pointerId); moveStick(e); });
-stick.addEventListener('pointermove', e => { if (e.pointerId === stickId) moveStick(e); });
-const endStick = () => { stickId = null; touch.lx = touch.ly = 0; knob.style.transform = ''; };
-stick.addEventListener('pointerup', endStick); stick.addEventListener('pointercancel', endStick);
-const TB = {L2:BTN.L2, R1:BTN.R1, R2:BTN.R2, SELECT:BTN.SELECT, TRI:BTN.TRI, CRO:BTN.CRO, L1:BTN.L1, L2R2:BTN.L2|BTN.R2, UP:BTN.UP, RIGHT:BTN.RIGHT, START:BTN.START, L3:BTN.L3, R3:BTN.R3, ROTL:0x10000, ROTR:0x20000};
-document.querySelectorAll('.tbtns button').forEach(b => {
-  const bit = TB[b.dataset.b];
-  b.addEventListener('pointerdown', e => { e.preventDefault(); touch.held |= bit; if (b.dataset.b === 'START' && S.phase === 'ready') startMatch(); });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => b.addEventListener(ev, () => { touch.held &= ~bit; }));
+// ===================== on-screen PS2 controller (manual driving) =====================
+// Under the 3D field while the page is not driving ("Tự chơi" off). Mouse or touch: drag the sticks, hold the
+// buttons (several at once with several fingers). It adds to the keyboard and a USB pad, like a second
+// controller on the same receiver, so the robot program sees ordinary PS2 sticks and buttons.
+const PADB = {L1:BTN.L1, L2:BTN.L2, R1:BTN.R1, R2:BTN.R2, L2R2:BTN.L2|BTN.R2, SELECT:BTN.SELECT, START:BTN.START, L3:BTN.L3, R3:BTN.R3,
+  UP:BTN.UP, DOWN:BTN.DOWN, LEFT:BTN.LEFT, RIGHT:BTN.RIGHT, TRI:BTN.TRI, CIR:BTN.CIR, CRO:BTN.CRO, SQU:BTN.SQU};
+const padDown = new Set();                           // buttons held on screen
+function padBits() { touch.held = 0; padDown.forEach(b => { touch.held |= PADB[b.dataset.b]; }); }
+function stickCtl(el, set) {
+  const knob = el.querySelector('.knob'); let id = null;
+  const move = e => {
+    const b = el.getBoundingClientRect(), r = b.width / 2, dx = (e.clientX - b.left - r) / (r * 0.75), dy = (e.clientY - b.top - r) / (r * 0.75), m = Math.max(1, Math.hypot(dx, dy));
+    set(dx / m, -dy / m); knob.style.transform = 'translate(' + (dx / m * r * 0.55) + 'px,' + (dy / m * r * 0.55) + 'px)';
+  };
+  el.addEventListener('pointerdown', e => { e.preventDefault(); id = e.pointerId; try { el.setPointerCapture(id); } catch (x) {} move(e); });
+  el.addEventListener('pointermove', e => { if (e.pointerId === id) move(e); });
+  const end = e => { if (e.pointerId !== id) return; id = null; set(0, 0); knob.style.transform = ''; };
+  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+}
+stickCtl($('stickL'), (x, y) => { touch.lx = x; touch.ly = y; });       // left stick: drive
+stickCtl($('stickR'), (x, y) => { touch.rx = x; touch.ry = y; });       // right stick: turn; Y aims the chute while standing still
+document.querySelectorAll('#ps2 [data-b]').forEach(b => {
+  b.addEventListener('pointerdown', e => {
+    e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) {}
+    padDown.add(b); b.classList.add('on'); padBits();
+    if (b.dataset.b === 'START' && S.phase === 'ready') startMatch();    // as before: START on the screen also starts the match
+  });
+  const up = () => { padDown.delete(b); b.classList.remove('on'); padBits(); };
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => b.addEventListener(ev, up));
 });
+let padHidden = store.get('robot.ps2') === 'hide';
+function padRelease() { padDown.forEach(b => b.classList.remove('on')); padDown.clear(); padBits(); touch.lx = touch.ly = touch.rx = touch.ry = 0; document.querySelectorAll('#ps2 .knob').forEach(k => { k.style.transform = ''; }); }
+function padUi() {                                   // shown in manual driving only
+  const show = !AUTO.on && !padHidden, btn = !AUTO.on && padHidden;
+  if ($('ps2').hidden === show) { $('ps2').hidden = !show; if (!show) padRelease(); }
+  if ($('ps2Show').hidden === btn) $('ps2Show').hidden = !btn;
+}
+$('ps2Hide').onclick = () => { padHidden = true; store.set('robot.ps2', 'hide'); padUi(); };
+$('ps2Show').onclick = () => { padHidden = false; store.set('robot.ps2', 'show'); padUi(); };
+
+// ===================== match settings (tab "Cài đặt trận") =====================
+// Profile, target colour and sorting before the match. The page presses the board's SW button for you, as a
+// driver does on the real field (the robot's settings menu): short press = next item, long press = change the
+// shown item. It reads the robot's status after every press until the robot has what was asked.
+const SETM = { goal: null, down: false, until: 0, presses: 0 };
+const setOpen = () => !!fw && S.phase === 'ready' && aSt().matchState === 'wait';
+function setGoal(g) {
+  if (!setOpen()) return;
+  const s = aSt();
+  SETM.goal = Object.assign(SETM.goal || { profile: s.profile, targetOrange: s.targetOrange, sortAtIntake: s.sortAtIntake }, g); SETM.presses = 0;
+  $('setMsg').className = 'msg';
+}
+function setStep() {                                 // every robot tick (50 Hz), before the robot reads its button
+  const g = SETM.goal, now = S.clockMs;
+  if (SETM.down) { if (now >= SETM.until) { SETM.down = false; SETM.until = now + 120; } return; }
+  if (!g) return;
+  if (!setOpen()) { SETM.goal = null; return; }
+  if (now < SETM.until) return;
+  const s = aSt(), want = [[1, s.profile !== g.profile], [2, s.targetOrange !== g.targetOrange], [3, s.sortAtIntake !== g.sortAtIntake]].find(w => w[1]);
+  if (!want) { SETM.goal = null; return; }         // the robot has it
+  if (++SETM.presses > 40) { SETM.goal = null; setMsg('setMsg', 'Robot không nhận cài đặt (menu nút SW không trả lời).', 'err'); return; }
+  const long = s.menuItem === want[0];               // the menu shows that item: a long press changes it, else a short press moves on
+  SETM.down = true; SETM.until = now + (long ? ((fwCfg && fwCfg.MENU_LONG_MS) || 700) + 100 : 120);
+}
+let setProfN = -1, setText = '', partsOnN = 0;
+function setUi() {
+  const s = aSt(), open = setOpen(), busy = !!SETM.goal || SETM.down, P = (fwCfg && fwCfg.PROFILES) || [];
+  if (setProfN !== P.length) {
+    setProfN = P.length;
+    $('setProfile').innerHTML = P.map((p, i) => '<button class="b" data-p="' + i + '" aria-pressed="false">P' + i + ' · ' + p.name + '</button>').join('');
+  }
+  const press = (sel, on) => document.querySelectorAll(sel).forEach(b => { const v = String(on(b)); if (b.getAttribute('aria-pressed') !== v) b.setAttribute('aria-pressed', v); if (b.disabled === open) b.disabled = !open; });
+  press('#setProfile button', b => +b.dataset.p === s.profile);
+  press('#setTarget button', b => (b.dataset.v === 'or') === (s.targetOrange !== false));
+  press('#setSort button', b => (b.dataset.v === '1') === (s.sortAtIntake !== false));
+  const t = busy ? 'Đang bấm nút SW trên board… (xem dòng cuối màn hình robot)' : open ? 'Chọn xong thì bấm Bắt đầu trận.' :
+    'Trận đã bắt đầu: profile chỉ đổi được trước trận (Đặt lại sân). Trong trận: SELECT đổi màu mục tiêu, D-pad ← bật/tắt lọc màu.';
+  const el = $('setMsg'); if (!el.classList.contains('err') && el.textContent !== t) el.textContent = t;   // an error stays until the next choice
+  const name = P[s.profile] ? P[s.profile].name : '?';
+  const sum = 'Cài đặt: P' + (s.profile ?? 0) + ' ' + name + ' · mục tiêu ' + (s.targetOrange === false ? 'Xanh' : 'Cam') + ' · ' + (s.sortAtIntake === false ? 'gom hết' : 'lọc màu') +
+    ' · sân ' + FIELD.orange + ' cam + ' + FIELD.green + ' xanh, bóng Ø' + FIELD.ballD + ' mm · ' + partsOnN + '/' + PARTS.length + ' linh kiện tuỳ chọn (đổi ở tab Cài đặt trận)';
+  if (sum !== setText) { setText = sum; $('matchSet').textContent = sum; }
+}
+$('setProfile').onclick = e => {
+  const b = e.target.closest('button'); if (!b || b.disabled || !fwCfg) return;
+  const p = +b.dataset.p, pf = fwCfg.PROFILES[p];
+  setGoal({ profile: p, targetOrange: pf.targetOrange, sortAtIntake: pf.sortAtIntake });   // a new profile brings its own colour and sorting
+};
+$('setTarget').onclick = e => { const b = e.target.closest('button'); if (b && !b.disabled) setGoal({ targetOrange: b.dataset.v === 'or' }); };
+$('setSort').onclick = e => { const b = e.target.closest('button'); if (b && !b.disabled) setGoal({ sortAtIntake: b.dataset.v === '1' }); };
 
 // ===================== parts panel: optional parts (cfg.HAS_*) on / off =====================
 // The simulator board has every part; the robot program decides which ones it uses (cfg.HAS_*,
@@ -2372,15 +2461,16 @@ function renderParts() {
       '<span>' + name + (fitted ? '<b class="fit">đã chọn</b>' : '<b class="sug">chờ quyết định</b>') + (isNew ? '<b class="new">mới</b>' : '') +
       '</span><small><code>' + k + '</code>: ' + what + '</small></label>';
   }).join('');
-  $('partList').innerHTML = html; $('partList3').innerHTML = html;     // the 3D tab has the same list
+  $('partList').innerHTML = html;
+  partsOnN = PARTS.filter(p => partOn(src, p[0])).length;
 }
 function setPart(src, k, on) { return src.replace(new RegExp('(\\b' + k + ': )(true|false)'), '$1' + (on ? 'true' : 'false')); }
-['partList', 'partList3'].forEach(id => $(id).addEventListener('change', e => {
+$('partList').addEventListener('change', e => {
   const k = e.target.dataset && e.target.dataset.k;
   if (!k) return;
   codeEl.value = setPart(codeEl.value, k, e.target.checked);
   doFlash(); renderParts();
-}));
+});
 // Drag and drop: drag a part from the list onto the robot on the field (top view or 3D) to fit it (cfg.HAS_* on),
 // or onto the field away from the robot to take it off. Same as the box: the program is edited and flashed.
 const partDrag = { k: null };
@@ -2396,18 +2486,18 @@ function partFit(k, on) {
   const name = (PARTS.find(p => p[0] === k) || [k, k])[1], was = partOn(codeEl.value, k);
   const msg = was === on ? name + (on ? ': đã lắp sẵn.' : ': chưa lắp.') : (on ? 'Đã lắp ' : 'Đã tháo ') + name + ' (' + k + (on ? ' bật' : ' tắt') + '), robot nạp lại chương trình.';
   if (was !== on) { codeEl.value = setPart(codeEl.value, k, on); doFlash(); renderParts(); }
-  setMsg('partMsg', msg, 'ok'); setMsg('partMsg3', msg, 'ok');
+  setMsg('partMsg', msg, 'ok');
 }
 function partDragEnd() {
   const d = partDrag;
   if (d.ghost) d.ghost.remove();
   partDrag.k = null; partDrag.ghost = null; partDrag.over = null; V3.highlight(null);
 }
-['partList', 'partList3'].forEach(id => $(id).addEventListener('pointerdown', e => {
+$('partList').addEventListener('pointerdown', e => {
   const lab = e.target.closest && e.target.closest('label'), inp = lab && lab.querySelector('input');
   if (!inp || e.target === inp || inp.disabled || e.button) return;
   Object.assign(partDrag, { k: inp.dataset.k, id: e.pointerId, x0: e.clientX, y0: e.clientY, ghost: null, over: null, name: lab.querySelector('span').firstChild.textContent });
-}));
+});
 addEventListener('pointermove', e => {
   const d = partDrag;
   if (!d.k || e.pointerId !== d.id) return;
@@ -2448,14 +2538,12 @@ function doFlash() { const prev = store.get('robot.fw') || DEFAULT_FW; if (flash
 $('btnFlash').onclick = doFlash;
 $('btnUndo').onclick = () => { if (undoSrc == null) return; codeEl.value = undoSrc; flash(undoSrc); undoSrc = null; $('btnUndo').disabled = true; };
 $('btnDefault').onclick = () => { undoSrc = codeEl.value; $('btnUndo').disabled = false; codeEl.value = DEFAULT_FW; flash(DEFAULT_FW); };
-['match', 'code', 'ramp', '3d'].forEach(n => $('t-' + n).onclick = () => {
+['match', 'set', 'ramp', 'code'].forEach(n => $('t-' + n).onclick = () => {
   if (n === 'ramp') renderRamp();
-  if (V3.on !== (n === '3d')) V3.show(n === '3d');      // the 3D view takes the top view's place while its tab is open
-  ['match', 'code', 'ramp', '3d'].forEach(o => { $('t-' + o).setAttribute('aria-selected', o === n); $('p-' + o).classList.toggle('on', o === n); });
+  ['match', 'set', 'ramp', 'code'].forEach(o => { $('t-' + o).setAttribute('aria-selected', o === n); $('p-' + o).classList.toggle('on', o === n); });
 });
 $('btnBrownout').onclick = brownout;
-// 3D tab: its buttons press the match tab's own (same handlers, same state); full screen shows the 3D field with the HUD
-document.querySelectorAll('#v3Btns [data-proxy]').forEach(b => { b.onclick = () => $(b.dataset.proxy).click(); });
+// full screen: the 3D field with the HUD and the on-screen pad
 $('v3Full').onclick = () => {
   if (document.fullscreenElement) document.exitFullscreen();
   else if ($('stage').requestFullscreen) $('stage').requestFullscreen().catch(() => {});
@@ -3113,7 +3201,12 @@ $('btnExport').onclick = async () => {
 };
 
 // test hook: advance the simulation without a browser frame loop
-window.__sim = { step(sec) { for (let i = 0; i < sec * 240; i++) simStep(1 / 240); if (!window.__noDraw) { if (V3.on) V3.frame(); else render(); hud(); if (REC.on) recFrame(); } }, start: startMatch,
+// test steps (sim/test/e2e): the 3D field is drawn every 0.25 s of sim time (30 per second while recording), not every
+// step: a headless browser draws WebGL in software, slowly; the HUD and the panel follow every step
+let stepDrawT = 0;
+window.__sim = { step(sec) { for (let i = 0; i < sec * 240; i++) simStep(1 / 240); if (!window.__noDraw) {
+    stepDrawT += sec; if (stepDrawT >= (REC.on ? 1 / 30 : 0.25) || !V3.on) { stepDrawT = 0; if (V3.on) V3.frame(); else render(); if (REC.on) recFrame(); }
+    hud(); } }, start: startMatch,
   view3d: () => V3.stats(),
   recording: () => ({ on: REC.on, frames: REC.frames, state: REC.rec ? REC.rec.state : 'none', last: REC.last, error: REC.error }),   // video recording   // the 3D tab: state ('off' until opened, 'ok', 'nogl', 'nolib'), frames drawn, balls drawn   // __noDraw: sim/test/tune (Node)
   feed(col) { if (!S.r.throat) { S.r.throat = col; S.r.throatT = 0; } },   // a ball arrives at the intake sensor
@@ -3147,6 +3240,8 @@ function start(saved) {
   codeEl.value = (saved && saved.code) || store.get('robot.fw') || DEFAULT_FW;
   if (!flash(codeEl.value, true)) { codeEl.value = DEFAULT_FW; flash(DEFAULT_FW, true); }
   log('robot firmware ' + FW_VERSION + ', board: simulator. Press Start to begin a match.');
+  renderParts();
+  V3.show(true);                                    // the field is drawn in 3D (the top view only if this browser has no WebGL)
   fit(); new ResizeObserver(fit).observe($('stage'));
   requestAnimationFrame(tick);
   if (window.claude && window.claude.use) {

@@ -149,7 +149,7 @@ Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện 
 - Lái: robot **đứng yên** (cần trái thả) thì **cần phải trục Y** đổi góc nhắm (feature `chute`); lúc nhả (R2, L2, START) cổng mở đúng góc đó. Đang chạy thì cần phải chỉ xoay robot. Macro R3 luôn nhả ở `GATE_OPEN` vì các khoảng cách `APPROACH_*` đo cho máng đúng thiết kế.
 - Hiệu quả (mô hình `sim/ramp.js`, máng mặc định): đứng cách núi 60 mm, máng thiết kế → Slot 3, dốc thêm 5–30° → Slot 2. Đứng 130 mm (bậc trang trí, 0 điểm), dốc thêm 25° → Slot 1. Điểm rơi xê dịch tối đa khoảng 70 mm, nên vẫn phải đứng gần đúng chỗ.
 - Máng dốc làm mép thấp xuống: đứng quá sát thì mép chạm núi (trình mô phỏng đẩy robot lùi ra).
-- Trình mô phỏng: ô **Máng** cho biết góc nhắm và bóng sẽ rơi vào đâu nếu nhả bây giờ. Hình nhìn từ trên có vạch đứt nét tới điểm rơi, màu theo Slot. Bàn phím: **Y** / **H** = cần phải lên / xuống.
+- Trình mô phỏng: ô **Máng** cho biết góc nhắm và bóng sẽ rơi vào đâu nếu nhả bây giờ. Trên sân 3D có vòng tròn ở điểm rơi, màu theo Slot. Bàn phím: **Y** / **H** = cần phải lên / xuống.
 
 **Roller / băng làm gì (firmware giữ nguyên cách điều khiển):**
 
@@ -162,7 +162,7 @@ Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện 
 **Trong code:**
 - `config.h`: `BALL_LIFT_MM` (210, `0` = không có đường nâng, cảm biến ở miệng hút) và `BALL_LIFT_MM_S` (200). Cách đo: [quick-config.md](quick-config.md).
 - `features/intake`: `intake::sortRejectMs()` tính thời gian chạy ngược khi nhả bóng sai màu. Mọi phần khác (đếm, chọn màu khi nhả, kẹt bóng) vẫn dựa vào cảm biến ở cổ trên như cũ.
-- Trình mô phỏng lấy kích thước và tốc độ băng từ chương trình đang chạy. Bóng hút vào nằm trên băng, đi lên tới cảm biến. Bóng sai màu theo băng đi xuống rồi ra miệng hút. Đường nâng hiện trên hình nhìn từ trên (ô xám đầu robot, bóng càng nhỏ là càng thấp) và trong tab **Xem 3D** (hai thanh dẫn, băng, puli trên, bóng trên băng).
+- Trình mô phỏng lấy kích thước và tốc độ băng từ chương trình đang chạy. Bóng hút vào nằm trên băng, đi lên tới cảm biến. Bóng sai màu theo băng đi xuống rồi ra miệng hút. Đường nâng hiện trên robot 3D (hai thanh dẫn, băng, puli trên, bóng trên băng).
 
 **Kích thước mặc định** (tab **Máng nhả** của trình mô phỏng):
 

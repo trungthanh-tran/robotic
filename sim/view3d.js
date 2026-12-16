@@ -1,8 +1,9 @@
-// 3D view (page only, "Xem 3D" tab): a three.js scene drawn from the same simulation state as the top view.
+// 3D view (page only): the simulator's field view, a three.js scene drawn from the simulation state (the flat
+// top view of the page is kept only for browsers without WebGL).
 // Display only: the physics, the robot program and the tests never read it. The ball physics stays flat
 // (balls roll on the floor); heights come from the rules and the 3D field model (mountain tiers 15/50/95/130/160,
 // bars ~655 mm, walls ~300 mm). three.js (sim/vendor/three.min.js, r149, MIT) is embedded as text and only
-// run the first time the tab opens, so the top view and the headless runners never load it.
+// run when the page starts (V3.show); the headless tuner (sim/test/tune, Node) never loads it.
 // Field (x, y) mm maps to three.js (x, height, y).
 const V3 = (() => {
   const BASE_HALF = 205;                                  // mountain base half-width (3D model)
@@ -19,6 +20,11 @@ const V3 = (() => {
     bar: { az: Math.PI / 4, el: 0.32, dist: 1700, t: [430, 450, 430] },
   };
   const v = { on: false, state: 'off', mode: 'overview', frames: 0 };
+  // three.js calls Math.random for every object it makes (ids). The simulation's own random numbers (ball dispenser;
+  // seeded by the e2e runner) must not depend on drawing, so 3D work runs with its own generator.
+  let seed3 = 0x9e3779b9;
+  const rand3 = () => { seed3 = (seed3 * 1664525 + 1013904223) >>> 0; return seed3 / 4294967296; };
+  function own(fn) { const r = Math.random; Math.random = rand3; try { return fn(); } finally { Math.random = r; } }
   let T, ren, scene, cam, cvs, robot = {}, balls = {}, flags = [], floorFlag, barMarks = [], rampKey = '', trails = [];
   const orb = { az: 0, el: 0.85, dist: 3800, t: [1200, 0, 1250], dAz: 0 };
 
@@ -336,6 +342,14 @@ const V3 = (() => {
     robot.armPivot.rotation.x = (r.armDeg - 90) * Math.PI / 180;
     robot.flag.visible = r.flag === 'robot';
     if (rampNow().key !== rampKey) buildChute();
+    // chute aim (HAS_CHUTE_TILT): a ring where a ball would land now, in the colour of the slot it would reach
+    if (!robot.aimRing) {
+      robot.aimRing = new T.Mesh(new T.RingGeometry(BR - 2, BR + 6, 32), new T.MeshBasicMaterial({ color: '#8b93a7', transparent: true, opacity: 0.9, side: T.DoubleSide, depthTest: false }));
+      robot.aimRing.rotation.x = -Math.PI / 2; robot.aimRing.renderOrder = 5; robot.g.add(robot.aimRing);
+    }
+    const ap = aimPreview();
+    robot.aimRing.visible = !!ap;
+    if (ap) { robot.aimRing.position.set(0, [2, 16, 96, 131, 51][ap.slot] || 2, -RH - ap.x); robot.aimRing.material.color.set(SLOT_COL[ap.slot] || '#8b93a7'); }
     MTN.forEach((m, i) => { flags[i].visible = !!m.flag; });
     floorFlag.visible = !!S.flagFloor;
     if (S.flagFloor) floorFlag.position.set(S.flagFloor.x, 2, S.flagFloor.y);
@@ -414,17 +428,21 @@ const V3 = (() => {
     v.on = on;
     document.getElementById('cv').hidden = on; document.getElementById('cv3').hidden = !on;
     document.getElementById('hud3').hidden = !on;           // heads-up display on the 3D field (clock, score, autopilot)
-    if (on && v.state === 'off' && !init()) {
-      document.getElementById('v3Msg').textContent = v.state === 'nogl'
+    if (on && v.state === 'off' && !own(init)) {
+      document.getElementById('v3Msg').textContent = (v.state === 'nogl'
         ? 'Trình duyệt này không mở được WebGL nên không vẽ được 3D. Thử bật tăng tốc phần cứng, hoặc dùng Edge / Chrome bản mới.'
-        : 'Không nạp được thư viện 3D (three.js).';
+        : 'Không nạp được thư viện 3D (three.js).') + ' Tạm hiện sân nhìn từ trên.';
       document.getElementById('v3Msg').className = 'msg err';
+    }
+    if (on && v.state !== 'ok') {                         // no 3D in this browser: fall back to the top view
+      v.on = false;
+      document.getElementById('cv').hidden = false; document.getElementById('cv3').hidden = true; document.getElementById('hud3').hidden = true;
     }
     fit();
   };
   v.frame = () => {
     if (!v.on || v.state !== 'ok') return;
-    update(); placeCamera(); ren.render(scene, cam); v.frames++;
+    own(() => { update(); placeCamera(); ren.render(scene, cam); }); v.frames++;
   };
   v.stats = () => ({ state: v.state, frames: v.frames, mode: v.mode, balls: balls.or ? balls.or.count + balls.gr.count : 0, flights: flightsTotal, flying: flyingNow,
     parts: robot.parts ? Object.keys(robot.parts).filter(f => robot.parts[f].visible) : [] });
