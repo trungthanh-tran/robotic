@@ -41,6 +41,7 @@ File: `firmware/robot/config.h`. Sửa, lưu, nạp lại. Trình mô phỏng c�
 | `HAS_DISTANCE2` | 0 | **Đề xuất.** Đặt **1** khi đã lắp cảm biến khoảng cách **thứ hai** bên phải cảm biến thứ nhất (cần `HAS_DISTANCE 1`). Giữ R3: robot tự xoay vuông góc với mặt núi trước khi nhả. XSHUT: Mega chân 39, ThingBot chân P4 của PCF8574. Xem [sensors.md](sensors.md). |
 | `HAS_POWER_MONITOR` | 0 | **Đề xuất.** Đặt **1** khi đã lắp mạch đo INA219 (địa chỉ 0x41): đo pin (cả trên ThingBot) và dòng; tời kẹt ở đỉnh thì tự dừng. Hỏi BTC trước khi mắc nối tiếp với pin. Xem [sensors.md](sensors.md). |
 | `HAS_BAR_MARK` | 0 | **Đề xuất.** Đặt **1** khi đã lắp cảm biến IR trên móc và dán vạch trên thanh ngay trong vùng Nước: tự leo dừng ở vạch. Mega chân 40, ThingBot chân P5 của PCF8574. Xem [sensors.md](sensors.md). |
+| `HAS_CHUTE_TILT` | 0 | **Đề xuất.** Đặt **1** khi đã lắp thanh nối từ servo cổng phễu (S3) sang máng nhả: robot đứng yên thì cần phải lên/xuống nghiêng máng. Không thêm servo. Xem [layout.md](layout.md) mục 5. |
 | `HAS_BATTERY_SENSE` | 0 | Đặt 1 khi đã lắp cầu phân áp (và BTC cho phép). Rung cảnh báo khi pin < `BATT_WARN_V`, và màn hình trạng thái hiện điện áp pin (dòng 2, `!` khi yếu). |
 | `RESUME_MATCH_AFTER_RESET` | 1 | Không muốn robot nhớ đồng hồ trận qua lần khởi động lại (board không có EEPROM). Xem [edge-cases.md](edge-cases.md). |
 | `DEBUG_SERIAL` | 1 | In trạng thái mỗi 0.5 s ra Serial Monitor (115200). Để 1 khi tập, có thể để 1 cả khi thi. |
@@ -145,6 +146,14 @@ Macro không dùng tốc độ của profile và L1: luôn chạy theo các giá
 | Cài đặt | Mặc định | Ý nghĩa |
 |---|---|---|
 | `BAR_MARK_ACTIVE_LOW` | true | Module ra mức LOW khi thấy vạch (băng sáng trên thanh tối). Băng tối trên thanh sáng: đặt `false`. |
+
+### Nghiêng máng (`HAS_CHUTE_TILT`)
+| Bạn thấy | Chỉnh | Thế nào |
+|---|---|---|
+| Nghiêng máng quá chậm / quá nhanh khi giữ cần phải | `CHUTE_AIM_DPS` (60 độ servo/giây) | Tăng / giảm |
+| Máng chạm khung hoặc chạm núi ở góc dốc nhất | `CHUTE_AIM_MAX` (140) | Giảm. Đo góc servo lúc máng vừa chạm, trừ đi 5° |
+| Cổng chưa mở hết hoặc máng chạm thân ở góc thoải nhất | `CHUTE_AIM_MIN` (50) | Tăng. Không nhỏ hơn 45 (cổng phải mở hết) |
+| Bóng không đi đúng Slot ở góc thiết kế | `GATE_OPEN` (70) | Góc servo lúc máng đúng thiết kế. Macro R3 luôn nhả ở góc này, nên các khoảng cách `APPROACH_*` đo ở góc này |
 
 ### Cảm biến vạch (`HAS_LINE_SENSORS`)
 

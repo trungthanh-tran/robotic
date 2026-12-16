@@ -40,8 +40,9 @@ Cmd decodePad(const Pad& p, uint16_t prevHeld, bool climb) {
     c.armTrim = (h & B_R3) ? 0 : ((pr & B_UP) ? 1 : ((pr & B_DOWN) ? -1 : 0));
     c.slotSteps = (h & B_R3) && (pr & B_DOWN);   // approach: one ball per slot
     c.headingZero = pr & B_RIGHT;
+    if (c.vx == 0 && c.vy == 0) c.aim = deadzone(p.ry);   // standing still: the right stick's Y aims the chute
   }
-  c.anyInput = h || c.vx || c.vy || c.w;
+  c.anyInput = h || c.vx || c.vy || c.w || c.aim;
   return c;
 }
 

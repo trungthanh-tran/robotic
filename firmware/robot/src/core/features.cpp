@@ -8,6 +8,7 @@
 #include "../features/drive/drive.h"
 #include "../features/heading/heading.h"
 #include "../features/approach/approach.h"
+#include "../features/chute/chute.h"
 // new features: include here
 
 const Feature FEATURES[] = {
@@ -16,6 +17,7 @@ const Feature FEATURES[] = {
   FEATURE_ASSIST(approach),          // distance-sensor mountain release macro (R3 held)
   FEATURE(climb),
   FEATURE(arm),
+  FEATURE(chute),                    // chute aim (HAS_CHUTE_TILT): before the intake, which opens the gate to it
   FEATURE(intake),
   FEATURE(drive),
 };

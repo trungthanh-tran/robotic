@@ -17,6 +17,7 @@
 #define PSB_CROSS 0x4000
 #define PSB_SQUARE 0x8000
 #define PSS_RX 5
+#define PSS_RY 6
 #define PSS_LX 7
 #define PSS_LY 8
 struct PS2X{ uint8_t config_gamepad(uint8_t,uint8_t,uint8_t,uint8_t,bool,bool){return 0;} bool read_gamepad(bool,uint8_t){return true;} bool Button(uint16_t){return false;} uint8_t Analog(uint8_t){return 128;} };

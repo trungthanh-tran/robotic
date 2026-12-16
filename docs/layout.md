@@ -141,6 +141,16 @@ Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện 
 | Cửa vào phễu | Tấm lật một chiều ở mép phễu: bóng bị gờ đẩy qua thì lật vào, không rơi ngược ra | |
 | Cổng phễu + tấm gạt | Cùng trục servo S3. **Đóng** (0°): giữ bóng trong phễu, đường xuống băng mở. **Mở** (70°, `GATE_OPEN`): bóng trong phễu lăn tới cổ trên, tấm gạt che đường xuống băng và mở đường ra máng | |
 
+**Nghiêng máng (tuỳ chọn, `HAS_CHUTE_TILT`): nhắm Slot khi robot đứng yên, không thêm servo.**
+- Máng quay quanh **đầu trên** (chỗ bóng bắt đầu lăn, ngay cổng phễu). Một **thanh nối** từ tay servo cổng S3 kéo đầu dưới máng lên/xuống.
+- Cổng mở hết từ 45° servo trở lên. Phần cổng nối với servo qua một **rãnh trượt** (khe dài), nên từ 45° trở đi servo quay thêm chỉ làm máng nghiêng, cổng vẫn mở.
+- Tỉ lệ thanh nối 2:1: mỗi 1° servo làm máng nghiêng 0,5°. 70° (`GATE_OPEN`) = máng đúng thiết kế (tab **Máng nhả**). 50° (`CHUTE_AIM_MIN`) = thoải hơn 10°, mép cao hơn, bóng bay xa hơn. 140° (`CHUTE_AIM_MAX`) = dốc hơn 35°, mép thấp và lùi vào, bóng rơi gần hơn.
+- Cổng đóng (0°): máng tựa trên một điểm chặn ở góc thiết kế.
+- Lái: robot **đứng yên** (cần trái thả) thì **cần phải trục Y** đổi góc nhắm (feature `chute`); lúc nhả (R2, L2, START) cổng mở đúng góc đó. Đang chạy thì cần phải chỉ xoay robot. Macro R3 luôn nhả ở `GATE_OPEN` vì các khoảng cách `APPROACH_*` đo cho máng đúng thiết kế.
+- Hiệu quả (mô hình `sim/ramp.js`, máng mặc định): đứng cách núi 60 mm, máng thiết kế → Slot 3, dốc thêm 5–30° → Slot 2. Đứng 130 mm (bậc trang trí, 0 điểm), dốc thêm 25° → Slot 1. Điểm rơi xê dịch tối đa khoảng 70 mm, nên vẫn phải đứng gần đúng chỗ.
+- Máng dốc làm mép thấp xuống: đứng quá sát thì mép chạm núi (trình mô phỏng đẩy robot lùi ra).
+- Trình mô phỏng: ô **Máng** cho biết góc nhắm và bóng sẽ rơi vào đâu nếu nhả bây giờ. Hình nhìn từ trên có vạch đứt nét tới điểm rơi, màu theo Slot. Bàn phím: **Y** / **H** = cần phải lên / xuống.
+
 **Roller / băng làm gì (firmware giữ nguyên cách điều khiển):**
 
 | Lệnh | Cổng | Bóng đi đâu |

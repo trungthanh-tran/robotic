@@ -61,6 +61,9 @@
 #ifndef HAS_POWER_MONITOR
 #define HAS_POWER_MONITOR 0   // INA219 on I2C: battery volts (ThingBot too) and current; a stalled winch stops
 #endif
+#ifndef HAS_CHUTE_TILT
+#define HAS_CHUTE_TILT    0   // link from the gate servo that tilts the chute: right stick Y aims it while stopped
+#endif
 #ifndef HAS_BAR_MARK
 #define HAS_BAR_MARK      0   // IR sensor on the hook over a tape mark on the bar: auto-climb stops in Water
 #endif
@@ -115,7 +118,14 @@ static_assert(BALL_LIFT_MM == 0 || BALL_LIFT_MM_S >= 50, "BALL_LIFT_MM_S: at lea
 constexpr uint8_t  HOPPER_CAP    = 12;
 constexpr uint16_t RELEASE_MS_PER_BALL = 250;
 constexpr float   GATE_CLOSED = 0.0f;
-constexpr float   GATE_OPEN   = 70.0f;
+constexpr float   GATE_OPEN   = 70.0f;      // open, chute as designed (also the R3 macro's release angle)
+// Chute aim (HAS_CHUTE_TILT, features/chute): the gate servo opens further (or less) to tilt the chute through a
+// link, 0.5 deg of chute per deg of servo (docs/layout.md section 5). The gate itself is fully open from 45 deg.
+// Right stick Y while the robot stands still moves the aim at CHUTE_AIM_DPS: up = lip higher, balls fly further.
+constexpr float   CHUTE_AIM_MIN = 50.0f;    // lip highest (chute 10 deg flatter than designed)
+constexpr float   CHUTE_AIM_MAX = 140.0f;   // lip lowest (chute 35 deg steeper)
+constexpr float   CHUTE_AIM_DPS = 60.0f;    // servo deg/s at full stick
+static_assert(CHUTE_AIM_MIN <= GATE_OPEN && GATE_OPEN <= CHUTE_AIM_MAX && CHUTE_AIM_MIN >= 45.0f, "chute aim range must hold GATE_OPEN, gate fully open from 45 deg");
 // Selective release: each ball is fed to the colour sensor, then pushed out
 // (wanted colour) or pulled back into the hopper (kept) for KEEP_MS.
 constexpr uint16_t KEEP_MS         = 250;

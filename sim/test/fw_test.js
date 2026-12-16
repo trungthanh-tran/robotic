@@ -24,7 +24,7 @@ let queue = [], mechOn = false, throatMs = 0, outOr = 0, outGr = 0;
 const names = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_hopperBeam','hal_batteryVolts','hal_headingDeg','hal_distanceMm','hal_log','hal_display','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH','S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN','hal_lineSensors','hal_menuButton','hal_colourRaw','hal_liftLimit','hal_traverseEnd','hal_colourOk','hal_distance2Mm','hal_currentA','hal_barMark'];
 const nv = new Uint8Array(64); let nvWrites = 0;      // fake EEPROM: survives a restart
 const nvCalls = new Array(64).fill(0);                  // hal_nvWrite calls per start address
-const boot = () => new Function(...names, '"use strict";\n' + fwSrc + '\nreturn {begin:robot_begin, step:robot_step, status:robot_status, cfg, FEATURES, drive, controls, approach, climb, intake, statusLine};')(
+const boot = () => new Function(...names, '"use strict";\n' + fwSrc + '\nreturn {begin:robot_begin, step:robot_step, status:robot_status, cfg, FEATURES, drive, controls, approach, climb, intake, chute, statusLine};')(
   () => now, (i, p) => { motor[i] = p; }, (s, d) => { sA[s] = d; }, (s, v) => { sS[s] = v; }, () => ball, () => hook, () => false, () => batt, () => heading, () => dist,
   m => logs.push(m), (r, t) => { if (r >= 0 && r < 4) { screen[r] = String(t); screenWrites++; } }, v => { rumbleV = v; }, (a, n) => Array.from(nv.slice(a, a + n)),
   (a, b) => { nvCalls[a]++; b.forEach((v, i) => { if (nv[a + i] !== v) { nv[a + i] = v; nvWrites++; } }); },
@@ -36,7 +36,7 @@ function mech() {
   throatMs += 20; if (throatMs < 60) return;
   if (sS[1] < -0.1) { ball === 1 ? outOr++ : outGr++; ball = 0; } else if (sS[1] > 0.1) { queue.push(ball); ball = 0; }
 }
-const pad = (lx = 0, ly = 0, rx = 0, held = 0) => ({ lx, ly, rx, held });
+const pad = (lx = 0, ly = 0, rx = 0, held = 0, ry = 0) => ({ lx, ly, rx, held, ry });
 const run = (p, ms, ok = true) => { for (let t = 0; t < ms; t += 20) { now += 20; fw.step(p, ok, now); mech(); } };
 const tap = b => { run(pad(0, 0, 0, b), 40); run(pad(), 40); };
 let fails = 0; const check = (c, m) => { if (!c) { fails++; console.log('  FAIL', m); } };
@@ -54,6 +54,28 @@ run(pad(0, 1), 1000); check(motor.every(m => m > 0.9), 'forward');
 run(pad(1, 0), 1000); check(motor[0] > .9 && motor[1] < -.9 && motor[2] < -.9 && motor[3] > .9, 'strafe');
 console.log('failsafe');
 run(pad(0, 1), 200, false); check(motor.every(m => m === 0) && st().failsafe, 'failsafe'); run(pad(), 100);
+console.log('chute aim (HAS_CHUTE_TILT)');
+{
+  const C = fw.cfg;
+  check(C.HAS_CHUTE_TILT === true && st().chuteAim === C.GATE_OPEN, 'chute: starts as designed (GATE_OPEN)');
+  run(pad(0, 0, 0, 0, 1), 250);
+  check(Math.abs(st().chuteAim - (C.GATE_OPEN - C.CHUTE_AIM_DPS * 0.25)) < 2, 'chute: right stick up aims it flatter (further) while standing still');
+  const a = st().chuteAim;
+  run(pad(0, 1, 0, 0, 1), 300); check(st().chuteAim === a, 'chute: no aiming while driving (the right stick only turns)');
+  run(pad(0, 0, 0, B.L2), 100); check(sA[2] === a, 'chute: a release opens the gate at the aim'); run(pad(), 100);
+  check(sA[2] === C.GATE_CLOSED, 'chute: gate closed again');
+  run(pad(0, 0, 0, 0, -1), 4000); check(st().chuteAim === C.CHUTE_AIM_MAX, 'chute: stick down, aim stops at CHUTE_AIM_MAX (steepest)');
+  run(pad(0, 0, 0, 0, 1), 4000); check(st().chuteAim === C.CHUTE_AIM_MIN, 'chute: stick up, aim stops at CHUTE_AIM_MIN (flattest)');
+  const sc = { secondsLeft: 100, imuOk: false, fieldOriented: false, headingHold: false, approachPhase: 0, chuteAim: C.GATE_OPEN + 10 };
+  check(fw.statusLine(sc, 3) === 'imu -- -- - ap - c+10', 'chute: aim on screen row 3: ' + fw.statusLine(sc, 3));
+  sc.approachPhase = 2; check(fw.statusLine(sc, 3) === 'imu -- -- - ap HOLD', 'chute: aim left off row 3 when it does not fit');
+  C.HAS_CHUTE_TILT = false;                       // no link: the stick does nothing, releases open at GATE_OPEN
+  run(pad(0, 0, 0, 0, 1), 300); check(st().chuteAim === C.CHUTE_AIM_MIN, 'chute: no link, the stick does not aim');
+  run(pad(0, 0, 0, B.L2), 100); check(sA[2] === C.GATE_OPEN, 'chute: no link, the gate opens at GATE_OPEN'); run(pad(), 100);
+  check(fw.statusLine(sc, 3) === 'imu -- -- - ap HOLD' && fw.statusLine(Object.assign({}, sc, { approachPhase: 0 }), 3) === 'imu -- -- - ap -', 'chute: no link, nothing on screen');
+  C.HAS_CHUTE_TILT = true; fw.chute.reset(); run(pad(), 40);
+  check(st().chuteAim === C.GATE_OPEN, 'chute: reset to the design');
+}
 console.log('sorting at intake');
 tap(B.R1); ball = 1; run(pad(), 60); ball = 0; run(pad(), 60); check(st().nOrange === 1, 'took orange');
 ball = 2; run(pad(), 60); check(sS[1] === fw.cfg.INTAKE_SORT_REJECT, 'rejects green'); ball = 0;
@@ -203,6 +225,7 @@ console.log('(separator)');
   check(st().nOrange === 2 && st().nGreen === 1, 'approach: hopper counted 2+1');
   queue = [1, 2, 1]; mechOn = true; outOr = outGr = 0; logs = [];
 
+  run(pad(0, 0, 0, 0, 1), 400);                    // chute aimed away from the design: the macro still releases at GATE_OPEN
   wall = 500; runD(r3, 400);
   check(ph() === 1 && motor.every(m => m > 0.2), 'approach: drives forward when far');
   let maxP = 0, nearP = 1;
@@ -211,7 +234,10 @@ console.log('(separator)');
   check(nearP < 0.3 && nearP > 0.05, 'approach: slows down near the target');
   check(ph() === 2, 'approach: holds at the target');
   runD(r3, 200); check(Math.abs(wall - A.APPROACH_TARGET_MM) <= A.APPROACH_TOL_MM + 10, 'approach: at the release distance');
-  runD(r3, 5000);
+  const gates = new Set();
+  for (let i = 0; i < 250; i++) { runD(r3, 20); if (sA[2] > 35) gates.add(sA[2]); }
+  check(gates.size === 1 && gates.has(A.GATE_OPEN), 'approach: releases at GATE_OPEN whatever the chute aim (' + [...gates].join(',') + ')');
+  fw.chute.reset();
   check(outOr === 2 && outGr === 0 && queue.length === 1, 'approach: releases the target colour only');
   check(ph() === 4 && sA[2] === A.GATE_CLOSED && Math.abs(motor[0]) < 0.05, 'approach: done, gate closed, stopped');
   check(logged('approach: done'), 'approach: done is logged');

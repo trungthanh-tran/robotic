@@ -96,6 +96,7 @@ Sửa trang thì sửa `sim/simulator.html`, **không** sửa `sim/index.html` (
 | C | SELECT | đổi màu mục tiêu |
 | Enter | START | nhả hết bóng đúng màu / tự leo |
 | X (giữ) | R3 | tự tới núi và nhả bóng |
+| Y / H (khi đứng yên) | cần phải lên / xuống | nghiêng máng nhả: Y thoải hơn (bóng đi xa, Slot cao), H dốc hơn (bóng rơi gần). Ô **Máng** ở bảng trạng thái ghi góc và Slot dự đoán; trên sân có vạch nét đứt tới chỗ bóng sẽ rơi |
 | I / K / O | △ / ✕ / ○ | tay lên / cắm cờ / thu tay |
 | T | L2 + R2 | chế độ leo |
 

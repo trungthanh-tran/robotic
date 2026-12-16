@@ -8,6 +8,7 @@ Có hai chế độ: **bình thường** và **leo** (bật/tắt bằng L2 + R2
 |---|---|---|
 | Cần trái | chạy tiến/lùi/ngang (mecanum) | chạy (bị khoá khi robot đã treo) |
 | Cần phải (trục X) | xoay | xoay |
+| Cần phải (trục Y), **khi robot đứng yên** (cần trái thả) | **nghiêng máng nhả** (cần `HAS_CHUTE_TILT`): lên = máng thoải hơn, mép cao hơn, bóng bay **xa** hơn; xuống = máng dốc hơn, bóng rơi **gần** hơn. Góc giữ nguyên tới khi chỉnh lại (trận mới: như thiết kế). Đang chạy thì trục Y không làm gì | — |
 | L3 (bấm cần trái xuống) | bật/tắt **lái theo sân** (chỉ khi có IMU) | như bình thường |
 | L1 (giữ) | chậm 30 % để căn chỉnh | chậm 30 % |
 | R1 | bật/tắt hút bóng | bật/tắt hút bóng |

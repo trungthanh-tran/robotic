@@ -12,6 +12,7 @@
 #include "../robot/src/features/approach/approach.h"
 #include "../robot/src/features/climb/climb.h"
 #include "../robot/src/features/intake/intake.h"
+#include "../robot/src/features/chute/chute.h"
 #include "../robot/src/features/menu/menu.h"
 
 // ---- fake HAL ----------------------------------------------------------
@@ -54,7 +55,7 @@ static void run(const Pad& p, int ms, bool ok = true);
 #if HAS_HOPPER_BEAM && HAS_COLOUR_SENSOR
 // a ball rolls in from the floor: seen by the sensor for `ms`, then into the hopper (beam pulse)
 static void ballIn(Ball b, int ms = 60) {
-  ball = b; run(Pad{0, 0, 0, 0}, ms); ball = BALL_NONE; beam = true; beamMs = 60; run(Pad{0, 0, 0, 0}, 80);
+  ball = b; run(Pad{0, 0, 0, 0, 0}, ms); ball = BALL_NONE; beam = true; beamMs = 60; run(Pad{0, 0, 0, 0, 0}, 80);
 }
 #endif
 // The test board: implements the Board interface (src/hal/board.h) with
@@ -123,7 +124,7 @@ Board& board() { return testBoard; }
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("  FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
 
-static Pad pad(float lx = 0, float ly = 0, float rx = 0, uint16_t held = 0) { return Pad{lx, ly, rx, held}; }
+static Pad pad(float lx = 0, float ly = 0, float rx = 0, uint16_t held = 0, float ry = 0) { return Pad{lx, ly, rx, held, ry}; }
 static void run(const Pad& p, int ms, bool ok) {
   for (int t = 0; t < ms; t += cfg::LOOP_MS) { now_ms += cfg::LOOP_MS; robot_step(p, ok, now_ms); mech(); }
 }
@@ -164,6 +165,27 @@ int main() {
   CHECK(robot_status().failsafe);
   run(pad(), 100);
   CHECK(!robot_status().failsafe);
+
+  {
+    puts("chute: right stick Y aims it while the robot stands still (HAS_CHUTE_TILT)");
+    CHECK(robot_status().chuteAim == cfg::GATE_OPEN);
+    run(pad(0, 0, 0, 0, 1), 250);                       // still, stick up 0.25 s
+    const float up = cfg::GATE_OPEN - cfg::CHUTE_AIM_DPS * 0.25f;   // stick up: gate angle down, chute flatter
+    CHECK(HAS_CHUTE_TILT ? fabsf(robot_status().chuteAim - up) < 2 : robot_status().chuteAim == cfg::GATE_OPEN);
+    float a = robot_status().chuteAim;
+    run(pad(0, 1, 0, 0, 1), 300);                       // driving: the right stick does not aim
+    CHECK(robot_status().chuteAim == a);
+    run(pad(0, 0, 0, B_L2), 100);                       // a release (purge: runs with an empty hopper too) opens the gate at the aim
+    CHECK(servoA[S_GATE] == (HAS_CHUTE_TILT ? a : cfg::GATE_OPEN));
+    run(pad(), 100);
+    CHECK(servoA[S_GATE] == cfg::GATE_CLOSED);
+    run(pad(0, 0, 0, 0, -1), 4000);                     // clamped at the ends
+    CHECK(robot_status().chuteAim == (HAS_CHUTE_TILT ? cfg::CHUTE_AIM_MAX : cfg::GATE_OPEN));
+    run(pad(0, 0, 0, 0, 1), 4000);
+    CHECK(robot_status().chuteAim == (HAS_CHUTE_TILT ? cfg::CHUTE_AIM_MIN : cfg::GATE_OPEN));
+    chute::reset(cfg::PROFILES[0]); run(pad(), 40);     // back to the chute as designed for the tests below
+    CHECK(robot_status().chuteAim == cfg::GATE_OPEN);
+  }
 
 #if HAS_COLOUR_SENSOR && !HAS_HOPPER_BEAM
   puts("intake: colour sorting at the intake");
@@ -892,6 +914,9 @@ int main() {
     statusLine(s, 0, l, sizeof l); CHECK(strcmp(l, "0:00 FAIL P2 GR all") == 0);
     statusLine(s, 2, l, sizeof l); CHECK(strcmp(l, "climb off -") == 0);
     statusLine(s, 3, l, sizeof l); CHECK(strcmp(l, "imu -- -- - ap HOLD") == 0);
+    s.approachPhase = 0; s.chuteAim = cfg::GATE_OPEN + 10;   // chute aim at the end of row 3 when it fits (HAS_CHUTE_TILT)
+    statusLine(s, 3, l, sizeof l); CHECK(strcmp(l, HAS_CHUTE_TILT ? "imu -- -- - ap - c+10" : "imu -- -- - ap -") == 0);
+    s.approachPhase = approach::HOLD;
     for (uint8_t r = 0; r < 4; r++) { statusLine(s, r, l, sizeof l); CHECK(strlen(l) <= 21); }
 #if HAS_DISPLAY
     puts("status screen: one row per DISPLAY_MS, all four rows refreshed");

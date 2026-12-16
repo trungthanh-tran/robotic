@@ -82,6 +82,14 @@ const RampModel = (() => {
     return o;
   }
   function setBallR(r) { BALL_R = r; }
-  return { clamp, get BALL_R() { return BALL_R; }, setBallR, DECOR, TIERS, DEFAULT, LIMITS, ROBOT_L, ROBOT_MAX, ROBOT_H_MAX, heightAt, exitSpeed, land, minDist, ranges, suggest, size };
+  // The chute tilted by `deg` (+ = steeper, lip lower and nearer) about the ball's start point (HAS_CHUTE_TILT: the
+  // gate servo turns it through a link). Same rolling length, so a steeper chute also drops the ball from higher.
+  function tilt(d, deg) {
+    if (!deg) return d;
+    const s = d.slope * Math.PI / 180, L = d.drop / Math.sin(s), px = d.over - L * Math.cos(s), py = d.lipH + d.drop;
+    const a = Math.max(2, Math.min(80, d.slope + deg)) * Math.PI / 180;
+    return { lipH: py - L * Math.sin(a), over: px + L * Math.cos(a), slope: a * 180 / Math.PI, drop: L * Math.sin(a) };
+  }
+  return { clamp, tilt, get BALL_R() { return BALL_R; }, setBallR, DECOR, TIERS, DEFAULT, LIMITS, ROBOT_L, ROBOT_MAX, ROBOT_H_MAX, heightAt, exitSpeed, land, minDist, ranges, suggest, size };
 })();
 if (typeof module !== 'undefined') module.exports = RampModel;

@@ -20,6 +20,7 @@ Mọi cảm biến tuỳ chọn đều có cờ `HAS_*` trong `firmware/robot/co
 | Công tắc cuối thanh | `HAS_TRAVERSE_END` | Trượt dừng ở cuối thanh | Chờ quyết định |
 | Màn hình OLED | `HAS_DISPLAY` | 4 dòng trạng thái | Chờ quyết định |
 | Cầu phân áp đo pin (chỉ Mega) | `HAS_BATTERY_SENSE` | Đo pin, cảnh báo pin yếu | Chờ quyết định |
+| Thanh nối nghiêng máng (cơ khí, không phải cảm biến) | `HAS_CHUTE_TILT` | Đứng yên: cần phải lên/xuống nghiêng máng nhả, nhắm Slot ([layout.md](layout.md) mục 5) | Chờ quyết định · **mới** |
 | **Cảm biến khoảng cách thứ hai** VL53L0X | `HAS_DISTANCE2` | R3 tự **xoay vuông góc** với mặt núi trước khi nhả | Chờ quyết định · **mới** |
 | **Mạch đo dòng và áp** INA219 | `HAS_POWER_MONITOR` | Đo pin (cả ThingBot); **tời kẹt thì tự dừng** | Chờ quyết định · **mới** |
 | **Cảm biến vạch trên móc** + vạch dán trên thanh | `HAS_BAR_MARK` | Tự leo **dừng ngay khi móc vào vùng Nước** | Chờ quyết định · **mới** |

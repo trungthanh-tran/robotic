@@ -25,6 +25,7 @@ struct Cmd {
   bool headingZero;         // D-pad RIGHT pressed (normal mode): "robot now faces forward"
   bool approach;            // R3 held: auto-approach the mountain and release (approach feature)
   bool slotSteps;           // D-pad DOWN pressed while R3 is held: one ball each to Slot 1, 2, the rest to 3
+  float aim;                // right stick Y while the left stick is centred (robot still), normal mode: chute aim -1..1
   bool anyInput;            // any stick or button: starts the match timer
 };
 
@@ -35,6 +36,7 @@ struct Status {
   bool  countUnknown;                         // the robot cannot count (no colour sensor or lost, no beam): "hop ?"
   bool  colourUnknown;                        // the total is known (beam) but not the colours: "or? gr?"
   float armDeg, secondsLeft;
+  float chuteAim;                             // gate angle the chute is aimed at (features/chute; GATE_OPEN = as designed)
   uint8_t approachPhase;                      // approach::Phase (0 = idle)
   uint8_t approachSlot;                       // mountain slot the approach aims at (1..3), 0 = idle
   uint8_t climbPhase;                         // climb::Phase: auto-climb (0 = idle)

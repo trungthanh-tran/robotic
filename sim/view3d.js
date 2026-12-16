@@ -190,6 +190,8 @@ const V3 = (() => {
     part('HAS_BAR_MARK', p => { box(16, 5, 30, PCB.blue, 0, MAST_H + 15, 12, p); lens(p, 0, MAST_H + 12, 4); });
     // battery divider (Mega): a small board by the battery lead at the back
     part('HAS_BATTERY_SENSE', p => box(18, 4, 12, PCB.green, 100, 143, RH - 30, p));
+    // chute tilt link (HAS_CHUTE_TILT): a rod from the gate servo's horn up to the underside of the chute
+    part('HAS_CHUTE_TILT', p => { box(22, 12, 20, PCB.black, 0, 150, -RH + 60, p); rod([0, 156, -RH + 52], [0, 188, -RH - 30], 4, '#c0c4cc', p); });
     // status screen OLED: top, back, facing the driver; shows the robot's own screen
     part('HAS_DISPLAY', p => {
       const c = document.createElement('canvas'); c.width = 256; c.height = 128;
@@ -214,10 +216,13 @@ const V3 = (() => {
   // elevated chute (sim/ramp.js design on the "Máng nhả" tab): from the raised hopper's gate down to the lip;
   // and the ball lift (docs/layout.md section 5): a belt from the roller at the mouth up to the throat at the
   // gate, two side rails, leaning back a little; the colour sensor sits over the throat
+  // The chute follows its tilt (HAS_CHUTE_TILT: rampNow() is the design turned by the gate servo's link), so it is
+  // rebuilt whenever the design or the tilt changes; old meshes are freed.
+  const free = o => { robot.g.remove(o); o.traverse(m => { if (m.geometry) m.geometry.dispose(); if (m.material && m.material.dispose) m.material.dispose(); }); };
   function buildChute() {
-    if (robot.chute) robot.g.remove(robot.chute);
-    if (robot.lift) robot.g.remove(robot.lift);
-    const lip = RAMP.lipH, top = RAMP.lipH + RAMP.drop, z0 = -RH + 40, z1 = -RH - RAMP.over;
+    if (robot.chute) free(robot.chute);
+    if (robot.lift) free(robot.lift);
+    const D = rampNow().d, lip = D.lipH, top = D.lipH + D.drop, z0 = -RH + 40, z1 = -RH - D.over;
     robot.chute = rod([0, top, z0], [0, lip, z1], 30, new T.MeshLambertMaterial({ color: '#7d869c' }), robot.g);
     robot.chute.scale.set(1, 1, 0.25);
     const lift = new T.Group(); robot.g.add(lift); robot.lift = lift;
@@ -228,7 +233,7 @@ const V3 = (() => {
     robot.belt.scale.set(1, 1, 0.2);
     rod([-30, P.y1 + 26, P.z1 + back], [30, P.y1 + 26, P.z1 + back], 14, '#555a66', lift);   // top pulley
     if (robot.parts) robot.parts.HAS_COLOUR_SENSOR.position.y = top - 205;
-    rampKey = JSON.stringify(RAMP);
+    rampKey = rampNow().key;
   }
 
   // Chute releases, played back in 3D. The page settles a release at once (outlet(): the ball is on its tier or
@@ -246,8 +251,8 @@ const V3 = (() => {
   v.flight = (res, col, target) => {
     const r = S.r, h = r.h + (r.swing || 0), f = [Math.sin(h), -Math.cos(h)], up = Math.max(0, r.lift - LIFT_OFF);
     const at = (fx, y) => [r.x + f[0] * (RH + fx), y + up, r.y + f[1] * (RH + fx)];
-    const top = [-40, RAMP.lipH + RAMP.drop + BR], lip = [RAMP.over, RAMP.lipH + BR];
-    const rollS = 2 * Math.hypot(lip[0] - top[0], top[1] - lip[1]) / Math.max(100, RampModel.exitSpeed(RAMP));   // from rest to exit speed
+    const D = rampNow().d, top = [-40, D.lipH + D.drop + BR], lip = [D.over, D.lipH + BR];   // the chute as tilted now
+    const rollS = 2 * Math.hypot(lip[0] - top[0], top[1] - lip[1]) / Math.max(100, RampModel.exitSpeed(D));   // from rest to exit speed
     const pts = [];
     for (let i = 0; i <= 12; i++) { const u = (i / 12) ** 2; pts.push(at(top[0] + (lip[0] - top[0]) * u, top[1] + (lip[1] - top[1]) * u)); }
     const air = res.path.map(([x, y]) => at(x, y));
@@ -330,7 +335,7 @@ const V3 = (() => {
     robot.belt.material.color.set(r.roller > 0.2 ? '#5a4a1a' : (r.roller < -0.2 ? '#5a2020' : '#2b2f38'));
     robot.armPivot.rotation.x = (r.armDeg - 90) * Math.PI / 180;
     robot.flag.visible = r.flag === 'robot';
-    if (JSON.stringify(RAMP) !== rampKey) buildChute();
+    if (rampNow().key !== rampKey) buildChute();
     MTN.forEach((m, i) => { flags[i].visible = !!m.flag; });
     floorFlag.visible = !!S.flagFloor;
     if (S.flagFloor) floorFlag.position.set(S.flagFloor.x, 2, S.flagFloor.y);

@@ -16,6 +16,7 @@
 #include "../features/heading/heading.h"
 #include "../features/approach/approach.h"
 #include "../features/menu/menu.h"
+#include "../features/chute/chute.h"
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
@@ -51,6 +52,7 @@ static void updateStatus(uint32_t now) {
   st.countOff = intake::countOff();
   st.countUnknown = !intake::countKnown(); st.colourUnknown = !intake::colourKnown();
   st.armDeg = arm::angle();
+  st.chuteAim = chute::aim();
   st.approachPhase = approach::phase();
   st.approachSlot = approach::slot();
   st.climbPhase = climb::phase();
@@ -255,7 +257,7 @@ void robot_begin() {
 //                               beam total only, colours unknown
 //   2  "climb ON SETTLE hang"   climb mode, auto-climb phase, hanging ("top": at the top switch, "end": at the bar end,
 //                               "cap": no top switch and the manual lift time cap is reached, UP in bursts)
-//   3  "imu ok FO H ap HOLD"    IMU, field-oriented, heading hold, approach phase
+//   3  "imu ok FO H ap HOLD"    IMU, field-oriented, heading hold, approach phase; " c+10" chute aim (HAS_CHUTE_TILT, if it fits)
 //      "> P1 fire runner"       ... or, while the settings menu is open, its item:
 //      "> target GR" / "> sort ON"   (long press changes it)
 //      "> dist 55mm (+5)" / "> lift 2.75s (+0.25)"   menu trims
@@ -299,6 +301,11 @@ void statusLine(const Status& s, uint8_t row, char* out, uint8_t size) {
   } else {
     snprintf(out, size, "imu %s %s %s ap %s", s.imuOk ? "ok" : "--", s.fieldOriented ? "FO" : "--",
              s.headingHold ? "H" : "-", s.approachPhase < 5 ? APPR[s.approachPhase] : "?");
+    if (HAS_CHUTE_TILT) {                          // chute aim last, only if it fits whole: " c+10" = gate 10 deg past GATE_OPEN
+      char aim[8]; size_t m = strlen(out);
+      int k = snprintf(aim, sizeof aim, " c%+d", (int)lroundf(s.chuteAim - cfg::GATE_OPEN));
+      if (k > 0 && m + k < size) memcpy(out + m, aim, k + 1);
+    }
   }
 }
 

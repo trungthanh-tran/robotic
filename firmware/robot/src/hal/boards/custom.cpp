@@ -32,7 +32,7 @@ public:
 
   bool readPad(Pad& p) override {
     // return pad.read(p);                       // PS2 on plain pins
-    // or map the other code's gamepad read onto Pad: sticks -1..1, ly +1 forward,
+    // or map the other code's gamepad read onto Pad: sticks -1..1 (lx, ly, rx, ry), ly and ry +1 = pushed up,
     // one line per button: if (gp.r1) p.held |= B_R1;
     (void)p;
     return false;                               // no packet: the robot stays stopped (failsafe)

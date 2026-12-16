@@ -17,6 +17,7 @@ enum Btn : uint16_t {
 struct Pad {
   float lx, ly, rx;   // -1..1; ly = +1 is stick pushed forward
   uint16_t held;      // Btn bitmask
+  float ry;           // right stick Y, -1..1, +1 = pushed up (last, so Pad{lx, ly, rx, held} still works)
 };
 
 enum Motor   : uint8_t { M_FL, M_FR, M_RL, M_RR };

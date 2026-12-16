@@ -421,7 +421,7 @@ module.exports = {
         E.wait(0.2);
         E.check(k + ' gone from the 3D robot', !sim.view3d().parts.includes(k), JSON.stringify(sim.view3d().parts));
         document.querySelector('#partPresets [data-p=all]').click(); E.wait(0.3);
-        E.check('every part on: all 13 drawn on the 3D robot', sim.view3d().parts.length === 13, JSON.stringify(sim.view3d().parts));
+        E.check('every part on: all 14 drawn on the 3D robot', sim.view3d().parts.length === 14, JSON.stringify(sim.view3d().parts));
       } else E.note('KNOWN no WebGL: 3D drop not tested');
       E.click('t-match'); E.wait(0.2);
       E.check('no drag left over', !$('partGhost'));
@@ -506,6 +506,29 @@ module.exports = {
       proxy.click(); E.wait(0.2);
       E.check('... and stops it', !rec().on, JSON.stringify(rec()));
       E.click('t-match'); E.wait(0.2);
+    },
+  },
+  chuteaim: {
+    seed: 11, profile: 2,                              // P2: target green, collect all
+    run(E) {
+      E.tap('R1');                                      // first input at once; intake on
+      const sim = window.__sim, $ = id => document.getElementById(id), R = () => E.st();
+      // facing mountain 0 from the south, front face 60 mm from its base: as designed the chute puts a ball in Slot 3
+      sim.place(820, 1022 + 60 + sim.robotHalf, 0); sim.clearBalls(820, 1250, 300); sim.emptyMountain(0);
+      sim.feed('gr'); E.wait(0.6);
+      E.check('a green in the hopper', R().status.nGreen === 1, JSON.stringify(R().status.hopper));
+      E.check('chip: chute as designed, ball would go to Slot 3', /như thiết kế → Slot 3/.test($('chuteAim').textContent), $('chuteAim').textContent);
+      E.press('R2'); E.wait(1.5); E.release('R2'); E.wait(0.3);
+      E.check('released as designed: Slot 3', R().mountainSlots[0][2] === 'gr' && R().mountainSlots[0][1] === '', JSON.stringify(R().mountainSlots[0]));
+      sim.feed('gr'); E.wait(0.6);
+      E.press('h'); E.wait(0.6); E.release('h'); E.wait(0.1);   // right stick down 0.6 s while still: chute steeper
+      const aim = R().status.chuteAim;
+      E.check('right stick down aims the chute steeper (gate ~ +36 deg)', aim > 95 && aim < 112, 'aim ' + aim);
+      E.check('chip: steeper, ball would go to Slot 2', /dốc thêm \d+° → Slot 2/.test($('chuteAim').textContent), $('chuteAim').textContent);
+      E.press('R2'); E.wait(1.5); E.release('R2'); E.wait(0.3);
+      E.check('released with the chute tilted: Slot 2', R().mountainSlots[0][1] === 'gr' && R().mountainSlots[0][2] === 'gr', JSON.stringify(R().mountainSlots[0]));
+      E.stick(0, 0.5, 0); E.press('y'); E.wait(0.5); E.release('y'); E.stick(0, 0, 0); E.wait(0.2);
+      E.check('driving: the right stick does not aim', R().status.chuteAim === aim, 'aim ' + R().status.chuteAim);
     },
   },
   view3d: {

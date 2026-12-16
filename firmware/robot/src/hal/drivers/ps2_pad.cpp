@@ -32,6 +32,7 @@ bool Ps2Pad::read(Pad& p) {
   p.lx = axis(ps2.Analog(PSS_LX));
   p.ly = -axis(ps2.Analog(PSS_LY));        // stick up = forward
   p.rx = axis(ps2.Analog(PSS_RX));
+  p.ry = -axis(ps2.Analog(PSS_RY));        // stick up = +1
   struct { uint16_t lib; uint16_t bit; } map[] = {
     {PSB_SELECT, B_SELECT}, {PSB_START, B_START}, {PSB_PAD_UP, B_UP}, {PSB_PAD_RIGHT, B_RIGHT},
     {PSB_PAD_DOWN, B_DOWN}, {PSB_PAD_LEFT, B_LEFT}, {PSB_L2, B_L2}, {PSB_R2, B_R2},

@@ -139,6 +139,7 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
         <div class="chip"><small>Phễu: thực tế · robot đếm</small><span id="hop">0</span></div>
         <div class="chip"><small>Màu mục tiêu</small><span id="tgt"></span></div>
         <div class="chip"><small>Tay cờ</small><span id="arm">90°</span></div>
+        <div class="chip"><small>Máng (đứng yên: cần phải lên/xuống, phím Y/H)</small><span id="chuteAim">như thiết kế</span></div>
         <div class="chip"><small>Leo</small><span id="clb">tắt</span></div>
         <div class="chip"><small>Tay cầm</small><span id="pad">bàn phím</span></div>
         <div class="chip"><small>Bóng của Human Player</small><span id="hp">0 cam · 0 xanh</span></div>
@@ -184,6 +185,7 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
           <li><kbd>C</kbd>+<kbd>Enter</kbd> giữ 2 s: đặt lại trận (SELECT+START)</li>
           <li><kbd>P</kbd> tạm dừng, <kbd>R</kbd> đặt lại sân</li>
           <li><kbd>V</kbd> tab Xem 3D: đổi góc camera</li>
+          <li><kbd>Y</kbd> / <kbd>H</kbd> cần phải lên / xuống: khi robot đứng yên, nghiêng máng (bóng bay xa / gần hơn)</li>
           <li><kbd>B</kbd> bắt đầu / dừng quay video (tải về file .webm)</li>
         </ul>
       </details>
@@ -296,6 +298,10 @@ const cfg = {
   // ball lift: a belt the roller servo drives, mouth -> colour sensor at the top (0 = no lift); speed at full power.
   // A wrong-colour ball rides it back down before it is spat: reject = REJECT_MS + BALL_LIFT_MM / (BALL_LIFT_MM_S x |INTAKE_SORT_REJECT|)
   BALL_LIFT_MM: 210, BALL_LIFT_MM_S: 200,
+  // chute aim (HAS_CHUTE_TILT, features/chute): past its open position the gate servo tilts the chute through a link
+  // (0.5 deg of chute per deg of servo); right stick Y while the robot stands still moves the aim (up = lip higher, further)
+  HAS_CHUTE_TILT: true,                  // config.h default is 0 (link not built yet): the simulator has it on to try
+  CHUTE_AIM_MIN: 50, CHUTE_AIM_MAX: 140, CHUTE_AIM_DPS: 60,
   GATE_CLOSED: 0, GATE_OPEN: 70, KEEP_MS: 250, FEED_TIMEOUT_MS: 900, JAM_MS: 1500,
   BALL_PASS_MS: 130,                     // one ball in front of the sensor while pulling in (touching same-colour balls); 0 = off
   LOG_BALL_PASS: false, BALL_PASS_LOG_N: 9,   // measuring BALL_PASS_MS: log each lone ball's time at the sensor + median/min/max of the last N
@@ -401,7 +407,9 @@ const controls = {
       c.slotSteps = !!((h & B.R3) && (pr & B.DOWN));  // approach: one ball per slot
       c.headingZero = !!(pr & B.RIGHT);             // "robot now faces forward"
     }
-    c.anyInput = !!(h || c.vx || c.vy || c.w);
+    c.aim = 0;
+    if (!climbMode && !c.vx && !c.vy) c.aim = this.deadzone(p.ry || 0);   // standing still: the right stick's Y aims the chute
+    c.anyInput = !!(h || c.vx || c.vy || c.w || c.aim);
     return c;
   },
   // The board's own push button (settings menu). Debounced over MENU_DEBOUNCE_MS.
@@ -697,7 +705,7 @@ const intake = {
     } else if (want && this.relDone) {
       // finished: hold closed until the button is released
     } else if (want && !this.useColour()) {
-      gate = cfg.GATE_OPEN; roller = cfg.INTAKE_RELEASE;          // no sensor (or lost): timed release of everything
+      gate = chute.openAngle(); roller = cfg.INTAKE_RELEASE;      // no sensor (or lost): timed release of everything
       this.releaseAcc += dtMs;
       while (this.releaseAcc >= cfg.RELEASE_MS_PER_BALL) { this.releaseAcc -= cfg.RELEASE_MS_PER_BALL; this.countDown(BALL_UNKNOWN); this.nOut++; }
       let empty;
@@ -711,7 +719,7 @@ const intake = {
         hal_log('release: timed release done (no colour sensor)');
       }
     } else if (want) {
-      gate = cfg.GATE_OPEN;
+      gate = chute.openAngle();                                    // open, at the chute's aim (features/chute)
       if (!this.relStarted) Object.assign(this, { relStarted: true, relOr: this.nOr, relGr: this.nGr, ejOr: 0, ejGr: 0 });
       if (this.relPhase === 'feed') {
         roller = cfg.INTAKE_RELEASE;                               // nudge the next ball to the sensor
@@ -783,6 +791,23 @@ const intake = {
 };
 
 // ===== src/features/arm: flag arm =====
+// ===== src/features/chute: chute aim (HAS_CHUTE_TILT) =====
+// No motor of its own: past its open position the hopper gate servo tilts the chute through a link, so the gate's
+// open angle is the chute's aim. While the robot stands still (left stick centred) the right stick's Y moves the aim
+// (up = lip higher, balls fly further); while moving it only turns the robot. Kept until changed; a new match starts
+// at GATE_OPEN (the chute as designed). The R3 approach macro always releases at GATE_OPEN (its distances are measured
+// for the chute as designed).
+const chute = {
+  reset(pf) { this.aimDeg = cfg.GATE_OPEN; },
+  stop() {},                                       // the gate servo belongs to the intake
+  aim() { return this.aimDeg; },
+  openAngle() { return (cfg.HAS_CHUTE_TILT && !approach.active()) ? this.aimDeg : cfg.GATE_OPEN; },
+  update(c, t) {
+    if (!cfg.HAS_CHUTE_TILT || !c.aim) return;
+    this.aimDeg = Math.max(cfg.CHUTE_AIM_MIN, Math.min(cfg.CHUTE_AIM_MAX, this.aimDeg - c.aim * cfg.CHUTE_AIM_DPS * t.dt));   // stick up = flatter, lip higher, further
+  },
+};
+
 const arm = {
   reset(pf) { this.target = this.now = cfg.ARM_UP; this.trim = 0; },
   stop() { hal_servoAngle(S_ARM, this.now); },   // keep the current angle
@@ -1276,7 +1301,9 @@ const FEATURES = [
   // assists (driver aids) go first
   heading,          // IMU field-oriented drive + heading hold
   approach,                                        // distance-sensor mountain release macro (R3 held)
-  climb, arm, intake, drive,
+  climb, arm,
+  chute,                                           // chute aim (HAS_CHUTE_TILT): before the intake, which opens the gate to it
+  intake, drive,
 ];
 
 // ===== src/core/robot.cpp: runs every feature each tick + safety rules =====
@@ -1285,7 +1312,7 @@ function stopAll() { for (const f of FEATURES) f.stop(); }
 function updateStatus(now) {
   Object.assign(st, { climbMode: climb.mode, lifted: climb.lifted(), targetOrange: intake.targetOrange,
     sortAtIntake: intake.sortAtIntake, profile: match.profile, hopper: intake.total(),
-    nOrange: intake.nOr, nGreen: intake.nGr, countOff: intake.countOff(), armDeg: arm.now, matchState: match.state,
+    nOrange: intake.nOr, nGreen: intake.nGr, countOff: intake.countOff(), armDeg: arm.now, chuteAim: chute.aim(), matchState: match.state,
     countUnknown: !intake.countKnown(), colourUnknown: !intake.colourKnown(),   // "hop ?" / "or? gr?"
     resumed: match.resumed, secondsLeft: match.secondsLeft(now) });
   st.fieldOriented = heading.fieldOriented(); st.headingHold = heading.holding(); st.imuOk = heading.ok();
@@ -1465,7 +1492,13 @@ function statusLine(s, row) {
   else if (s.menuItem === MENU_SORT) t = '> sort ' + (s.sortAtIntake ? 'ON' : 'off');
   else if (s.menuItem === MENU_DIST) t = '> dist ' + s.releaseMm + 'mm (' + (s.distTrim < 0 ? '' : '+') + s.distTrim + ')';
   else if (s.menuItem === MENU_LIFT) t = '> lift ' + fmtS(s.liftMs) + 's (' + fmtTrimS(s.liftTrim) + ')';
-  else t = 'imu ' + (s.imuOk ? 'ok' : '--') + ' ' + (s.fieldOriented ? 'FO' : '--') + ' ' + (s.headingHold ? 'H' : '-') + ' ap ' + (APPR[s.approachPhase] || '?');
+  else {
+    t = 'imu ' + (s.imuOk ? 'ok' : '--') + ' ' + (s.fieldOriented ? 'FO' : '--') + ' ' + (s.headingHold ? 'H' : '-') + ' ap ' + (APPR[s.approachPhase] || '?');
+    if (cfg.HAS_CHUTE_TILT) {                       // chute aim last, only if it fits whole: " c+10" = gate 10 deg past GATE_OPEN
+      const d = Math.round(s.chuteAim - cfg.GATE_OPEN), a = ' c' + (d >= 0 ? '+' : '') + d;
+      if (t.length + a.length <= 21) t += a;
+    }
+  }
   return t.slice(0, 21);
 }
 let lastDisplay = 0, displayRow = 0;
@@ -1569,6 +1602,26 @@ const VMAX = 680, LBASE = 198, FLAG_CAM = 25;              // mm/s, (base+track)
 let RAMP = (() => { try { return RampModel.clamp(JSON.parse(localStorage.getItem('robot.ramp') || 'null') || RampModel.DEFAULT); } catch (e) { return Object.assign({}, RampModel.DEFAULT); } })();
 let rampMin = RampModel.minDist(RAMP);             // closest the robot can stand before the chute touches the mountain
 function setRamp(d) { RAMP = RampModel.clamp(d); rampMin = RampModel.minDist(RAMP); store.set('robot.ramp', JSON.stringify(RAMP)); }
+// Chute tilt (HAS_CHUTE_TILT, docs/layout.md section 5): past GATE_OPEN the gate servo turns the chute through a link,
+// CHUTE_TILT_PER_DEG deg of chute per servo deg (+ = steeper: lip lower and nearer). Closed, it rests as designed.
+const CHUTE_TILT_PER_DEG = 0.5;
+const chuteTilt = gate => (fwCfg && fwCfg.HAS_CHUTE_TILT && gate > 35) ? (gate - (fwCfg.GATE_OPEN || 70)) * CHUTE_TILT_PER_DEG : 0;
+const rampTilted = { key: '', d: null, min: 0 };
+function rampAt(tiltDeg) {                         // the chute design tilted, and how close it lets the robot stand (cached)
+  const key = JSON.stringify(RAMP) + '|' + tiltDeg.toFixed(1);
+  if (rampTilted.key !== key) { rampTilted.key = key; rampTilted.d = RampModel.tilt(RAMP, tiltDeg); rampTilted.min = RampModel.minDist(rampTilted.d); }
+  return rampTilted;
+}
+const rampNow = () => rampAt(chuteTilt(S.r.gate));   // the chute as it is now
+// HAS_CHUTE_TILT: where a ball released now would land, at the aim the program holds (status chuteAim): for the top-view
+// marker and the status line. null without the tilt link or a program.
+function aimPreview() {
+  if (!fw || !fwCfg || !fwCfg.HAS_CHUTE_TILT || S.r.lift >= LIFT_OFF) return null;
+  const aim = (fw.status() || {}).chuteAim;
+  if (!(aim > 0)) return null;
+  const w = wallAhead(S.r), res = RampModel.land(rampAt((aim - (fwCfg.GATE_OPEN || 70)) * CHUTE_TILT_PER_DEG).d, w ? w.dist : Infinity, w ? w.cosA : 1);
+  return { x: Math.min(res.x, 400), slot: w ? res.slot : 0, tilt: (aim - (fwCfg.GATE_OPEN || 70)) * CHUTE_TILT_PER_DEG, near: !!w };
+}
 
 // 3D view tab (sim/view3d.js), inside this block so it sees the field geometry above
 {{FILE:view3d.js}}
@@ -1696,6 +1749,7 @@ addEventListener('blur', () => keys.clear());
 function readPad() {
   const k = n => keys.has(n);
   let lx = (k('d') ? 1 : 0) - (k('a') ? 1 : 0), ly = (k('w') ? 1 : 0) - (k('s') ? 1 : 0), rx = (k('e') ? 1 : 0) - (k('q') ? 1 : 0);
+  let ry = (k('y') ? 1 : 0) - (k('h') ? 1 : 0);   // right stick Y: chute aim while standing still
   let held = 0;
   const kb = {shift:BTN.L1, space:BTN.R1, f:BTN.R2, c:BTN.SELECT, enter:BTN.START, i:BTN.TRI, k:BTN.CRO, o:BTN.CIR, u:BTN.SQU,
     arrowup:BTN.UP, arrowdown:BTN.DOWN, arrowleft:BTN.LEFT, arrowright:BTN.RIGHT, t:BTN.L2|BTN.R2, j:BTN.L2, z:BTN.L3, x:BTN.R3};
@@ -1706,7 +1760,7 @@ function readPad() {
     if (!g) continue;
     padName = 'tay cầm';
     const a = i => Math.abs(g.axes[i] || 0) > 0.05 ? g.axes[i] : 0;
-    lx += a(0); ly -= a(1); rx += a(2);
+    lx += a(0); ly -= a(1); rx += a(2); ry -= a(3);
     const gb = [BTN.CRO, BTN.CIR, BTN.SQU, BTN.TRI, BTN.L1, BTN.R1, BTN.L2, BTN.R2, BTN.SELECT, BTN.START, BTN.L3, BTN.R3, BTN.UP, BTN.DOWN, BTN.LEFT, BTN.RIGHT];
     g.buttons.forEach((b, i) => { if (b.pressed && gb[i]) held |= gb[i]; });
     if (rumble && g.vibrationActuator) { try { g.vibrationActuator.playEffect('dual-rumble', {duration:60, strongMagnitude:rumble/255, weakMagnitude:0}); } catch (e) {} }
@@ -1716,7 +1770,7 @@ function readPad() {
   if (touch.held & 0x10000) { rx -= 1; } if (touch.held & 0x20000) { rx += 1; }
   held &= 0xffff;
   const c = v => Math.max(-1, Math.min(1, v));
-  return { lx:c(lx), ly:c(ly), rx:c(rx), held };
+  return { lx:c(lx), ly:c(ly), rx:c(rx), ry:c(ry), held };
 }
 
 // ===================== physics =====================
@@ -1832,9 +1886,10 @@ function stepRobot(dt) {
     const dx = r.x - px, dy = r.y - py, d = Math.hypot(dx, dy), R = RH + 10;
     if (d < R && d > 0) { r.x = px + dx / d * R; r.y = py + dy / d * R; }
   }
-  if (rampMin > 10) {                                         // a low chute rests on the mountain before the front touches
+  const rMin = rampNow().min;                                 // the chute as tilted now (a lowered lip reaches the mountain sooner)
+  if (rMin > 10) {                                            // a low chute rests on the mountain before the front touches
     const w = wallAhead(r);
-    if (w && w.dist < rampMin) { r.x -= f[0] * (rampMin - w.dist); r.y -= f[1] * (rampMin - w.dist); }
+    if (w && w.dist < rMin) { r.x -= f[0] * (rMin - w.dist); r.y -= f[1] * (rMin - w.dist); }
   }
   // flag release cam (mechanical): trips when the arm goes below FLAG_CAM degrees
   if (r.flag === 'robot' && r.armDeg <= FLAG_CAM) {
@@ -1891,7 +1946,7 @@ function outlet(col) {
   const r = S.r, f = fwd(r.h);
   if (r.gate <= 35) { if (liftMm()) r.belt.push({ c: col, s: liftMm() }); else spitOut(col); return; }
   const w = r.lift < LIFT_OFF ? wallAhead(r) : null;
-  const res = RampModel.land(RAMP, w ? w.dist : Infinity, w ? w.cosA : 1);
+  const res = RampModel.land(rampNow().d, w ? w.dist : Infinity, w ? w.cosA : 1);   // the chute as tilted now
   if (w && res.slot) {                                  // a slot or the decorative tier
     const m = w.m, n0 = m.slots.map(l => l.length).concat(m.decor.length);
     if (dropOnMountain(m, col, res.slot - 1)) {
@@ -1900,7 +1955,7 @@ function outlet(col) {
       return;
     }
   }
-  const [x, y] = world(r, RH + Math.min(res.x, 400), 0), sp = 0.5 * RampModel.exitSpeed(RAMP) * Math.cos(RAMP.slope * Math.PI / 180);
+  const D = rampNow().d, [x, y] = world(r, RH + Math.min(res.x, 400), 0), sp = 0.5 * RampModel.exitSpeed(D) * Math.cos(D.slope * Math.PI / 180);
   addFloorBall(x, y, f[0] * sp, f[1] * sp, col);
   V3.flight(res, col, { b: S.balls[S.balls.length - 1] });
 }
@@ -2161,7 +2216,14 @@ function render() {
   if (r.lift > 0) { cx.fillStyle = '#0006'; roundRect(-RH + r.lift * .4, -RH + r.lift * .6, RH * 2, RH * 2, 24); cx.fill(); cx.translate(-r.lift * .1, -r.lift * .15); }
   cx.fillStyle = '#e53935'; roundRect(-RH, -RH, RH * 2, RH * 2, 24); cx.fill();
   cx.fillStyle = '#23262f'; roundRect(-RH + 22, -RH + 22, RH * 2 - 44, RH * 2 - 44, 14); cx.fill();
-  cx.fillStyle = r.gate > 35 ? '#b7c3e0' : '#7d869c'; cx.fillRect(-30, -RH - RAMP.over, 60, RAMP.over);   // elevated chute (lighter: gate open, flap up)
+  const chOver = rampNow().d.over;
+  cx.fillStyle = r.gate > 35 ? '#b7c3e0' : '#7d869c'; cx.fillRect(-30, -RH - chOver, 60, chOver);   // elevated chute (lighter: gate open, flap up)
+  const aimP = aimPreview();                       // HAS_CHUTE_TILT: where a ball would land at the chute's aim now
+  if (aimP) {
+    cx.strokeStyle = SLOT_COL[aimP.slot] || '#8b949e'; cx.lineWidth = 4; cx.setLineDash([8, 6]);
+    cx.beginPath(); cx.moveTo(0, -RH - chOver); cx.lineTo(0, -RH - aimP.x); cx.stroke(); cx.setLineDash([]);
+    cx.beginPath(); cx.arc(0, -RH - aimP.x, BR, 0, 7); cx.stroke();
+  }
   cx.fillStyle = r.roller > 0.2 ? '#f6b81a' : (r.roller < -0.2 ? '#ff5252' : '#555a66'); cx.fillRect(-70, -RH - 6, 140, 26);   // intake
   for (let i = 0; i < r.hopper.length; i++) { cx.fillStyle = r.hopper[i] === 'or' ? '#ff7a1a' : '#3cc24f'; cx.beginPath(); cx.arc(-75 + (i % 4) * 50, -40 + Math.floor(i / 4) * 45, 18, 0, 7); cx.fill(); }
   if (liftMm()) {                                   // ball lift seen from above: nearly upright, balls drawn smaller the lower they ride
@@ -2230,6 +2292,12 @@ function hud() {
   $('tgt').innerHTML = (st.targetOrange === false ? '<i class="dot" style="background:var(--gr)"></i>Xanh' : '<i class="dot" style="background:var(--or)"></i>Cam') +
     (st.sortAtIntake === false ? ' · gom hết' : ' · lọc màu') + ' · P' + (st.profile ?? 0);
   $('arm').textContent = Math.round(S.r.armDeg) + '° · cờ ' + ({robot:'trên robot', planted:'đã cắm', dropped:'rơi'}[S.r.flag] || S.r.flag);
+  {                                                  // chute aim (HAS_CHUTE_TILT) and where a ball would land now
+    const p = aimPreview(), SL = ['xuống sàn', 'Slot 1', 'Slot 2', 'Slot 3', 'bậc trang trí (0 điểm)'];
+    $('chuteAim').textContent = !(fwCfg && fwCfg.HAS_CHUTE_TILT) ? 'cố định (không lắp thanh nối)' : !p ? 'như thiết kế' :
+      (Math.abs(p.tilt) < 0.5 ? 'như thiết kế' : (p.tilt > 0 ? 'dốc thêm ' : 'thoải bớt ') + Math.abs(p.tilt).toFixed(0) + '°') +
+      (p.near ? ' → ' + SL[p.slot] : ' → rơi cách mặt trước ' + Math.round(p.x) + ' mm');
+  }
   $('clb').textContent = (st.resumed ? 'đồng hồ khôi phục · ' : '') + (st.climbMode ? 'BẬT' : 'tắt') +
     (st.winchStall ? ' · tời kẹt, đã dừng' : '') + (st.inWater ? ' · qua vạch: vùng Nước' : '') +
     (fwCfg && fwCfg.HAS_POWER_MONITOR ? ' · ' + currentNow().toFixed(1) + ' A' : '') + (S.r.onBar ? ' · trên thanh ' + Math.round(S.r.lift) + ' mm' + (liftAtTop() ? ' (đỉnh)' : '') + (atBarEnd() ? ' · cuối thanh' : '') : (hookContact() ? ' · móc chạm thanh' : '')) +
@@ -2291,6 +2359,7 @@ const PARTS = [
   ['HAS_TRAVERSE_END', 'Công tắc cuối thanh', 'trượt dừng ở cuối thanh'],
   ['HAS_POWER_MONITOR', 'Đo dòng và áp pin (INA219)', 'đo pin cả trên ThingBot; tời kẹt thì tự dừng', 1],
   ['HAS_BAR_MARK', 'Cảm biến vạch trên móc + vạch dán trên thanh', 'tự leo dừng ngay khi móc vào vùng Nước', 1],
+  ['HAS_CHUTE_TILT', 'Thanh nối nghiêng máng (servo cổng S3)', 'đứng yên: cần phải lên/xuống nghiêng máng, bóng bay xa/gần hơn', 1],
   ['HAS_DISPLAY', 'Màn hình trạng thái (OLED)', '4 dòng trạng thái dưới sân'],
   ['HAS_BATTERY_SENSE', 'Cầu phân áp đo pin (chỉ Mega)', 'đo pin, cảnh báo pin yếu (tắt cả cái này lẫn INA219: robot không biết pin)'],
 ];

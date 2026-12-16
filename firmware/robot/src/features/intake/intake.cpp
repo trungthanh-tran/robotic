@@ -1,4 +1,5 @@
 #include "intake.h"
+#include "../chute/chute.h"
 
 // Ball path (docs/layout.md section 5): roller at the floor -> ball lift (a belt
 // the roller servo drives) -> throat at the top with the colour sensor -> raised
@@ -305,7 +306,7 @@ void update(const Cmd& c, const Tick& t) {
     // finished: hold everything closed until the button is released
   } else if (want != W_NONE && !useColour()) {
     // no sensor (or lost): plain timed release of everything (colours cannot be told apart)
-    gate = cfg::GATE_OPEN; roller = cfg::INTAKE_RELEASE;
+    gate = chute::openAngle(); roller = cfg::INTAKE_RELEASE;
     releaseAcc += dtMs;
     while (releaseAcc >= cfg::RELEASE_MS_PER_BALL) {
       releaseAcc -= cfg::RELEASE_MS_PER_BALL; countDown(BALL_UNKNOWN);
@@ -324,7 +325,7 @@ void update(const Cmd& c, const Tick& t) {
       hal_log("release: timed release done (no colour sensor)");
     }
   } else if (want != W_NONE) {
-    gate = cfg::GATE_OPEN;
+    gate = chute::openAngle();                              // open, at the chute's aim (features/chute)
     if (!relStarted) { relStarted = true; relOr = nOr; relGr = nGr; ejOr = ejGr = 0; }
     if (relPhase == R_FEED) {
       roller = cfg::INTAKE_RELEASE;                         // nudge the next ball to the sensor
