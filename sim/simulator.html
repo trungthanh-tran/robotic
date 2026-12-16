@@ -172,9 +172,11 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
         <button class="b" data-cam="overview" aria-pressed="true">Toàn sân</button>
         <button class="b" data-cam="top" aria-pressed="false">Từ trên</button>
         <button class="b" data-cam="follow" aria-pressed="false">Theo robot</button>
+        <button class="b" data-cam="side" aria-pressed="false" title="Camera thấp bên hông robot: xem bóng bay từ máng lên núi">Ngang robot</button>
         <button class="b" data-cam="bar" aria-pressed="false">Thanh leo</button>
       </div>
       <p class="msg" id="v3Msg">Kéo chuột trên sân để xoay, lăn chuột để phóng to / thu nhỏ. Bàn phím và tay cầm vẫn lái robot như ở tab Trận đấu (nút Bắt đầu, Tự chơi… ở tab đó).</p>
+      <p class="msg">Bóng nhả qua máng được vẽ bay trong 3D: lăn xuống máng, bay theo đường tính ở tab Máng nhả, rồi lăn vào chỗ trên bậc núi (vệt mờ là đường bay). Điểm được tính ngay lúc nhả, hình bay chỉ phát lại. Xem rõ nhất với góc <b>Ngang robot</b>.</p>
       <p class="msg">Hình 3D chỉ để xem, cùng một trận với hình nhìn từ trên. Vật lý vẫn tính trên mặt phẳng: bóng lăn trên sàn, không nảy lên cao. Độ cao lấy từ luật và mô hình 3D sân: bậc núi 15 / 50 / 95 / 130 / 160 mm, thanh leo ≈ 655 mm, tường ≈ 300 mm. Robot vẽ theo thiết kế ở tab Máng nhả (phễu cao, máng), tay cờ, cột leo; khi treo, robot được nâng theo tời.</p>
     </section>
     <section class="tab" id="p-code">
@@ -1771,9 +1773,17 @@ function outlet(col) {
   if (r.gate <= 35) { const [x, y] = world(r, RH + 40, 0); addFloorBall(x, y, f[0] * SPIT_MM_S * Math.abs(r.roller), f[1] * SPIT_MM_S * Math.abs(r.roller), col); return; }
   const w = r.lift < LIFT_OFF ? wallAhead(r) : null;
   const res = RampModel.land(RAMP, w ? w.dist : Infinity, w ? w.cosA : 1);
-  if (w && res.slot && dropOnMountain(w.m, col, res.slot - 1)) return;   // a slot or the decorative tier
+  if (w && res.slot) {                                  // a slot or the decorative tier
+    const m = w.m, n0 = m.slots.map(l => l.length).concat(m.decor.length);
+    if (dropOnMountain(m, col, res.slot - 1)) {
+      const lists = m.slots.concat([m.decor]), k = lists.findIndex((l, j) => l.length > n0[j]);   // where it went (a full tier sends it lower)
+      if (k >= 0) V3.flight(res, col, { m: MTN.indexOf(m), k, i: lists[k].length - 1 });          // 3D view: replay the flight
+      return;
+    }
+  }
   const [x, y] = world(r, RH + Math.min(res.x, 400), 0), sp = 0.5 * RampModel.exitSpeed(RAMP) * Math.cos(RAMP.slope * Math.PI / 180);
   addFloorBall(x, y, f[0] * sp, f[1] * sp, col);
+  V3.flight(res, col, { b: S.balls[S.balls.length - 1] });
 }
 function stepMechanisms(dt) {
   const r = S.r;

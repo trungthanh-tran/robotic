@@ -172,9 +172,11 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
         <button class="b" data-cam="overview" aria-pressed="true">Toàn sân</button>
         <button class="b" data-cam="top" aria-pressed="false">Từ trên</button>
         <button class="b" data-cam="follow" aria-pressed="false">Theo robot</button>
+        <button class="b" data-cam="side" aria-pressed="false" title="Camera thấp bên hông robot: xem bóng bay từ máng lên núi">Ngang robot</button>
         <button class="b" data-cam="bar" aria-pressed="false">Thanh leo</button>
       </div>
       <p class="msg" id="v3Msg">Kéo chuột trên sân để xoay, lăn chuột để phóng to / thu nhỏ. Bàn phím và tay cầm vẫn lái robot như ở tab Trận đấu (nút Bắt đầu, Tự chơi… ở tab đó).</p>
+      <p class="msg">Bóng nhả qua máng được vẽ bay trong 3D: lăn xuống máng, bay theo đường tính ở tab Máng nhả, rồi lăn vào chỗ trên bậc núi (vệt mờ là đường bay). Điểm được tính ngay lúc nhả, hình bay chỉ phát lại. Xem rõ nhất với góc <b>Ngang robot</b>.</p>
       <p class="msg">Hình 3D chỉ để xem, cùng một trận với hình nhìn từ trên. Vật lý vẫn tính trên mặt phẳng: bóng lăn trên sàn, không nảy lên cao. Độ cao lấy từ luật và mô hình 3D sân: bậc núi 15 / 50 / 95 / 130 / 160 mm, thanh leo ≈ 655 mm, tường ≈ 300 mm. Robot vẽ theo thiết kế ở tab Máng nhả (phễu cao, máng), tay cờ, cột leo; khi treo, robot được nâng theo tời.</p>
     </section>
     <section class="tab" id="p-code">
@@ -1592,10 +1594,11 @@ const V3 = (() => {
     overview: { az: 0, el: 0.85, dist: 3800, t: [1200, 0, 1250] },
     top: { az: 0, el: 1.53, dist: 3700, t: [1200, 0, 1200] },
     follow: { az: 0, el: 0.55, dist: 1250, t: null },
+    side: { az: 0, el: 0.22, dist: 1000, t: null, dAz: Math.PI / 2 },   // beside the robot, low: watch a release fly
     bar: { az: Math.PI / 4, el: 0.32, dist: 1700, t: [430, 450, 430] },
   };
   const v = { on: false, state: 'off', mode: 'overview', frames: 0 };
-  let T, ren, scene, cam, cvs, robot = {}, balls = {}, flags = [], floorFlag, barMarks = [], rampKey = '';
+  let T, ren, scene, cam, cvs, robot = {}, balls = {}, flags = [], floorFlag, barMarks = [], rampKey = '', trails = [];
   const orb = { az: 0, el: 0.85, dist: 3800, t: [1200, 0, 1250], dAz: 0 };
 
   function loadThree() {
@@ -1653,7 +1656,7 @@ const V3 = (() => {
     scene.add(new T.HemisphereLight(0xffffff, 0x404660, 0.75));
     const sun = new T.DirectionalLight(0xffffff, 0.7);
     sun.position.set(1700, 4200, 3000); sun.target.position.set(1200, 0, 1200);
-    sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+    sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 2;
     Object.assign(sun.shadow.camera, { left: -2100, right: 2100, top: 2100, bottom: -2100, near: 1000, far: 9000 });
     scene.add(sun, sun.target);
     // floor, surround, walls
@@ -1697,6 +1700,11 @@ const V3 = (() => {
       const im = new T.InstancedMesh(sph, mat(c === 'or' ? '#ff7a1a' : '#3cc24f'), 420);
       im.castShadow = true; im.frustumCulled = false; scene.add(im); balls[c] = im;
     });
+    for (let i = 0; i < 8; i++) {                         // trail lines for chute releases (drawTrails)
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(3 * 400), 3));
+      const l = new T.Line(g, new T.LineBasicMaterial({ transparent: true, depthWrite: false })); l.frustumCulled = false; l.visible = false;
+      scene.add(l); trails.push(l);
+    }
     cam = new T.PerspectiveCamera(45, 1, 20, 30000);
   }
 
@@ -1729,16 +1737,89 @@ const V3 = (() => {
     rampKey = JSON.stringify(RAMP);
   }
 
-  // where each ball is, as [x, height, y, colour]: the floor, the mountain rings, the hopper and the throat
+  // Chute releases, played back in 3D. The page settles a release at once (outlet(): the ball is on its tier or
+  // the floor straight away, so scoring and the tests do not wait for it); the 3D view replays it: the ball rolls
+  // down the chute from the gate, flies the path sim/ramp.js computed (RampModel.land: same chute design, same
+  // distance and angle to the mountain), then rolls to its place on the tier ring (or joins the floor ball).
+  // The ball at its place stays hidden until the replay gets there. Sim time, so pausing freezes it.
+  const FLY_STEP = 0.005;          // s between the points of RampModel.land's path (25 steps of 0.2 ms)
+  const SETTLE_S = 0.3;            // landing point -> its place on the ring
+  const TRAIL_S = 0.6;             // the trail stays this long after the ball lands
+  const flights = [];
+  let flightsTotal = 0, flyingNow = 0;
+  // res: RampModel.land result; target: { m, k, i } (mountain index, 0..2 slot / 3 decorative tier, place on
+  // its ring) or { b } (the floor ball it becomes)
+  v.flight = (res, col, target) => {
+    const r = S.r, h = r.h + (r.swing || 0), f = [Math.sin(h), -Math.cos(h)], up = Math.max(0, r.lift - LIFT_OFF);
+    const at = (fx, y) => [r.x + f[0] * (RH + fx), y + up, r.y + f[1] * (RH + fx)];
+    const top = [-40, RAMP.lipH + RAMP.drop + BR], lip = [RAMP.over, RAMP.lipH + BR];
+    const rollS = 2 * Math.hypot(lip[0] - top[0], top[1] - lip[1]) / Math.max(100, RampModel.exitSpeed(RAMP));   // from rest to exit speed
+    const pts = [];
+    for (let i = 0; i <= 12; i++) { const u = (i / 12) ** 2; pts.push(at(top[0] + (lip[0] - top[0]) * u, top[1] + (lip[1] - top[1]) * u)); }
+    const air = res.path.map(([x, y]) => at(x, y));
+    flights.push({ t0: S.clockMs / 1000, col, target, rollS, airS: Math.max(FLY_STEP, (air.length - 1) * FLY_STEP), roll: pts, air, trail: null });
+    flightsTotal++;
+    while (flights.length > 24) flights.shift();
+  };
+  const ring = slot => { const t = RampModel.TIERS.find(t => t[3] === slot); return { half: BASE_HALF - (t[0] + t[1]) / 2, h: t[2] }; };
+  function ringPos(mi, k, i) {                          // k 0..2: Slot 1..3, 3: decorative tier
+    const m = MTN[mi], R = ring(k === 3 ? RampModel.DECOR : k + 1), [x, y] = ringPoint(m, R.half, i, k === 3 ? DECOR_CAP : SLOT_CAP[k]);
+    return [x, R.h + BR, y];
+  }
+  const targetPos = t => t.b ? [t.b.x, BR, t.b.y] : ringPos(t.m, t.k, t.i);
+  const lerp3 = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u];
+  function along(list, u) {                             // point at fraction u (0..1) of a list of evenly timed points
+    const x = Math.max(0, Math.min(1, u)) * (list.length - 1), i = Math.min(list.length - 2, Math.floor(x));
+    return list.length < 2 ? list[0] : lerp3(list[i], list[i + 1], x - i);
+  }
+  // where a flight's ball is now, or null once it is in its place
+  function flightPos(fl, now) {
+    let t = now - fl.t0;
+    if (t < 0) return null;
+    if (t < fl.rollS) return along(fl.roll, Math.sqrt(t / fl.rollS));   // roll pts are spaced for constant acceleration
+    t -= fl.rollS;
+    if (t < fl.airS) return along(fl.air, t / fl.airS);
+    t -= fl.airS;
+    if (t < SETTLE_S) { const u = t / SETTLE_S; return lerp3(fl.air[fl.air.length - 1], targetPos(fl.target), u * u * (3 - 2 * u)); }
+    return null;
+  }
+  const flightEnd = fl => fl.t0 + fl.rollS + fl.airS + SETTLE_S;
+  // trails: a thin line along each recent flight, fading out after the landing
+  function drawTrails(now) {
+    const pool = trails;
+    pool.forEach(l => { l.visible = false; });
+    let n = 0;
+    for (const fl of flights) {
+      const left = flightEnd(fl) + TRAIL_S - now;
+      if (now < fl.t0 || left <= 0 || n >= pool.length) continue;
+      const l = pool[n++], p = fl.roll.concat(fl.air), a = l.geometry.attributes.position;
+      const k = Math.min(p.length, a.count);
+      for (let i = 0; i < k; i++) a.setXYZ(i, p[i][0], p[i][1], p[i][2]);
+      a.needsUpdate = true; l.geometry.setDrawRange(0, k);
+      l.material.color.set(fl.col === 'or' ? '#ffb070' : '#9be8a6');
+      l.material.opacity = 0.8 * Math.min(1, left / TRAIL_S);
+      l.visible = true;
+    }
+  }
+
+  // where each ball is, as [x, height, y, colour]: the floor, the mountain rings, the hopper, the throat and
+  // the balls in flight from the chute
   function ballList() {
     const out = [], r = S.r, th = r.h + (r.swing || 0), cs = Math.cos(th), sn = Math.sin(th), up = Math.max(0, r.lift - LIFT_OFF);
     const local = (lx, ly, h, c) => out.push([r.x + lx * cs - ly * sn, h + up, r.y + lx * sn + ly * cs, c]);
-    for (const b of S.balls) out.push([b.x, BR, b.y, b.c]);
-    const ring = slot => { const t = RampModel.TIERS.find(t => t[3] === slot); return { half: BASE_HALF - (t[0] + t[1]) / 2, h: t[2] }; };
-    for (const m of MTN) {
-      [1, 2, 3].forEach((slot, k) => { const R = ring(slot); m.slots[k].forEach((c, i) => { const [x, y] = ringPoint(m, R.half, i, SLOT_CAP[k]); out.push([x, R.h + BR, y, c]); }); });
-      const D = ring(RampModel.DECOR); m.decor.forEach((c, i) => { const [x, y] = ringPoint(m, D.half, i, DECOR_CAP); out.push([x, D.h + BR, y, c]); });
+    const now = S.clockMs / 1000, hideFloor = new Set(), hideRing = new Set();
+    flyingNow = 0;
+    for (const fl of flights) {
+      const p = flightPos(fl, now);
+      if (!p) continue;
+      out.push([p[0], p[1], p[2], fl.col]); flyingNow++;
+      if (fl.target.b) hideFloor.add(fl.target.b); else hideRing.add(fl.target.m + ':' + fl.target.k + ':' + fl.target.i);
     }
+    for (const b of S.balls) if (!hideFloor.has(b)) out.push([b.x, BR, b.y, b.c]);
+    MTN.forEach((m, mi) => {
+      m.slots.forEach((list, k) => list.forEach((c, i) => { if (!hideRing.has(mi + ':' + k + ':' + i)) out.push(ringPos(mi, k, i).concat(c)); }));
+      m.decor.forEach((c, i) => { if (!hideRing.has(mi + ':3:' + i)) out.push(ringPos(mi, 3, i).concat(c)); });
+    });
     r.hopper.forEach((c, i) => local(-75 + (i % 4) * 50, -40 + Math.floor(i / 4) * 45 + 20, 165 + BR, c));
     if (r.throat) local(0, -RH + 30, 110, r.throat);
     return out;
@@ -1762,17 +1843,18 @@ const V3 = (() => {
       m4.makeTranslation(x, y, z); balls[c].setMatrixAt(n[c]++, m4);
     }
     ['or', 'gr'].forEach(c => { balls[c].count = n[c]; balls[c].instanceMatrix.needsUpdate = true; });
+    drawTrails(S.clockMs / 1000);
   }
   function placeCamera() {
     let t = orb.t, az = orb.az;
-    if (v.mode === 'follow') { const r = S.r; t = [r.x, 200 + Math.max(0, r.lift - LIFT_OFF), r.y]; az = -r.h + orb.dAz; }
+    if (!PRESETS[v.mode].t) { const r = S.r; t = [r.x, 200 + Math.max(0, r.lift - LIFT_OFF), r.y]; az = -r.h + orb.dAz; }   // follow, side
     const ce = Math.cos(orb.el);
     cam.position.set(t[0] + orb.dist * ce * Math.sin(az), t[1] + orb.dist * Math.sin(orb.el), t[2] + orb.dist * ce * Math.cos(az));
     cam.lookAt(t[0], t[1], t[2]);
   }
   function preset(name) {
     const p = PRESETS[name]; if (!p) return;
-    v.mode = name; Object.assign(orb, { az: p.az, el: p.el, dist: p.dist, dAz: 0 }); if (p.t) orb.t = p.t.slice();
+    v.mode = name; Object.assign(orb, { az: p.az, el: p.el, dist: p.dist, dAz: p.dAz || 0 }); if (p.t) orb.t = p.t.slice();
     document.querySelectorAll('#v3Cams button').forEach(b => b.setAttribute('aria-pressed', b.dataset.cam === name));
   }
   function wire() {
@@ -1781,7 +1863,7 @@ const V3 = (() => {
     cvs.addEventListener('pointermove', e => {
       if (!drag) return;
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag = { x: e.clientX, y: e.clientY };
-      if (v.mode === 'follow') orb.dAz -= dx * 0.006; else orb.az -= dx * 0.006;
+      if (!PRESETS[v.mode].t) orb.dAz -= dx * 0.006; else orb.az -= dx * 0.006;
       orb.el = Math.max(0.05, Math.min(1.55, orb.el + dy * 0.005));
     });
     ['pointerup', 'pointercancel'].forEach(ev => cvs.addEventListener(ev, () => { drag = null; }));
@@ -1822,7 +1904,7 @@ const V3 = (() => {
     update(); placeCamera(); ren.render(scene, cam); v.frames++;
     for (const id of ['clock', 'phase', 'score']) document.getElementById(id + '3').textContent = document.getElementById(id).textContent;
   };
-  v.stats = () => ({ state: v.state, frames: v.frames, mode: v.mode, balls: balls.or ? balls.or.count + balls.gr.count : 0 });
+  v.stats = () => ({ state: v.state, frames: v.frames, mode: v.mode, balls: balls.or ? balls.or.count + balls.gr.count : 0, flights: flightsTotal, flying: flyingNow });
   return v;
 })();
 
@@ -2109,9 +2191,17 @@ function outlet(col) {
   if (r.gate <= 35) { const [x, y] = world(r, RH + 40, 0); addFloorBall(x, y, f[0] * SPIT_MM_S * Math.abs(r.roller), f[1] * SPIT_MM_S * Math.abs(r.roller), col); return; }
   const w = r.lift < LIFT_OFF ? wallAhead(r) : null;
   const res = RampModel.land(RAMP, w ? w.dist : Infinity, w ? w.cosA : 1);
-  if (w && res.slot && dropOnMountain(w.m, col, res.slot - 1)) return;   // a slot or the decorative tier
+  if (w && res.slot) {                                  // a slot or the decorative tier
+    const m = w.m, n0 = m.slots.map(l => l.length).concat(m.decor.length);
+    if (dropOnMountain(m, col, res.slot - 1)) {
+      const lists = m.slots.concat([m.decor]), k = lists.findIndex((l, j) => l.length > n0[j]);   // where it went (a full tier sends it lower)
+      if (k >= 0) V3.flight(res, col, { m: MTN.indexOf(m), k, i: lists[k].length - 1 });          // 3D view: replay the flight
+      return;
+    }
+  }
   const [x, y] = world(r, RH + Math.min(res.x, 400), 0), sp = 0.5 * RampModel.exitSpeed(RAMP) * Math.cos(RAMP.slope * Math.PI / 180);
   addFloorBall(x, y, f[0] * sp, f[1] * sp, col);
+  V3.flight(res, col, { b: S.balls[S.balls.length - 1] });
 }
 function stepMechanisms(dt) {
   const r = S.r;

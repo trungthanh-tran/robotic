@@ -52,6 +52,7 @@ function play({ seed = 11, profile = 1, tune = null, patch = null } = {}) {
     seed, profile, picked, added: sc.pts - base, total: sc.total, pts: sc.pts, fireOr: sc.fireOr, fireGr: sc.fireGr,
     slots: sc.slot, flags: sc.flags, climb: sc.climbTxt, crashed: !!s.crashed, errors: page.errors.slice(), ms: Date.now() - t0,
     time: sim.autoLog(),                               // the autopilot's time log: { segs, times } (timelog.js)
+    flights: sim.view3d().flights,                     // chute releases recorded for the 3D view's replay (3D never opened here)
   };
 }
 module.exports = { play, profileKind };

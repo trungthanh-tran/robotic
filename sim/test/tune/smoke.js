@@ -36,6 +36,7 @@ check(r.picked === 2, 'quick config picked P2 (' + r.picked + ')');
 check(!r.crashed && r.errors.length === 0, 'no crash, no page error');
 check(r.added > 100 && r.slots.some(n => n > 0), 'P2 autopilot put greens on a mountain (added ' + r.added + ', slots ' + r.slots.join('/') + ')');
 check(r.climb === 'vùng Nước', 'P2 autopilot climbed into Water (' + r.climb + ')');
+check(r.flights > 0, 'chute releases are recorded for the 3D replay, without opening the 3D tab (' + r.flights + ')');
 // the time log covers the 3:00 with no gap, one segment after the other
 {
   const segs = r.time.segs, acts = ['collect', 'fire', 'purge', 'mountain', 'flag', 'climb', 'lift', 'hang'];

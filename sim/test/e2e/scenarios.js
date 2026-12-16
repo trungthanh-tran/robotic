@@ -387,12 +387,22 @@ module.exports = {
         E.check('3D scene drawn with every ball on the field', s.frames > 10 && s.balls >= 250, JSON.stringify(s));
         E.stick(0, 0.6, 0); E.wait(2); E.stick(0, 0, 0);
         const f0 = s.frames;
-        for (const c of ['top', 'follow', 'bar', 'overview']) {
+        for (const c of ['top', 'follow', 'side', 'bar', 'overview']) {
           document.querySelector('#v3Cams [data-cam=' + c + ']').click(); E.wait(0.3);
           E.check('camera preset ' + c, window.__sim.view3d().mode === c);
         }
         s = window.__sim.view3d();
         E.check('3D keeps drawing while the robot drives', s.frames > f0, JSON.stringify(s));
+        // a release from the chute flies in 3D: the ball is drawn in the air, then joins the floor
+        E.collect({ colour: 'gr', count: 2, until: E.t() + 20 });
+        const n0 = window.__sim.view3d().flights, before = E.st().status.hopper;
+        let flying = 0;
+        E.press('R2');
+        for (let i = 0; i < 160 && !(window.__sim.view3d().flights > n0 && flying); i++) { E.tick(); flying = Math.max(flying, window.__sim.view3d().flying); }
+        E.release('R2'); E.wait(1.5);
+        s = window.__sim.view3d();
+        E.check('a chute release flies in 3D (hopper ' + before + ')', s.flights > n0 && flying > 0, JSON.stringify(s) + ', flying seen ' + flying);
+        E.check('the flight ends: no ball left in the air', s.flying === 0, JSON.stringify(s));
       } else E.note('KNOWN no WebGL in this browser: ' + document.getElementById('v3Msg').textContent);
       E.click('t-match'); E.wait(0.2);
       E.check('match tab gives the top view back', shown(top) && !shown(v3));
