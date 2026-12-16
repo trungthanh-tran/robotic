@@ -38,6 +38,8 @@ cuối, kèm file JSON chi tiết từng trận) và không sửa gì trong repo
 | `auto` | P1 | Bấm nút **Tự chơi**: trang tự lái cả trận (gom cam, nhả R2 ở Fire Zone gần hơn, 2:40 đi tự leo); kiểm tra có điểm, ít nhất 15 bóng cam vào Fire Zone, leo vào vùng Nước, tắt sau 3:00 |
 | `autogreen` | P2 | **Tự chơi** với P2: gom hết, xanh nhả bằng R3 ở núi, cam xả L2 ở Fire Zone; không bóng cam nào lên núi; leo vào vùng Nước |
 | `partsdrag` | P0 | Kéo thả linh kiện bằng sự kiện chuột thật: thả vào robot (hình từ trên) là lắp và nạp lại chương trình, thả ra sân là tháo, thả lại danh sách thì không đổi; trong 3D (góc Theo robot) thả vào robot là lắp và linh kiện hiện trên robot 3D, ra sân là tháo và linh kiện biến mất; Bật tất cả: đủ 13 linh kiện trên robot 3D |
+| `balllift` | P0 | Đường nâng bóng: bóng cam hút vào nằm trên băng, đi lên, tới cảm biến rồi vào phễu; bóng xanh tới cảm biến thì roller quay ngược, bóng theo băng đi xuống, ra miệng hút nằm trên sàn trước robot, phễu không đổi, roller hút lại |
+| `fieldset` | P0 | Cài đặt sân: mặc định 100 cam / 200 xanh / Ø 40 mm; Áp dụng 60 / 90 / 48 mm thì lưu, đặt lại sân, sức chứa slot co lại (18 / 10 / 6, bậc trang trí 16), máng chia thả đúng 60 cam + 90 xanh, bóng không chồng nhau; giá trị ngoài khoảng bị chặn; Mặc định trả về như luật |
 | `view3d` | P2 | Mở tab **Xem 3D**: thư viện 3D nạp được, hình 3D thay hình nhìn từ trên, vẽ đủ bóng trên sân, 6 góc camera, phím V đổi góc, bảng điểm / đồng hồ / HUD trên sân khớp tab Trận đấu, nút Tạm dừng của tab 3D bấm nút của tab Trận đấu, vẫn vẽ khi robot chạy; bóng nhả bằng R2 bay trong 3D rồi xuống sàn; quay lại tab Trận đấu thì hình nhìn từ trên trở lại. Trình duyệt không có WebGL: tab báo, không lỗi JS |
 | `dbg` | P1 | Kịch bản ngắn để thử bộ lái khi sửa `pilot.js` |
 

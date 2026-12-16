@@ -10,7 +10,8 @@
 // it hits stops it on the tier below). A ball on the decorative tier stays there (slot DECOR): rules V4 give
 // a green there 0 points and an orange there -3. The summit rolls it down to Slot 3 (assumption).
 const RampModel = (() => {
-  const BALL_R = 20, G = 9810, ROLL = 1 + 2 / 3;                     // mm, mm/s^2, hollow sphere
+  let BALL_R = 20;                                                   // mm (setBallR: the field settings' ball size)
+  const G = 9810, ROLL = 1 + 2 / 3;                                  // mm/s^2, hollow sphere
   const DECOR = 4;                                                   // slot code for the decorative tier
   const TIERS = [                                                    // [from depth, to depth, height, slot]
     [0, 53, 15, 1], [53, 83, 50, DECOR], [83, 133, 95, 2], [133, 180, 130, 3], [180, 230, 160, 3],
@@ -80,6 +81,7 @@ const RampModel = (() => {
     for (const k of Object.keys(DEFAULT)) { const v = +d[k]; o[k] = isFinite(v) ? Math.max(LIMITS[k][0], Math.min(LIMITS[k][1], v)) : DEFAULT[k]; }
     return o;
   }
-  return { clamp, BALL_R, DECOR, TIERS, DEFAULT, LIMITS, ROBOT_L, ROBOT_MAX, ROBOT_H_MAX, heightAt, exitSpeed, land, minDist, ranges, suggest, size };
+  function setBallR(r) { BALL_R = r; }
+  return { clamp, get BALL_R() { return BALL_R; }, setBallR, DECOR, TIERS, DEFAULT, LIMITS, ROBOT_L, ROBOT_MAX, ROBOT_H_MAX, heightAt, exitSpeed, land, minDist, ranges, suggest, size };
 })();
 if (typeof module !== 'undefined') module.exports = RampModel;

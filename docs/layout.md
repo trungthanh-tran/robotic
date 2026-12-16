@@ -112,22 +112,47 @@ Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện 
 
 **Ràng buộc:** robot đã dùng hết 5 servo và 4 động cơ, nên máng **không có động cơ riêng**.
 
-**Ý tưởng đề xuất (chưa làm thử):**
+**Đường đi của bóng:** roller hút ở sàn → **đường nâng bóng** (băng tải) → cổ trên có cảm biến màu → phễu đặt cao → cổng phễu + tấm gạt → máng cố định → núi.
 
 ```
-         phễu đặt cao ─┐  cổng phễu (S3) + tấm gạt
-                       ▼  ┌─────────── máng cố định, dốc xuống phía trước
-   ┌──────────────┐   ═══╪══════════════○  ← mép máng: cao 175 mm, thò ra 140 mm
-   │  PHỄU (cao)   │   ║ │                   ↘ bóng bay lên núi
-   │               │   ║ ← đường nâng bóng   
-   ├───────────────┤   ║   (roller hút S2 kéo băng / dây)
-   │ thân, pin, bo │   ║
-   └──◯────────◯──┘  ◎ roller hút ở sàn
+ nhìn ngang, đầu robot bên phải
+
+                 cảm biến màu (TCS34725, ống che)
+                        ▼
+    ┌──── PHỄU CAO ────┐ ▄ ┐ puli trên (chạy tự do)
+    │ đáy dốc ra trước ├─○─┤═══════════════○  ← máng cố định, mép cao 175 mm
+    │  ○ ○ ○ ○ ○        │ ║ │ ↖ cổng phễu S3 + tấm gạt     ↘ bóng bay lên núi
+    └──────────────────┘ ║○│ ← băng tải có gờ đẩy, đi lên khi roller hút
+    ┌──────────────────┐ ║ │    tấm lưng cố định phía trước băng
+    │ thân, pin, board  │ ║○│
+    └──◯──────────◯────┘ ◎─┘ puli dưới = trục roller hút (servo S2)
 ```
 
-1. Roller hút (S2) đưa bóng từ sàn **lên phễu đặt cao** (ví dụ băng tải hoặc dây cao su do chính servo roller kéo). Cảm biến màu ở **cổ trên**, chỗ đường nâng gặp phễu.
-2. Cổng phễu (S3) có thêm một **tấm gạt** cùng trục. Cổng đóng (đang hút): tấm gạt nằm xuống, bóng sai màu bị roller quay ngược đẩy ra đường cũ xuống sàn. Cổng mở (đang nhả): tấm gạt chặn đường xuống sàn và mở đường ra **máng cố định** thò qua mặt trước.
-3. Firmware **không đổi**: mở cổng + roller quay ngược = bóng ra (giờ là ra máng); roller quay tới = kéo bóng sai màu vào lại phễu.
+**Cơ cấu nâng bóng (băng tải, không có động cơ riêng):**
+
+| | Đề xuất | Ghi chú |
+|---|---|---|
+| Kéo băng | Puli dưới **gắn chung trục roller hút** (servo SG90 360°, S2) | Robot đã dùng đủ 5 servo, 4 động cơ. Băng chạy cùng chiều và cùng mức ga với roller |
+| Băng | 2 dây curoa răng GT2 rộng 6 mm, cách nhau 30 mm, **gờ đẩy** in 3D cách nhau 50 mm | Dùng dây không đàn hồi, **không dùng dây thun** (tránh vướng luật RC04). Gờ đẩy bóng đi đúng tốc độ băng: bóng chỉ kẹp giữa băng và tấm lưng thì lăn chậm còn một nửa |
+| Puli | Dưới Ø 40 mm (răng GT2) trên trục roller; trên Ø 40 mm chạy tự do, ngang cổ trên | SG90 360° ≈ 1.6 vòng/s → băng ≈ 200 mm/s (`BALL_LIFT_MM_S`) |
+| Ống nâng | Tấm lưng (mica / nhựa in 3D) cách băng 42 mm, hai thành bên cách nhau 44 mm, nghiêng ra sau ≈ 15° | Rộng vừa **một** bóng Ø40, giống cổ hút |
+| Chiều dài | ≈ 210 mm, từ miệng hút (tâm bóng cao 20 mm) tới cổ trên (≈ 225 mm) | `BALL_LIFT_MM` |
+| Cổ trên | Cảm biến màu nhìn xuống bóng ở đỉnh băng, cách 5–10 mm | Mọi bóng vào và ra đều đi qua đây: lọc khi hút, chọn màu khi nhả |
+| Cửa vào phễu | Tấm lật một chiều ở mép phễu: bóng bị gờ đẩy qua thì lật vào, không rơi ngược ra | |
+| Cổng phễu + tấm gạt | Cùng trục servo S3. **Đóng** (0°): giữ bóng trong phễu, đường xuống băng mở. **Mở** (70°, `GATE_OPEN`): bóng trong phễu lăn tới cổ trên, tấm gạt che đường xuống băng và mở đường ra máng | |
+
+**Roller / băng làm gì (firmware giữ nguyên cách điều khiển):**
+
+| Lệnh | Cổng | Bóng đi đâu |
+|---|---|---|
+| Hút (roller quay tới) | đóng | Bóng lên băng → qua cảm biến → vào phễu |
+| Nhả bóng sai màu khi đang hút | đóng | Băng chạy ngược: bóng **đi xuống hết đường nâng** rồi ra miệng hút. Roller chạy ngược trong `REJECT_MS` + thời gian xuống băng (`BALL_LIFT_MM` / `BALL_LIFT_MM_S`), mặc định 300 + 1050 = 1350 ms. Bóng khác đang trên băng cũng xuống theo và ra sàn trước robot (hút lại được) |
+| Nhả bóng (R2, L2, R3, START) | mở | Bóng lăn từ phễu tới cảm biến; đúng màu thì băng chạy ngược đẩy nó qua tấm gạt ra máng. Sai màu thì băng chạy tới, kéo nó về phễu |
+
+**Trong code:**
+- `config.h`: `BALL_LIFT_MM` (210, `0` = không có đường nâng, cảm biến ở miệng hút) và `BALL_LIFT_MM_S` (200). Cách đo: [quick-config.md](quick-config.md).
+- `features/intake`: `intake::sortRejectMs()` tính thời gian chạy ngược khi nhả bóng sai màu. Mọi phần khác (đếm, chọn màu khi nhả, kẹt bóng) vẫn dựa vào cảm biến ở cổ trên như cũ.
+- Trình mô phỏng lấy kích thước và tốc độ băng từ chương trình đang chạy. Bóng hút vào nằm trên băng, đi lên tới cảm biến. Bóng sai màu theo băng đi xuống rồi ra miệng hút. Đường nâng hiện trên hình nhìn từ trên (ô xám đầu robot, bóng càng nhỏ là càng thấp) và trong tab **Xem 3D** (hai thanh dẫn, băng, puli trên, bóng trên băng).
 
 **Kích thước mặc định** (tab **Máng nhả** của trình mô phỏng):
 
@@ -152,7 +177,7 @@ Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện 
 - Bóng nhựa rỗng Ø40 lăn không trượt trên máng, không tính ma sát, không tính bóng va nhau trên máng.
 
 **Còn phải làm trên robot thật:**
-1. Đường nâng bóng lên ≈ 205 mm bằng servo roller SG90: chưa biết servo có đủ lực kéo băng tải không. Làm thử đường nâng trước tiên.
+1. Đường nâng bóng lên ≈ 205 mm bằng servo roller SG90: chưa biết servo có đủ lực kéo cả roller lẫn băng tải không. Làm thử đường nâng trước tiên: 12 bóng liên tiếp phải lên hết, không kẹt ở puli trên. Đo `BALL_LIFT_MM_S` (bấm giờ một bóng từ miệng hút tới cảm biến) và ghi vào `config.h`.
 2. Tấm gạt gắn cổng phễu: góc mở 70° (`GATE_OPEN`) phải vừa đủ chặn đường xuống sàn.
 3. Đo khoảng cách nhả thật cho từng Slot (cách đo ở [quick-config.md](quick-config.md), mục khoảng cách nhả) và so với tab Máng nhả. Tại sân: chỉnh bằng mục `dist` của menu trên board.
 

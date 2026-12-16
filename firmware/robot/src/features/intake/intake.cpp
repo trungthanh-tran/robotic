@@ -1,5 +1,11 @@
 #include "intake.h"
 
+// Ball path (docs/layout.md section 5): roller at the floor -> ball lift (a belt
+// the roller servo drives) -> throat at the top with the colour sensor -> raised
+// hopper behind it, gate + flap at the front -> fixed chute. Roller forward: up
+// the lift, into the hopper. Roller reversed, gate closed: back down the lift and
+// out of the mouth (sortRejectMs() covers the ride down). Roller reversed, gate
+// open: the flap closes the way down, the ball in the throat goes out on the chute.
 // Ball counting. The colour sensor sits in the throat; the hopper is behind it.
 //  - A ball is counted when it LEAVES the throat towards the hopper (roller
 //    pulling in), not when it is first seen: spat or rejected balls never count.
@@ -93,6 +99,12 @@ uint8_t total() { return useBeam() ? inHopper : nOr + nGr; }
 // The robot knows how many balls it holds: colour counting, or the beam.
 bool countKnown() { return (useColour() || useBeam()) && !unsure; }
 bool colourKnown() { return useColour(); }
+// The ball lift: a rejected ball is read at the top and must ride the whole belt back down to the mouth.
+uint16_t sortRejectMs() {
+  if (!cfg::BALL_LIFT_MM) return cfg::REJECT_MS;
+  float down = cfg::BALL_LIFT_MM * 1000.0f / (cfg::BALL_LIFT_MM_S * -cfg::INTAKE_SORT_REJECT);
+  return (uint16_t)(cfg::REJECT_MS + down + 0.5f);
+}
 bool targetOrange() { return tgtOrange; }
 bool sortAtIntake() { return sortIn; }
 bool on() { return isOn; }
@@ -372,7 +384,7 @@ void update(const Cmd& c, const Tick& t) {
     }
     if (newBall && isOn) {                                  // a new ball coming in
       bool wanted = b == targetBall() || !sortIn;
-      if (!wanted || total() >= cfg::HOPPER_CAP) rejectUntil = now + cfg::REJECT_MS;   // wrong colour or full
+      if (!wanted || total() >= cfg::HOPPER_CAP) rejectUntil = now + sortRejectMs();   // wrong colour or full: back down the lift and out
     }
     if (total() >= cfg::HOPPER_CAP) isOn = false;
     if ((int32_t)(rejectUntil - now) > 0) roller = cfg::INTAKE_SORT_REJECT;

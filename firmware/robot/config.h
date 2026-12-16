@@ -101,7 +101,17 @@ constexpr float   INTAKE_REJECT  = -1.0f;   // reverse: manual spit (square), ja
 // rejected ball should travel less than 30 cm and still leave the intake every time (raise REJECT_MS if not).
 constexpr float   INTAKE_SORT_REJECT = -1.0f;
 static_assert(INTAKE_SORT_REJECT <= -0.3f && INTAKE_SORT_REJECT >= -1.0f, "INTAKE_SORT_REJECT: -1.0 .. -0.3 (too weak and the ball stays in)");
-constexpr uint16_t REJECT_MS     = 300;     // spit a wrong-colour ball
+constexpr uint16_t REJECT_MS     = 300;     // spit a wrong-colour ball out of the mouth (once it is back down at the roller)
+// Ball lift (docs/layout.md section 5): a belt from the intake roller up to the raised hopper. The roller
+// servo drives the belt too (no motor of its own: all 5 servos are used), so the belt runs whenever the
+// roller does, at the roller's power. The colour sensor sits at the top of the lift, where it meets the
+// hopper and the chute. A wrong-colour ball must ride the belt all the way back down and out of the mouth
+// before the roller pulls in again, or it comes straight back up: the automatic reject lasts
+// REJECT_MS + BALL_LIFT_MM / (BALL_LIFT_MM_S x |INTAKE_SORT_REJECT|) (intake::sortRejectMs()).
+// Measure BALL_LIFT_MM_S on the robot: time a ball from the mouth to the sensor at INTAKE_IN (1.0).
+constexpr uint16_t BALL_LIFT_MM   = 210;    // belt path, intake mouth -> colour sensor; 0 = no lift (sensor at the mouth)
+constexpr uint16_t BALL_LIFT_MM_S = 200;    // belt speed at full roller power (SG90 360 ~1.6 rev/s x 40 mm pulley)
+static_assert(BALL_LIFT_MM == 0 || BALL_LIFT_MM_S >= 50, "BALL_LIFT_MM_S: at least 50 mm/s (or the reject never ends)");
 constexpr uint8_t  HOPPER_CAP    = 12;
 constexpr uint16_t RELEASE_MS_PER_BALL = 250;
 constexpr float   GATE_CLOSED = 0.0f;

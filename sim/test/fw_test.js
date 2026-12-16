@@ -24,7 +24,7 @@ let queue = [], mechOn = false, throatMs = 0, outOr = 0, outGr = 0;
 const names = ['hal_millis','hal_motor','hal_servoAngle','hal_servoSpeed','hal_ballColour','hal_hookSwitch','hal_hopperBeam','hal_batteryVolts','hal_headingDeg','hal_distanceMm','hal_log','hal_display','hal_rumble','hal_nvRead','hal_nvWrite','B','M_FL','M_FR','M_RL','M_RR','S_ARM','S_INTAKE','S_GATE','S_WINCH','S_TRAVERSE','BALL_NONE','BALL_ORANGE','BALL_GREEN','BALL_UNKNOWN','hal_lineSensors','hal_menuButton','hal_colourRaw','hal_liftLimit','hal_traverseEnd','hal_colourOk','hal_distance2Mm','hal_currentA','hal_barMark'];
 const nv = new Uint8Array(64); let nvWrites = 0;      // fake EEPROM: survives a restart
 const nvCalls = new Array(64).fill(0);                  // hal_nvWrite calls per start address
-const boot = () => new Function(...names, '"use strict";\n' + fwSrc + '\nreturn {begin:robot_begin, step:robot_step, status:robot_status, cfg, FEATURES, drive, controls, approach, climb, statusLine};')(
+const boot = () => new Function(...names, '"use strict";\n' + fwSrc + '\nreturn {begin:robot_begin, step:robot_step, status:robot_status, cfg, FEATURES, drive, controls, approach, climb, intake, statusLine};')(
   () => now, (i, p) => { motor[i] = p; }, (s, d) => { sA[s] = d; }, (s, v) => { sS[s] = v; }, () => ball, () => hook, () => false, () => batt, () => heading, () => dist,
   m => logs.push(m), (r, t) => { if (r >= 0 && r < 4) { screen[r] = String(t); screenWrites++; } }, v => { rumbleV = v; }, (a, n) => Array.from(nv.slice(a, a + n)),
   (a, b) => { nvCalls[a]++; b.forEach((v, i) => { if (nv[a + i] !== v) { nv[a + i] = v; nvWrites++; } }); },
@@ -56,10 +56,20 @@ console.log('failsafe');
 run(pad(0, 1), 200, false); check(motor.every(m => m === 0) && st().failsafe, 'failsafe'); run(pad(), 100);
 console.log('sorting at intake');
 tap(B.R1); ball = 1; run(pad(), 60); ball = 0; run(pad(), 60); check(st().nOrange === 1, 'took orange');
-ball = 2; run(pad(), 60); check(sS[1] === fw.cfg.INTAKE_SORT_REJECT, 'rejects green'); ball = 0; run(pad(), 400);
+ball = 2; run(pad(), 60); check(sS[1] === fw.cfg.INTAKE_SORT_REJECT, 'rejects green'); ball = 0;
+{ // ball lift: the reject lasts until the green has ridden the belt back down and out of the mouth
+  const C = fw.cfg, R = fw.intake.sortRejectMs();
+  check(R === Math.round(C.REJECT_MS + C.BALL_LIFT_MM * 1000 / (C.BALL_LIFT_MM_S * -C.INTAKE_SORT_REJECT)), 'lift: reject = REJECT_MS + ride down the lift');
+  check(C.BALL_LIFT_MM === 0 || R > C.REJECT_MS, 'lift: reject longer than at the mouth');
+  run(pad(), R - 120); check(sS[1] === C.INTAKE_SORT_REJECT, 'lift: still reversing while the green rides down');
+  run(pad(), 200); check(sS[1] === C.INTAKE_IN && st().nGreen === 0, 'lift: pulls in again after the ride down');
+  const keepL = C.BALL_LIFT_MM; C.BALL_LIFT_MM = 0;
+  check(fw.intake.sortRejectMs() === C.REJECT_MS, 'lift: no lift (0) = REJECT_MS');
+  C.BALL_LIFT_MM = keepL;
+}
 { // a gentler automatic reject: only the sorting reject changes, the manual spit (square) stays at INTAKE_REJECT
   const keep = fw.cfg.INTAKE_SORT_REJECT; fw.cfg.INTAKE_SORT_REJECT = -0.5;
-  ball = 2; run(pad(), 60); check(sS[1] === -0.5, 'gentle reject: green spat at INTAKE_SORT_REJECT'); ball = 0; run(pad(), 400);
+  ball = 2; run(pad(), 60); check(sS[1] === -0.5, 'gentle reject: green spat at INTAKE_SORT_REJECT'); ball = 0; run(pad(), fw.intake.sortRejectMs() + 100);
   check(st().nGreen === 0 && sS[1] === fw.cfg.INTAKE_IN, 'gentle reject: green not counted, intake pulls in again');
   run(pad(0, 0, 0, B.SQU), 60); check(sS[1] === fw.cfg.INTAKE_REJECT, 'gentle reject: manual spit still at INTAKE_REJECT'); run(pad(), 100);
   fw.cfg.INTAKE_SORT_REJECT = keep;
@@ -899,7 +909,7 @@ console.log('(separator)');
   colourOk = true; run(pad(), GOOD_MS - 200); check(n('colour sensor back') === 0, 'colour lost: not back before COLOUR_RECOVER_MS');
   run(pad(), 400); check(n('colour sensor back: sorting on') === 1, 'colour lost: back after COLOUR_RECOVER_MS with the hopper empty');
   tap(B.R1); ball = 2; run(pad(), 60); check(sS[1] === C.INTAKE_SORT_REJECT, 'colour lost: sorting again');
-  ball = 0; run(pad(), 400); tap(B.R1);
+  ball = 0; run(pad(), fw.intake.sortRejectMs() + 100); tap(B.R1);
   colourOk = false; run(pad(), 100); check(n('colour sensor lost') === 2, 'colour lost: lost again');
   tap(B.R1); run(pad(), 200); tap(B.R1);
   colourOk = true; run(pad(), GOOD_MS + 500); check(n('colour sensor back') === 1, 'colour lost: a ball pulled in blocks the return');

@@ -429,6 +429,59 @@ module.exports = {
   },
   // The 3D tab: three.js loads from the embedded text, the scene draws every ball, the camera presets work, and
   // closing the tab gives the top view back. Without WebGL (some headless browsers) the tab says so, no JS error.
+  balllift: {
+    seed: 11, profile: 0,
+    run(E) {
+      E.tap('R1');                                      // first input at once; intake on, target orange, sorting at intake
+      const sim = window.__sim, R = () => E.st().robot;
+      sim.place(1200, 1200, 0); sim.clearBalls(1200, 1200, 450);   // facing up (-y): the mouth is at y 1060
+      const L = 210, V = 200;                            // BALL_LIFT_MM, BALL_LIFT_MM_S of the default program
+      E.check('intake on', R().out.roller > 0.9, JSON.stringify(R().out));
+      sim.addBall(1200, 1052, 'or'); E.wait(0.15);
+      E.check('orange picked up: on the bottom of the lift belt, not yet at the sensor', R().belt.length === 1 && R().belt[0][0] === 'o' && !R().throat, JSON.stringify(R()));
+      E.wait(0.4);
+      const mid = R().belt.length ? +R().belt[0].split(':')[1] : -1;
+      E.check('orange rides up the lift', mid > 60 && mid < L, JSON.stringify(R().belt));
+      E.wait(L / V + 0.4);
+      E.check('orange reached the sensor at the top and went into the hopper', R().hopper.join() === 'or' && !R().belt.length && E.st().status.nOrange === 1, JSON.stringify(R()));
+      const ahead = () => sim.balls().filter(b => b.c === 'gr' && Math.abs(b.x - 1200) < 80 && b.y < 1060 && b.y > 300).length, n0 = ahead();
+      sim.addBall(1200, 1052, 'gr'); E.wait(0.15);
+      E.check('green picked up onto the belt', R().belt.length === 1 && R().belt[0][0] === 'g', JSON.stringify(R()));
+      let t = 0; while (R().out.roller >= 0 && t < 2) { E.wait(0.05); t += 0.05; }
+      E.check('green read at the top: roller reversed', R().out.roller < 0, 'after ' + t.toFixed(2) + ' s');
+      E.wait(0.4);
+      E.check('green rides back down the lift', !R().throat && R().belt.length === 1 && R().belt[0][0] === 'g' && R().out.roller < 0, JSON.stringify(R()));
+      E.wait(L / V + 0.3);
+      E.check('green spat out of the mouth onto the floor ahead, hopper unchanged', !R().belt.length && ahead() === n0 + 1 && R().hopper.join() === 'or' && E.st().status.nGreen === 0,
+        JSON.stringify(R()) + ' greens ahead ' + n0 + ' -> ' + ahead());
+      E.check('roller pulls in again after the ride down', R().out.roller > 0.9, JSON.stringify(R().out));
+    },
+  },
+  fieldset: {
+    seed: 11, profile: 0,
+    run(E) {
+      E.tap('R1');                                      // first input at once
+      const sim = window.__sim, $ = id => document.getElementById(id);
+      let f = sim.field();
+      E.check('field settings start at the rules: 100 orange, 200 green, 40 mm', f.orange === 100 && f.green === 200 && f.ballD === 40 && f.slotCap.join() === '22,12,8' && f.decorCap === 20, JSON.stringify(f));
+      $('fieldSet').open = true;
+      $('fsOrange').value = 60; $('fsGreen').value = 90; $('fsBallD').value = 48; $('fsApply').click(); E.wait(0.2);
+      f = sim.field();
+      E.check('Apply: saved and used (60 / 90 / 48 mm, capacities scaled)', f.orange === 60 && f.green === 90 && f.ballD === 48 && f.ballR === 24 && f.slotCap.join() === '18,10,6' && f.decorCap === 16, JSON.stringify(f));
+      E.check('Apply reset the field', E.st().phase === 'ready' && E.st().balls === 0, JSON.stringify({ phase: E.st().phase, balls: E.st().balls }));
+      E.check('info line shows the settings', /60 cam, 90 xanh \(150 bóng\), Ø 48 mm/.test($('fsInfo').textContent), $('fsInfo').textContent);
+      sim.start(); E.wait(11);
+      const b = sim.balls(), or = b.filter(x => x.c === 'or').length, gr = b.filter(x => x.c === 'gr').length, hp = E.st().hpStock;
+      E.check('the dispenser poured exactly 60 orange + 90 green', or + hp.or === 60 && gr + hp.gr === 90, JSON.stringify({ or, gr, hp }));
+      E.check('no two balls overlap (48 mm balls, contact grid resized)', (() => { let bad = 0; for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) if (Math.hypot(b[i].x - b[j].x, b[i].y - b[j].y) < 48 - 6) bad++; return bad === 0; })());
+      E.check('chute model uses the ball size', sim.ramp() && sim.field().ballR === 24);
+      sim.field({ orange: 9999, green: -5, ballD: 10 }); f = sim.field();
+      E.check('out-of-range values are clamped (400 / 0 / 30 mm)', f.orange === 400 && f.green === 0 && f.ballD === 30, JSON.stringify(f));
+      $('fsDefault').click(); E.wait(0.2); f = sim.field();
+      E.check('Default: back to 100 / 200 / 40 mm', f.orange === 100 && f.green === 200 && f.ballD === 40 && f.slotCap.join() === '22,12,8', JSON.stringify(f));
+      sim.start();                                      // play the match out (the runner waits for its end)
+    },
+  },
   view3d: {
     seed: 11, profile: 2,
     run(E) {

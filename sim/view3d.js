@@ -7,6 +7,7 @@
 const V3 = (() => {
   const BASE_HALF = 205;                                  // mountain base half-width (3D model)
   const BAR_Y = 655, WALL_H = 300, POST_H = 690, MAST_H = 700;
+  const BALL_MAX = 450;                                   // balls drawn per colour (field settings: at most 400 of each)
   const TIER_COL = ['#e9b949', '#c9d45a', '#8fc24a', '#5aa63c', '#2f7d32'];
   // t: fixed target (null: on the robot, turning with it; dAz: angle from behind it, ahead: look this far in front)
   const PRESETS = {                                       // in the order of the buttons (V steps through them); az: around the target, 0 = from the driver side; el: up
@@ -115,9 +116,9 @@ const V3 = (() => {
       const mk = rod(at(BAR_MARK_S - 10), at(BAR_MARK_S + 10), 12, '#ffffff'); mk.visible = false; barMarks.push(mk);
     });
     buildRobot();
-    const sph = new T.SphereGeometry(BR, 16, 12);
+    const sph = new T.SphereGeometry(1, 16, 12);           // unit sphere, scaled to the ball size per instance
     ['or', 'gr'].forEach(c => {
-      const im = new T.InstancedMesh(sph, mat(c === 'or' ? '#ff7a1a' : '#3cc24f'), 420);
+      const im = new T.InstancedMesh(sph, mat(c === 'or' ? '#ff7a1a' : '#3cc24f'), BALL_MAX);
       im.castShadow = true; im.frustumCulled = false; scene.add(im); balls[c] = im;
     });
     for (let i = 0; i < 8; i++) {                         // trail lines for chute releases (drawTrails)
@@ -146,8 +147,8 @@ const V3 = (() => {
     rod([0, 0, 0], [0, 300, 0], 8, '#d7dbe6', robot.armPivot);
     robot.flag = new T.Mesh(new T.PlaneGeometry(72, 48), new T.MeshLambertMaterial({ map: flagTexture(), side: T.DoubleSide }));
     robot.flag.position.set(0, 300, 0); robot.flag.rotation.y = Math.PI / 2; robot.armPivot.add(robot.flag);
-    buildChute();
     buildParts(g);
+    buildChute();
   }
   // The optional parts (cfg.HAS_*), where docs/layout.md and docs/sensors.md mount them; each shows while the running
   // program has its flag on (fitting one in the parts list, or by dragging it onto the robot, makes it appear).
@@ -157,11 +158,12 @@ const V3 = (() => {
     robot.parts = {};
     const part = (flag, build) => { const p = new T.Group(); p.visible = false; build(p); g.add(p); robot.parts[flag] = p; };
     const lens = (p, x, y, z) => { const m = new T.Mesh(new T.SphereGeometry(4, 10, 8), mat('#111111', { emissive: '#3a0010' })); m.position.set(x, y, z); p.add(m); };
-    // colour sensor TCS34725: at the top throat, where the lift meets the raised hopper, in a black hood
+    // colour sensor TCS34725: over the top throat, where the lift meets the raised hopper, in a black hood;
+    // built for a gate 205 mm up, moved with the chute (buildChute)
     part('HAS_COLOUR_SENSOR', p => {
-      box(30, 6, 30, PCB.blue, 0, 232, -RH + 40, p);
-      rod([0, 229, -RH + 40], [0, 214, -RH + 40], 9, PCB.black, p);
-      const led = new T.Mesh(new T.SphereGeometry(3, 8, 6), mat('#ffffff', { emissive: '#ffffff' })); led.position.set(8, 229, -RH + 32); p.add(led);
+      box(30, 6, 30, PCB.blue, 0, 270, -RH + 40, p);
+      rod([0, 267, -RH + 40], [0, 252, -RH + 40], 9, PCB.black, p);
+      const led = new T.Mesh(new T.SphereGeometry(3, 8, 6), mat('#ffffff', { emissive: '#ffffff' })); led.position.set(8, 267, -RH + 32); p.add(led);
     });
     // hook switch: in the bottom of the hook (closes when the bar sits in it)
     part('HAS_HOOK_SWITCH', p => { box(18, 10, 22, PCB.black, 0, MAST_H - 6, -22, p); box(4, 8, 12, '#e53935', 0, MAST_H + 2, -22, p); });
@@ -209,12 +211,23 @@ const V3 = (() => {
     oled.forEach((l, i) => g.fillText(l.slice(0, 21), 4, 6 + i * 30));
     o.tex.needsUpdate = true;
   }
-  // elevated chute (sim/ramp.js design on the "Máng nhả" tab): from the raised hopper's gate down to the lip
+  // elevated chute (sim/ramp.js design on the "Máng nhả" tab): from the raised hopper's gate down to the lip;
+  // and the ball lift (docs/layout.md section 5): a belt from the roller at the mouth up to the throat at the
+  // gate, two side rails, leaning back a little; the colour sensor sits over the throat
   function buildChute() {
     if (robot.chute) robot.g.remove(robot.chute);
+    if (robot.lift) robot.g.remove(robot.lift);
     const lip = RAMP.lipH, top = RAMP.lipH + RAMP.drop, z0 = -RH + 40, z1 = -RH - RAMP.over;
     robot.chute = rod([0, top, z0], [0, lip, z1], 30, new T.MeshLambertMaterial({ color: '#7d869c' }), robot.g);
     robot.chute.scale.set(1, 1, 0.25);
+    const lift = new T.Group(); robot.g.add(lift); robot.lift = lift;
+    robot.liftPath = { y0: BR + 2, z0: -RH + 8, y1: top + BR, z1: z0 };       // ball centre: mouth -> throat
+    const P = robot.liftPath, back = 24;                                       // the belt runs behind the balls
+    [-26, 26].forEach(x => rod([x, 8, P.z0], [x, P.y1 + 26, P.z1], 5, '#9aa0ad', lift));
+    robot.belt = rod([0, P.y0, P.z0 + back], [0, P.y1, P.z1 + back], 30, new T.MeshLambertMaterial({ color: '#2b2f38' }), lift);
+    robot.belt.scale.set(1, 1, 0.2);
+    rod([-30, P.y1 + 26, P.z1 + back], [30, P.y1 + 26, P.z1 + back], 14, '#555a66', lift);   // top pulley
+    if (robot.parts) robot.parts.HAS_COLOUR_SENSOR.position.y = top - 205;
     rampKey = JSON.stringify(RAMP);
   }
 
@@ -302,7 +315,9 @@ const V3 = (() => {
       m.decor.forEach((c, i) => { if (!hideRing.has(mi + ':3:' + i)) out.push(ringPos(mi, 3, i).concat(c)); });
     });
     r.hopper.forEach((c, i) => local(-75 + (i % 4) * 50, -40 + Math.floor(i / 4) * 45 + 20, 165 + BR, c));
-    if (r.throat) local(0, -RH + 30, 110, r.throat);
+    const P = robot.liftPath, L = (fwCfg && fwCfg.BALL_LIFT_MM) || 0;
+    if (L) for (const b of r.belt) { const k = Math.min(1, Math.max(0, b.s / L)); local(0, P.z0 + (P.z1 - P.z0) * k, P.y0 + (P.y1 - P.y0) * k, b.c); }
+    if (r.throat) { if (L) local(0, P.z1, P.y1, r.throat); else local(0, -RH + 30, 110, r.throat); }
     return out;
   }
   function update() {
@@ -311,6 +326,8 @@ const V3 = (() => {
     robot.g.rotation.y = -th;
     robot.roller.material.color.set(r.roller > 0.2 ? '#f6b81a' : (r.roller < -0.2 ? '#ff5252' : '#555a66'));
     robot.chute.material.color.set(r.gate > 35 ? '#b7c3e0' : '#7d869c');
+    robot.lift.visible = !!(fwCfg && fwCfg.BALL_LIFT_MM);
+    robot.belt.material.color.set(r.roller > 0.2 ? '#5a4a1a' : (r.roller < -0.2 ? '#5a2020' : '#2b2f38'));
     robot.armPivot.rotation.x = (r.armDeg - 90) * Math.PI / 180;
     robot.flag.visible = r.flag === 'robot';
     if (JSON.stringify(RAMP) !== rampKey) buildChute();
@@ -322,8 +339,8 @@ const V3 = (() => {
     if (robot.parts.HAS_DISPLAY.visible) drawOled();
     const n = { or: 0, gr: 0 }, m4 = new T.Matrix4();
     for (const [x, y, z, c] of ballList()) {
-      if (n[c] >= 420) continue;
-      m4.makeTranslation(x, y, z); balls[c].setMatrixAt(n[c]++, m4);
+      if (n[c] >= BALL_MAX) continue;
+      m4.makeScale(BR, BR, BR).setPosition(x, y, z); balls[c].setMatrixAt(n[c]++, m4);
     }
     ['or', 'gr'].forEach(c => { balls[c].count = n[c]; balls[c].instanceMatrix.needsUpdate = true; });
     drawTrails(S.clockMs / 1000);

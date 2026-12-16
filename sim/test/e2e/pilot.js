@@ -7,7 +7,7 @@ const E2E = (() => {
   const DT = 0.025;                                  // control period: 6 simulator steps
   const checks = [], notes = [];
   const held = new Set();
-  const MTN = [[850, 850], [1550, 850], [850, 1550], [1550, 1550]];
+  const MTN = [[820, 817], [1570, 817], [820, 1567], [1570, 1567]];   // mountain centres (the page's MTN, measured field)
   const BAR = { a: [0, 897], u: [941 / 1300.3, -897 / 1300.3] };   // red bar (Land end -> Water end)
   const KEY = { L1: 'Shift', R1: ' ', R2: 'f', L2: 'j', L2R2: 't', SELECT: 'c', START: 'Enter', TRI: 'i', CRO: 'k', CIR: 'o', SQU: 'u',
     UP: 'ArrowUp', DOWN: 'ArrowDown', LEFT: 'ArrowLeft', RIGHT: 'ArrowRight', L3: 'z', R3: 'x' };

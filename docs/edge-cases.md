@@ -11,7 +11,10 @@ Cột "Kiểm chứng":
 
 | Tình huống | Robot làm gì | Kiểm chứng |
 |---|---|---|
-| Hút phải bóng sai màu | Roller quay ngược 0.3 s (`REJECT_MS`) với lực `INTAKE_SORT_REJECT`, nhổ bóng ra. Không đếm. | Test |
+| Hút phải bóng sai màu | Cảm biến ở cổ trên đọc màu khi bóng lên tới đỉnh đường nâng. Roller (và băng) quay ngược với lực `INTAKE_SORT_REJECT` trong `REJECT_MS` + thời gian bóng đi xuống hết băng (`BALL_LIFT_MM` / `BALL_LIFT_MM_S`), mặc định 0.3 + 1.05 = 1.35 s, rồi nhổ bóng ra ở miệng hút. Không đếm. Không có đường nâng (`BALL_LIFT_MM 0`): 0.3 s. | Test, Mô phỏng |
+| Đang nhả bóng sai màu thì còn bóng khác trên băng (vừa hút, chưa tới cảm biến) | Băng chạy ngược nên các bóng đó cũng đi xuống và ra sàn trước miệng hút. Chúng không được đếm và robot hút lại được. | Mô phỏng |
+| Bóng sai màu chưa xuống hết băng thì roller đã hút lại (băng thật chậm hơn `BALL_LIFT_MM_S`) | Bóng đi lên lại, cảm biến đọc lại và nhả lại: mất thời gian nhưng không đếm nhầm. Đo lại `BALL_LIFT_MM_S` (quick-config.md). | Mô phỏng |
+| Nhả bóng (cổng mở) trong khi còn bóng trên băng | Tấm gạt che đường xuống băng chỉ ở cổ trên. Bóng đang ở lưng chừng băng đi xuống và ra miệng hút (không lên núi). | Mô phỏng |
 | Phễu đầy (`HOPPER_CAP`) | Tự tắt hút, nhổ bóng tiếp theo ra, rung nhẹ báo đầy. | Test |
 | Cảm biến đọc ra màu lạ (`UNKNOWN`) | Khi hút có lọc màu: coi là sai màu, nhổ ra. Khi gom hết: đếm như bóng cam. | Test |
 | Giữ R2 nhưng phễu không còn bóng đúng màu | Đưa từng bóng qua cảm biến, kéo bóng sai màu vào lại. Sau khi mọi bóng đều bị giữ lại một vòng thì dừng. Không nhả nhầm. | Test |

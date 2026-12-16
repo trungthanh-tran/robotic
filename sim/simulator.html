@@ -45,6 +45,7 @@ button.go{background:var(--yel);color:#1a1300;border-color:var(--yel)}
 .ramp .bad{color:#ff7b72}.ramp .ok{color:#7ee787}
 .chip{background:#0e1640;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 .chip small{display:block;color:var(--dim);font-size:13px}
+.fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 12px;margin:6px 0}.fieldset label{display:grid;gap:2px;font-size:13px}.fieldset input{width:100%;box-sizing:border-box}
 .parts{display:grid;gap:6px;margin-top:6px}.parts label{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;align-items:start;cursor:pointer}
 .parts label{user-select:none;touch-action:pan-y}.parts label:active{cursor:grabbing}
 #partGhost{position:fixed;z-index:50;pointer-events:none;transform:translate(12px,12px);background:#0b1238ee;border:1px solid var(--yel);border-radius:8px;padding:6px 10px;font-size:13px;max-width:280px}
@@ -147,6 +148,16 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
         <p class="msg">Hoặc <b>kéo</b> một linh kiện thả vào robot trên sân để lắp, thả ra sân (chỗ không có robot) để tháo.</p>
         <div class="parts" id="partList"></div>
         <p class="msg" id="partMsg" aria-live="polite"></p>
+      </details>
+      <details id="fieldSet"><summary>Cài đặt sân (số bóng, kích thước bóng)</summary>
+        <p class="msg">Cài đặt chung của sân: số bóng mỗi màu thả ra từ máng chia bóng và đường kính bóng. Mặc định theo luật: 100 cam, 200 xanh, Ø 40 mm. Lưu trong trình duyệt này; có hiệu lực khi bấm <b>Áp dụng</b> (sân được đặt lại).</p>
+        <div class="fieldset">
+          <label>Bóng cam <input type="number" id="fsOrange" min="0" max="400" step="1"></label>
+          <label>Bóng xanh <input type="number" id="fsGreen" min="0" max="400" step="1"></label>
+          <label>Đường kính bóng (mm) <input type="number" id="fsBallD" min="30" max="50" step="1"></label>
+        </div>
+        <div class="row"><button id="fsApply">Áp dụng (đặt lại sân)</button><button id="fsDefault">Mặc định</button></div>
+        <p class="msg" id="fsInfo" aria-live="polite"></p>
       </details>
       <details open><summary>Điều khiển (bàn phím / PS2 / tay cầm USB)</summary>
         <ul class="keys">
@@ -278,6 +289,9 @@ const cfg = {
   INTAKE_IN: 1.0, INTAKE_RELEASE: -0.40, INTAKE_REJECT: -1.0, INTAKE_KEEP: 0.5,
   INTAKE_SORT_REJECT: -1.0,              // automatic wrong-colour reject (-1.0 .. -0.3): gentler = the ball lands closer
   REJECT_MS: 300, HOPPER_CAP: 12, RELEASE_MS_PER_BALL: 250,
+  // ball lift: a belt the roller servo drives, mouth -> colour sensor at the top (0 = no lift); speed at full power.
+  // A wrong-colour ball rides it back down before it is spat: reject = REJECT_MS + BALL_LIFT_MM / (BALL_LIFT_MM_S x |INTAKE_SORT_REJECT|)
+  BALL_LIFT_MM: 210, BALL_LIFT_MM_S: 200,
   GATE_CLOSED: 0, GATE_OPEN: 70, KEEP_MS: 250, FEED_TIMEOUT_MS: 900, JAM_MS: 1500,
   BALL_PASS_MS: 130,                     // one ball in front of the sensor while pulling in (touching same-colour balls); 0 = off
   LOG_BALL_PASS: false, BALL_PASS_LOG_N: 9,   // measuring BALL_PASS_MS: log each lone ball's time at the sensor + median/min/max of the last N
@@ -505,6 +519,10 @@ const drive = {
 };
 
 // ===== src/features/intake: roller, gate, colour sorting, ball counting =====
+// Ball path (docs/layout.md section 5): roller at the floor -> ball lift (a belt the roller servo drives) ->
+// throat at the top with the colour sensor -> raised hopper behind it, gate + flap at the front -> fixed chute.
+// Roller forward: up the lift, into the hopper. Reversed, gate closed: back down the lift and out of the mouth
+// (sortRejectMs() covers the ride down). Reversed, gate open: the flap closes the way down, the ball goes out on the chute.
 // The colour sensor sits in the throat: balls pass it coming IN and going OUT,
 // so release is selective: feed one ball, read it, push it out if wanted,
 // pull it back into the hopper (to the back of the queue) if not.
@@ -551,6 +569,10 @@ const intake = {
   useColour() { return cfg.HAS_COLOUR_SENSOR && !this.colourLost; },
   countKnown() { return (this.useColour() || this.useBeam()) && !this.unsure; },   // colour counting, or the beam; not after a lost record
   colourKnown() { return this.useColour(); },                   // the colour counts mean something
+  sortRejectMs() {                                              // automatic reject: REJECT_MS + the ride down the ball lift
+    if (!cfg.BALL_LIFT_MM) return cfg.REJECT_MS;
+    return Math.round(cfg.REJECT_MS + cfg.BALL_LIFT_MM * 1000 / (cfg.BALL_LIFT_MM_S * -cfg.INTAKE_SORT_REJECT));
+  },
   colourHealth(idle, dtMs) {                                 // lost -> timed release of everything; back only with hysteresis
     if (!cfg.HAS_COLOUR_SENSOR) return;
     const ok = hal_colourOk();
@@ -738,7 +760,7 @@ const intake = {
       }
       if (newBall && this.on) {                                    // a new ball coming in
         const wanted = b === this.targetBall() || !this.sortAtIntake;
-        if (!wanted || this.total() >= cfg.HOPPER_CAP) this.rejectUntil = now + cfg.REJECT_MS;   // wrong colour or full
+        if (!wanted || this.total() >= cfg.HOPPER_CAP) this.rejectUntil = now + this.sortRejectMs();   // wrong colour or full: back down the lift and out
       }
       if (this.total() >= cfg.HOPPER_CAP) this.on = false;
       if (this.rejectUntil > now) roller = cfg.INTAKE_SORT_REJECT;
@@ -1496,7 +1518,20 @@ function robot_status() { return st; }
 <script>
 {
 // ===================== field geometry (mm, y down, dispenser at top) =====================
-const F = 2400, BR = 20, RH = 140;                         // field, ball radius, robot half-size
+const F = 2400, RH = 140;                                  // field, robot half-size
+// Field settings ("Cài đặt sân" in the match tab): balls of each colour the dispenser pours out, and the ball
+// diameter. Page model, not robot code; saved in this browser; applied at a field reset. The rules: 100 orange,
+// 200 green, 40 mm. The ball size scales the slot and decorative-tier capacities (ring length / diameter), the
+// chute model (RampModel.setBallR) and the contact grid. The 3D view draws up to 450 balls of each colour.
+const FIELD_DEFAULT = { orange: 100, green: 200, ballD: 40 };
+const FIELD_LIMITS = { orange: [0, 400], green: [0, 400], ballD: [30, 50] };
+function clampField(d) {
+  const o = {};
+  for (const k in FIELD_DEFAULT) { const v = Math.round(+(d && d[k])); o[k] = Number.isFinite(v) ? Math.max(FIELD_LIMITS[k][0], Math.min(FIELD_LIMITS[k][1], v)) : FIELD_DEFAULT[k]; }
+  return o;
+}
+let FIELD = (() => { try { return clampField(JSON.parse(localStorage.getItem('robot.field') || 'null') || FIELD_DEFAULT); } catch (e) { return clampField(FIELD_DEFAULT); } })();
+let BR = FIELD.ballD / 2;                                  // ball radius (applyBallSize)
 const FIRE = [{x:0,y:0,w:600,h:600},{x:1800,y:0,w:600,h:600}];
 // Field positions measured on the organiser's 3D field model (Onshape, 2026-12-15; field coordinates: origin at the
 // inside corner by the left Fire Zone, y down the field). The model's alliance colours are swapped against the rules'
@@ -1516,8 +1551,9 @@ const WINCH_MM_S = 60;
 // its drive at LIFT_LOCKOUT_MS of winch time, which must come first (lock before lift-off, never after).
 const LIFT_OFF = 20;
 const MTN = [[820,817],[1570,817],[820,1567],[1570,1567]].map(([x,y]) => ({x, y, slots:[[],[],[]], decor:[], flag:false}));
-const SLOT_CAP = [22, 12, 8], SLOT_PTS = [5, 10, 15];
-const DECOR_CAP = 20;     // balls the 50 mm decorative tier holds (its ring, 3D model: ~21 balls); rules V4: green there 0, orange there -3
+const SLOT_CAP_40 = [22, 12, 8], SLOT_PTS = [5, 10, 15];   // slot capacities for 40 mm balls
+const DECOR_CAP_40 = 20;  // balls the 50 mm decorative tier holds (its ring, 3D model: ~21 balls); rules V4: green there 0, orange there -3
+let SLOT_CAP = SLOT_CAP_40.slice(), DECOR_CAP = DECOR_CAP_40;   // for the ball size in use (applyBallSize)
 // Dispenser: a 438 mm wide box on a stand outside the top wall (3D model and the photo in the rules); the balls
 // pour over the wall along its width.
 const DISP = {x:975, w:438};
@@ -1545,16 +1581,16 @@ let S;     // whole field state
 function newState() {
   MTN.forEach(m => { m.slots = [[],[],[]]; m.decor = []; m.flag = false; });
   return { phase:'ready', t:0, phaseT:0, balls:[], toRelease:[], paused:false,
-    r:{x:850,y:F-RH-2,h:0,vf:0,vr:0,w:0, hopper:[], throat:null, throatT:0, ejectT:0, beamT:0, flag:'robot',
+    r:{x:850,y:F-RH-2,h:0,vf:0,vr:0,w:0, hopper:[], throat:null, throatT:0, belt:[], ejectT:0, beamT:0, flag:'robot',
        lift:0, barS:0, onBar:null, swing:0, swingA:0, swingT:0, winchPrev:0, illegal:false, armDeg:90, roller:0, gate:0, winch:0, trav:0, motors:[0,0,0,0]},
     battUsed:0, battLoad:0, flagFloor:null, hpStock:{or:0,gr:0}, hpT:0, loadT:0, warn:[], clockMs:0, ranOver:false };
 }
 function seedBalls() {
   const list = [];
-  for (let i = 0; i < 100; i++) list.push('or');
-  for (let i = 0; i < 200; i++) list.push('gr');
+  for (let i = 0; i < FIELD.orange; i++) list.push('or');
+  for (let i = 0; i < FIELD.green; i++) list.push('gr');
   for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
-  S.toRelease = list;
+  S.toRelease = list; S.nRelease = list.length;
 }
 
 // ===================== firmware (flashed program) =====================
@@ -1808,12 +1844,47 @@ function stepRobot(dt) {
 }
 
 const SPIT_MM_S = 500;     // a ball spat out of the intake mouth at full reverse
+function spitOut(col) {      // out of the intake mouth at the floor, as fast as the roller turns (500 mm/s at full reverse: a guess, to be measured)
+  const r = S.r, f = fwd(r.h), [x, y] = world(r, RH + 40, 0);
+  addFloorBall(x, y, f[0] * SPIT_MM_S * Math.abs(r.roller), f[1] * SPIT_MM_S * Math.abs(r.roller), col);
+}
+// Ball lift (docs/layout.md section 5): a belt from the roller at the mouth (s = 0) up to the colour sensor in
+// the throat (s = BALL_LIFT_MM), driven by the roller servo, so it runs at roller power x BALL_LIFT_MM_S. The
+// lift is the robot's hardware: the simulator takes its size and speed from the program's settings (0 = no lift:
+// a ball picked up is at the sensor at once). Balls on the belt keep one ball apart; the top one waits below the
+// throat while a ball is in it. Reversed, the belt carries every ball on it back down and out of the mouth.
+const beltGap = () => 2 * BR + 2;
+const liftMm = () => (fwCfg && fwCfg.BALL_LIFT_MM) || 0;
+const liftFree = () => !S.r.belt.length || S.r.belt[0].s >= beltGap();   // room at the bottom of the belt
+function takeIn(col) {       // a ball enters the mouth: onto the bottom of the belt, or straight to the sensor (no lift)
+  const r = S.r;
+  if (liftMm()) r.belt.unshift({ c: col, s: 0 }); else { r.throat = col; r.throatT = 0; }
+}
+function canTakeIn() { const r = S.r; return liftMm() ? liftFree() : !r.throat; }
+function stepLift(dt) {
+  const r = S.r, L = liftMm(), B = r.belt;
+  if (!L) { while (B.length) spitOut(B.shift().c); return; }   // lift taken off (reflashed with 0): the balls on it drop out
+  const v = r.roller * ((fwCfg && fwCfg.BALL_LIFT_MM_S) || 200);
+  if (v > 0) {                                     // up: the top ball first
+    for (let i = B.length - 1; i >= 0; i--) {
+      const cap = i === B.length - 1 ? (r.throat ? L - beltGap() : L) : B[i + 1].s - beltGap();
+      B[i].s = Math.max(B[i].s, Math.min(B[i].s + v * dt, cap));
+    }
+    if (B.length && B[B.length - 1].s >= L && !r.throat) { r.throat = B.pop().c; r.throatT = 0; }
+  } else if (v < 0) {                              // down: the bottom ball first; out of the mouth at the bottom
+    for (let i = 0; i < B.length; i++) {
+      const cap = i === 0 ? -1 : B[i - 1].s + beltGap();
+      B[i].s = Math.min(B[i].s, Math.max(B[i].s + v * dt, cap));
+    }
+    while (B.length && B[0].s <= 0) spitOut(B.shift().c);
+  }
+}
 function outlet(col) {
-  // gate closed (spitting out a wrong colour while collecting): out of the intake mouth at the floor, as fast
-  // as the roller turns (500 mm/s at full reverse: a guess, to be measured on the robot);
-  // gate open (release): the gate's flap sends it up the chute: onto a mountain, or onto the floor ahead
+  // gate closed (spitting out a wrong colour while collecting): back down the lift (or, no lift, straight out
+  // of the intake mouth at the floor); gate open (release): the gate's flap closes the way down and sends it
+  // out on the chute: onto a mountain, or onto the floor ahead
   const r = S.r, f = fwd(r.h);
-  if (r.gate <= 35) { const [x, y] = world(r, RH + 40, 0); addFloorBall(x, y, f[0] * SPIT_MM_S * Math.abs(r.roller), f[1] * SPIT_MM_S * Math.abs(r.roller), col); return; }
+  if (r.gate <= 35) { if (liftMm()) r.belt.push({ c: col, s: liftMm() }); else spitOut(col); return; }
   const w = r.lift < LIFT_OFF ? wallAhead(r) : null;
   const res = RampModel.land(RAMP, w ? w.dist : Infinity, w ? w.cosA : 1);
   if (w && res.slot) {                                  // a slot or the decorative tier
@@ -1831,6 +1902,7 @@ function outlet(col) {
 function stepMechanisms(dt) {
   const r = S.r;
   if (r.beamT > 0) r.beamT -= dt;
+  stepLift(dt);
   // throat: the colour sensor sees the ball for 0.12 s, then the roller decides where it goes:
   // forward = into the hopper (to the back of the queue), reversed = out of the front opening
   if (r.throat) {
@@ -1851,16 +1923,28 @@ function stepMechanisms(dt) {
     if (i >= 0) { S.hpStock[S.balls[i].c]++; S.balls.splice(i, 1); S.hpT = 0; }
   }
   const z = LOAD.red, near = r.x + RH > z.x && r.x - RH < z.x + z.w && r.y + RH > z.y && r.y - RH < z.y + z.h;
-  if (near && r.lift < LIFT_OFF && !r.throat && r.roller > 0.2 && S.loadT > 0.6 && fw) {
+  if (near && r.lift < LIFT_OFF && canTakeIn() && r.roller > 0.2 && S.loadT > 0.6 && fw) {
     const col = (fw.status().targetOrange !== false) ? 'or' : 'gr';
-    if (S.hpStock[col] > 0) { S.hpStock[col]--; r.throat = col; r.throatT = 0; S.loadT = 0; }
+    if (S.hpStock[col] > 0) { S.hpStock[col]--; takeIn(col); S.loadT = 0; }
   }
 }
 
 // contact grid: 40 mm cells over the field plus a 2-cell margin (a ball pushed just past a wall keeps its own cell)
-const CG_O = 2, CG_W = F / 40 + 2 * CG_O, CG_N = CG_W * CG_W;
-const CG = { start: new Int32Array(CG_N + 1), fill: new Int32Array(CG_N + 1), idx: new Int32Array(1024) };
-const cgCell = (x, y) => Math.max(0, Math.min(CG_W - 1, Math.floor(x / 40) + CG_O)) * CG_W + Math.max(0, Math.min(CG_W - 1, Math.floor(y / 40) + CG_O));
+// cells as wide as a ball (at least 40 mm, so 40 mm balls keep the grid they always had)
+const CG_O = 2, CG = {};
+let CG_CELL, CG_W, CG_N;
+function cgResize() {
+  CG_CELL = Math.max(40, 2 * BR); CG_W = Math.ceil(F / CG_CELL) + 2 * CG_O; CG_N = CG_W * CG_W;
+  CG.start = new Int32Array(CG_N + 1); CG.fill = new Int32Array(CG_N + 1); CG.idx = CG.idx || new Int32Array(1024);
+}
+const cgCell = (x, y) => Math.max(0, Math.min(CG_W - 1, Math.floor(x / CG_CELL) + CG_O)) * CG_W + Math.max(0, Math.min(CG_W - 1, Math.floor(y / CG_CELL) + CG_O));
+function applyBallSize() {                         // FIELD.ballD -> ball radius, tier capacities, chute model, contact grid
+  BR = FIELD.ballD / 2;
+  const k = 40 / FIELD.ballD;
+  SLOT_CAP = SLOT_CAP_40.map(n => Math.max(1, Math.floor(n * k))); DECOR_CAP = Math.max(1, Math.floor(DECOR_CAP_40 * k));
+  RampModel.setBallR(BR); cgResize();
+}
+applyBallSize();
 function stepBalls(dt) {
   const r = S.r, B = S.balls, f = fwd(r.h), q = rgt(r.h), decay = Math.exp(-dt * 1.4);
   const rvx = f[0]*r.vf + q[0]*r.vr, rvy = f[1]*r.vf + q[1]*r.vr;
@@ -1883,8 +1967,8 @@ function stepBalls(dt) {
     if (r.lift > 40) continue;
     const [lf, lr] = local(r, b.x, b.y), E = RH + BR;
     if (Math.abs(lf) < E && Math.abs(lr) < E) {
-      if (lf > RH - 30 && Math.abs(lr) < 70 && r.roller > 0.7 && !r.throat && r.hopper.length < 12) {   // floor pickup needs a fast roller
-        r.throat = b.c; r.throatT = 0; B.splice(i, 1); continue;
+      if (lf > RH - 30 && Math.abs(lr) < 70 && r.roller > 0.7 && canTakeIn() && r.hopper.length + r.belt.length < 12) {   // floor pickup needs a fast roller
+        takeIn(b.c); B.splice(i, 1); continue;
       }
       if (E - Math.abs(lf) < E - Math.abs(lr)) {
         const s = Math.sign(lf) || 1; [b.x, b.y] = world(r, s * E, lr);
@@ -1907,7 +1991,7 @@ function stepBalls(dt) {
   CG.fill.set(CG.start);
   for (let i = 0; i < n; i++) CG.idx[CG.fill[cgCell(B[i].x, B[i].y)]++] = i;
   for (let i = 0; i < n; i++) {
-    const a = B[i], gx = Math.floor(a.x / 40), gy = Math.floor(a.y / 40);
+    const a = B[i], gx = Math.floor(a.x / CG_CELL), gy = Math.floor(a.y / CG_CELL);
     for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
       const cx = gx + ox + CG_O, cy = gy + oy + CG_O;
       if (cx < 0 || cy < 0 || cx >= CG_W || cy >= CG_W) continue;
@@ -1975,7 +2059,7 @@ function tick(nowT) {
 function simStep(dt) {
   S.t += dt; S.phaseT += dt;
   if (S.phase === 'setup') {
-    const n = Math.min(S.toRelease.length, Math.ceil(300 * S.phaseT / 3) - (300 - S.toRelease.length));
+    const N = S.nRelease || 0, n = Math.min(S.toRelease.length, Math.ceil(N * S.phaseT / 3) - (N - S.toRelease.length));   // all out in 3 s
     for (let i = 0; i < n; i++) {
       const a = Math.PI / 2 + (Math.random() - 0.5) * 2.4, sp = 500 + Math.random() * 1900;
       addFloorBall(DISP.x + BR + Math.random() * (DISP.w - 2 * BR), 25, Math.cos(a) * sp, Math.sin(a) * sp, S.toRelease.pop());
@@ -2074,6 +2158,11 @@ function render() {
   cx.fillStyle = r.gate > 35 ? '#b7c3e0' : '#7d869c'; cx.fillRect(-30, -RH - RAMP.over, 60, RAMP.over);   // elevated chute (lighter: gate open, flap up)
   cx.fillStyle = r.roller > 0.2 ? '#f6b81a' : (r.roller < -0.2 ? '#ff5252' : '#555a66'); cx.fillRect(-70, -RH - 6, 140, 26);   // intake
   for (let i = 0; i < r.hopper.length; i++) { cx.fillStyle = r.hopper[i] === 'or' ? '#ff7a1a' : '#3cc24f'; cx.beginPath(); cx.arc(-75 + (i % 4) * 50, -40 + Math.floor(i / 4) * 45, 18, 0, 7); cx.fill(); }
+  if (liftMm()) {                                   // ball lift seen from above: nearly upright, balls drawn smaller the lower they ride
+    cx.fillStyle = '#3a3f4b'; cx.fillRect(-24, -RH + 4, 48, 42);
+    for (const b of r.belt) { const k = b.s / liftMm(); cx.globalAlpha = 0.55 + 0.45 * k; cx.fillStyle = b.c === 'or' ? '#ff7a1a' : '#3cc24f'; cx.beginPath(); cx.arc(0, -RH + 12 + 18 * k, 9 + 9 * k, 0, 7); cx.fill(); }
+    cx.globalAlpha = 1;
+  }
   if (r.throat) drawBall(0, -RH + 30, r.throat);
   const reach = 300 * Math.cos(r.armDeg * Math.PI / 180);
   cx.strokeStyle = '#d7dbe6'; cx.lineWidth = 16; cx.beginPath(); cx.moveTo(0, -60); cx.lineTo(0, -60 - reach); cx.stroke();
@@ -2128,7 +2217,7 @@ function hud() {
   S.warn.forEach(w => rows.push([w, '']));
   $('bd').innerHTML = rows.map(([a, b]) => '<tr><td>' + a + '</td><td>' + b + '</td></tr>').join('');
   const st = fw ? fw.status() : {};
-  const real = S.r.hopper.concat(S.r.throat ? [S.r.throat] : []), ro = real.filter(c => c === 'or').length;
+  const real = S.r.hopper.concat(S.r.throat ? [S.r.throat] : [], S.r.belt.map(b => b.c)), ro = real.filter(c => c === 'or').length;
   $('hop').textContent = ro + ' cam + ' + (real.length - ro) + ' xanh · đếm ' +
     (st.countUnknown ? '? (robot không đếm được)' : st.colourUnknown ? st.hopper + ' (không biết màu)' : (st.nOrange ?? '?') + ' + ' + (st.nGreen ?? '?')) +
     (st.countOff ? ' · lần kiểm tra trước lệch ' + (st.countOff > 0 ? '+' : '') + st.countOff : '');
@@ -2302,6 +2391,19 @@ if (document.addEventListener) document.addEventListener('fullscreenchange', () 
   mb.addEventListener('pointerdown', e => { e.preventDefault(); menuHeld = true; });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => mb.addEventListener(ev, () => { menuHeld = false; })); }
 $('btnStart').onclick = startMatch; $('btnReset').onclick = resetField; $('btnPause').onclick = togglePause;
+// field settings: show the saved values; Apply = save, resize the balls, reset the field
+function showField(msg) {
+  $('fsOrange').value = FIELD.orange; $('fsGreen').value = FIELD.green; $('fsBallD').value = FIELD.ballD;
+  $('fsInfo').textContent = (msg ? msg + ' ' : '') + 'Đang dùng: ' + FIELD.orange + ' cam, ' + FIELD.green + ' xanh (' + (FIELD.orange + FIELD.green) + ' bóng), Ø ' + FIELD.ballD +
+    ' mm. Sức chứa Slot 1/2/3: ' + SLOT_CAP.join(' / ') + ' bóng, bậc trang trí ' + DECOR_CAP + '.';
+}
+function setField(d) {
+  FIELD = clampField(d); try { localStorage.setItem('robot.field', JSON.stringify(FIELD)); } catch (e) {}
+  applyBallSize(); resetField(); log('field settings: ' + FIELD.orange + ' orange, ' + FIELD.green + ' green, ball ' + FIELD.ballD + ' mm');
+}
+$('fsApply').onclick = () => { setField({ orange: $('fsOrange').value, green: $('fsGreen').value, ballD: $('fsBallD').value }); showField('Đã áp dụng, sân đã đặt lại.'); };
+$('fsDefault').onclick = () => { setField(FIELD_DEFAULT); showField('Đã về mặc định, sân đã đặt lại.'); };
+showField();
 $('btnColour').onclick = () => { colourBroken = !colourBroken; $('btnColour').setAttribute('aria-pressed', colourBroken); $('btnColour').textContent = colourBroken ? 'Sửa cảm biến màu' : 'Hỏng cảm biến màu'; };
 $('btnUnplug').onclick = () => { unplugged = !unplugged; $('btnUnplug').setAttribute('aria-pressed', unplugged); $('btnUnplug').textContent = unplugged ? 'Cắm lại tay PS2' : 'Rút tay PS2'; };
 
@@ -2872,16 +2974,18 @@ window.__sim = { step(sec) { for (let i = 0; i < sec * 240; i++) simStep(1 / 240
   // around a point, empty a mountain's slots
   place(x, y, hDeg) { Object.assign(S.r, { x, y, h: hDeg * Math.PI / 180, vf: 0, vr: 0, w: 0 }); },
   clearBalls(x, y, r) { S.balls = S.balls.filter(b => Math.hypot(b.x - x, b.y - y) > r); },
+  addBall(x, y, c) { addFloorBall(x, y, 0, 0, c); },   // a ball at rest on the floor ('or' / 'gr')
   emptyMountain(m) { MTN[m].slots = [[], [], []]; MTN[m].decor = []; },
   // a ball released from the chute with the front face `dist` mm from mountain m (square on): where it lands
   release(m, col, dist) { const res = RampModel.land(RAMP, dist); return res.slot ? dropOnMountain(MTN[m], col, res.slot - 1) && res.slot : 0; },
   auto(on) { if (on !== undefined) setAuto(!!on); return { on: AUTO.on, what: AUTO.what }; },   // "Tự chơi" autopilot
   autoLog: () => ({ segs: AUTO.segs.map(g => ({ act: g.act, t0: g.t0, t1: g.t1, pts: g.pts, balls: g.balls, or: g.or, gr: g.gr })), times: autoTimes(), away: AUTO.awayN }),   // its time log (away: push-away approaches made)
   autoTune(t, kind = 'sort') { if (t !== undefined) AUTO_TUNE_SET = t && Object.assign({}, t); return autoTuneOf(kind); },   // its plan numbers (tune.js)
+  field(d) { if (d) setField(Object.assign({}, FIELD, d)); return Object.assign({ slotCap: SLOT_CAP.slice(), decorCap: DECOR_CAP, ballR: BR }, FIELD); },   // field settings (Cài đặt sân)
   ramp(d) { if (d) { setRamp(Object.assign({}, RAMP, d)); renderRamp(); } return Object.assign({ minDist: rampMin }, RAMP); },   // outlet design
   robotHalf: RH,
   state: () => ({ phase: S.phase, phaseT: S.phaseT, clockMs: Math.round(S.clockMs),
-    robot: { x: Math.round(S.r.x), y: Math.round(S.r.y), h: S.r.h * 180 / Math.PI, hopper: S.r.hopper.slice(), throat: S.r.throat, lift: Math.round(S.r.lift), onBar: !!S.r.onBar,
+    robot: { x: Math.round(S.r.x), y: Math.round(S.r.y), h: S.r.h * 180 / Math.PI, hopper: S.r.hopper.slice(), throat: S.r.throat, belt: S.r.belt.map(b => b.c + ':' + Math.round(b.s)), lift: Math.round(S.r.lift), onBar: !!S.r.onBar,
       barS: S.r.onBar ? Math.round(S.r.onBar.s) : null, dist: frontDistance(), armDeg: S.r.armDeg, flag: S.r.flag,
       out: { motors: S.r.motors.slice(), roller: S.r.roller, gate: S.r.gate, winch: S.r.winch, trav: S.r.trav } },
     balls: S.balls.length, status: fw && Object.assign({}, fw.status()), score: scoreNow(), mountains: MTN.map(m => m.slots.map(x => x.length)),

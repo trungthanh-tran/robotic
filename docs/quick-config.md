@@ -70,6 +70,8 @@ Khi cảm biến màu mất (log `colour sensor lost`), robot tự chuyển sang
 | Cờ lắc khi tay hạ | `ARM_RATE_DPS` | Giảm (40–50) |
 | Bóng văng khỏi Fire Zone khi nhả | `INTAKE_RELEASE` | Gần 0 hơn (−0.3) |
 | Bóng sai màu bị nhổ ra xa (> 30 cm), robot đẩy chúng đi trước mặt hoặc vào Fire Zone | `INTAKE_SORT_REJECT` (mặc định −1.0, chỉ cho lúc tự nhổ bóng sai màu khi gom; nút □ và gỡ kẹt vẫn dùng `INTAKE_REJECT`) | Gần 0 hơn (−0.6, −0.5), không nhỏ hơn −0.3 về độ lớn. Thử: bật hút với P1, cho robot đi chậm vào vài bóng xanh, đo bóng lăn bao xa. Nếu bóng không ra hết khỏi miệng hút thì tăng `REJECT_MS` (400) |
+| Bóng sai màu bị nhả nhưng lại đi lên băng, được đọc lại và nhả thêm lần nữa | `BALL_LIFT_MM_S` | Đo lại tốc độ băng (bóng đi lên chậm hơn giá trị đặt): bấm giờ một bóng từ miệng hút tới cảm biến khi hút, `BALL_LIFT_MM_S` = `BALL_LIFT_MM` / số giây. Robot chạy ngược trong `REJECT_MS` + `BALL_LIFT_MM` / (`BALL_LIFT_MM_S` × \|`INTAKE_SORT_REJECT`\|) |
+| Đường nâng bóng dài/ngắn hơn 210 mm, hoặc robot không có đường nâng | `BALL_LIFT_MM` | Đo quãng băng từ tâm bóng ở miệng hút tới cảm biến màu. Đặt 0 nếu cảm biến nằm ngay miệng hút (không có đường nâng) |
 | Phễu chứa được nhiều/ít hơn 12 | `HOPPER_CAP` | Đặt đúng số bóng phễu chứa |
 | Báo kẹt bóng sai (bóng chỉ đi chậm) | `JAM_MS` | Tăng (2000) |
 | Hút 2 bóng cùng màu dính nhau nhưng chỉ đếm 1 | `BALL_PASS_MS` | Đặt bằng thời gian một bóng nằm trước cảm biến khi roller hút (`INTAKE_IN`). Đo bằng `LOG_BALL_PASS 1`: xem mục 4. Log `count was N off` với dấu `−` lặp lại cũng là dấu hiệu này. |

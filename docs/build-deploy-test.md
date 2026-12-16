@@ -130,6 +130,24 @@ Các nút này giả lập sự cố để xem robot xử lý thế nào (so v�
 ### Bật/tắt linh kiện (mục **Linh kiện của robot**)
 Trong tab **Trận đấu**, mở mục **Linh kiện của robot (bật/tắt cảm biến)**: có **mọi** cờ `HAS_*` của `config.h`, mỗi ô một linh kiện. Tích / bỏ tích là robot nạp lại chương trình ngay (như khởi động lại). Cũng có thể **kéo thả**: kéo một linh kiện trong danh sách thả vào robot trên sân (hình nhìn từ trên hoặc 3D) để lắp, thả ra sân (chỗ không có robot) để tháo; lúc kéo, robot được khoanh xanh (thả là lắp) hoặc đỏ (thả là tháo). Tab **Xem 3D** có cùng danh sách, và mỗi linh kiện đang lắp hiện trên robot 3D đúng chỗ lắp ở [layout.md](layout.md) / [sensors.md](sensors.md) (vẽ to hơn thật khoảng 1,5 lần cho dễ thấy; màn OLED hiện đúng chữ của màn hình robot). Nhãn **đã chọn** = `config.h` là 1; **chờ quyết định** = đội chưa quyết định lắp (quyết định sau khi thử ở đây và hỏi BTC); **mới** = cảm biến đề xuất chưa chạy trên phần cứng (cảm biến khoảng cách thứ hai, đo dòng INA219, vạch trên thanh). Nút nhanh: **Bật tất cả**, **Như config.h (robot thật)**, **Mặc định trình mô phỏng**. Bật vạch trên thanh thì sân vẽ thêm vạch trên các thanh leo. Chi tiết từng cảm biến: [sensors.md](sensors.md).
 
+### Cài đặt sân (mục **Cài đặt sân**)
+Trong tab **Trận đấu**, mở mục **Cài đặt sân (số bóng, kích thước bóng)** để đổi cài đặt chung của sân:
+
+| | Mặc định (luật) | Khoảng cho phép |
+|---|---|---|
+| Bóng cam | 100 | 0–400 |
+| Bóng xanh | 200 | 0–400 |
+| Đường kính bóng | 40 mm | 30–50 mm |
+
+- Bấm **Áp dụng (đặt lại sân)**: cài đặt được lưu trong trình duyệt và sân được đặt lại. Bấm **Bắt đầu**: máng chia bóng thả đúng số bóng đã đặt, mọi bóng ra hết trong 3 s.
+- Đường kính bóng đổi theo:
+  - kích thước bóng trên hình nhìn từ trên và trong 3D;
+  - va chạm giữa các bóng;
+  - đường bay của bóng từ máng nhả;
+  - sức chứa mỗi Slot và bậc trang trí (tỉ lệ nghịch với đường kính). Ví dụ bóng 48 mm: Slot 1/2/3 chứa 18 / 10 / 6 bóng, bậc trang trí 16; bóng 40 mm: 22 / 12 / 8 và 20.
+- **Mặc định** trả về như luật. Dòng dưới các nút cho biết cài đặt đang dùng và sức chứa các Slot.
+- Đây là cài đặt của trang, không phải của robot: chương trình robot (`config.h`) không đổi. Robot thật vẫn phải chỉnh theo bóng thật (cổ hút ≈ đường kính + 4 mm, `BALL_PASS_MS`, khoảng cách nhả).
+
 ### Thiết kế máng nhả (tab **Máng nhả**)
 Kéo các thanh trượt (độ cao mép máng, máng thò ra trước, độ dốc, bóng lăn từ cao bao nhiêu): hình nhìn ngang vẽ đường bay của bóng lên núi, bảng cho dải khoảng cách của từng Slot và đề xuất `APPROACH_TARGET_MM` / `APPROACH_SLOT2_MM` / `APPROACH_SLOT1_MM`. Nút **Áp dụng khoảng cách nhả vào chương trình** ghi ba số đó vào chương trình trong trang. Mọi lần nhả bóng trong trận đều dùng thiết kế đang chọn. Chi tiết: [layout.md](layout.md) mục 5.
 

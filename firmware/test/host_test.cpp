@@ -11,6 +11,7 @@
 #include "../robot/src/core/feature.h"
 #include "../robot/src/features/approach/approach.h"
 #include "../robot/src/features/climb/climb.h"
+#include "../robot/src/features/intake/intake.h"
 #include "../robot/src/features/menu/menu.h"
 
 // ---- fake HAL ----------------------------------------------------------
@@ -172,7 +173,17 @@ int main() {
   CHECK(robot_status().hopper == 1 && robot_status().nOrange == 1);
   ball = BALL_GREEN; run(pad(), 60);
   CHECK(servoS[S_INTAKE] == cfg::INTAKE_SORT_REJECT);   // spit wrong colour (its own reverse power)
-  ball = BALL_NONE; run(pad(), 400);
+  ball = BALL_NONE;
+  {
+    puts("intake: the reject lasts the ride back down the ball lift");
+    const uint16_t R = intake::sortRejectMs();
+    const float down = cfg::BALL_LIFT_MM * 1000.0f / (cfg::BALL_LIFT_MM_S * -cfg::INTAKE_SORT_REJECT);
+    CHECK(R == (uint16_t)(cfg::REJECT_MS + (cfg::BALL_LIFT_MM ? down : 0.0f) + 0.5f));
+    CHECK(cfg::BALL_LIFT_MM == 0 || R > cfg::REJECT_MS);
+    run(pad(), R - 120);
+    CHECK(servoS[S_INTAKE] == cfg::INTAKE_SORT_REJECT);  // the green is still riding down
+    run(pad(), 200);
+  }
   CHECK(robot_status().hopper == 1 && servoS[S_INTAKE] == cfg::INTAKE_IN);
 
   puts("intake: collect-all mode, then release by colour");
@@ -1612,7 +1623,7 @@ int main() {
     CHECK(logCount("colour sensor back: sorting on") == 1);
     tap(B_R1); ball = BALL_GREEN; run(pad(), 60);
     CHECK(servoS[S_INTAKE] == cfg::INTAKE_SORT_REJECT);                // sorting again: green spat
-    ball = BALL_NONE; run(pad(), 400); tap(B_R1);
+    ball = BALL_NONE; run(pad(), intake::sortRejectMs() + 100); tap(B_R1);
 
     puts("colour lost: a ball pulled in while lost blocks the return until the next timed release");
     colourHealthy = false; run(pad(), 100);

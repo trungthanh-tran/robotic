@@ -141,7 +141,7 @@ Chọn profile, màu mục tiêu, lọc màu, và chỉnh **khoảng cách nhả
 1. Pin đã sạc đầy, đo ≥ 8.2 V. Pin còn lại để sạc tiếp, ghi số vào sổ.
 2. Bật nguồn, chờ đèn tay cầm PS2 sáng đứng (đã kết nối).
 3. Chọn profile: giữ START + bấm △ / ○ / ✕ / □ (xem [quick-config.md](quick-config.md)). Tay cầm rung = đã nhận. Hoặc dùng menu cài đặt bằng nút SW trên board (mục 1e), nhìn màn hình.
-4. Kiểm tra nhanh 30 giây: chạy 4 hướng, hút 1 bóng mỗi màu (bóng sai màu phải bị nhổ ra), tay cờ △ ✕ ○.
+4. Kiểm tra nhanh 30 giây: chạy 4 hướng, hút 1 bóng mỗi màu (bóng đúng màu lên hết đường nâng vào phễu; bóng sai màu đi ngược xuống băng và bị nhổ ra, mất khoảng 1.4 s, trong lúc đó robot không hút bóng khác), tay cờ △ ✕ ○.
 5. **Reset sau khi kiểm tra:** đồng hồ trận đã chạy từ lần chạm cần đầu tiên. **Giữ SELECT + START 2 giây** (dùng được khi đồng hồ robot đã chạy; trước đó robot chưa có gì để reset và tổ hợp này không làm gì). Chỉ tắt/bật nguồn thì **không** đủ: robot nhớ đồng hồ qua lần khởi động lại và sẽ rung 3 nhịp. Khi đó giữ SELECT + START 2 giây.
 
 **Trên sân:**
