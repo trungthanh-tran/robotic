@@ -25,6 +25,7 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 "Be Vietnam Pro",system
 .tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--yel)}
 .tab{display:none;overflow:auto;padding:16px;flex:1;min-height:0}
 .tab.on{display:flex;flex-direction:column;gap:14px}
+.tab.on>*{flex-shrink:0}   /* a long tab scrolls; its blocks never squeeze into each other */
 .clock{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 .clock b{font:800 52px/1 "Be Vietnam Pro",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .phase{color:var(--dim);font-weight:600}
@@ -89,7 +90,7 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
 .ps2-l .ps2-stick,.ps2-l .s3{grid-column:2}.ps2-r .ps2-stick,.ps2-r .s3{grid-column:1}
 #ps2Show{position:absolute;left:24px;bottom:24px}
 @media (max-width:760px){#ps2{transform:scale(.78);transform-origin:bottom center;left:-40px;right:-40px}}
-.setgrid{display:grid;gap:10px}.setgrid .row button[aria-pressed=true]{border-color:var(--yel);color:var(--yel)}
+.setgrid{display:grid;gap:10px}.setgrid .row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.setgrid .row button{width:100%}.setgrid .row button[aria-pressed=true]{border-color:var(--yel);color:var(--yel)}
 .setgrid button:disabled{opacity:.45;cursor:not-allowed}
 #cv[hidden],#cv3[hidden],#hud3[hidden]{display:none}
 .stage:fullscreen{background:var(--bg)}
