@@ -223,7 +223,7 @@ dialog pre{background:#070c2a;border:1px solid var(--line);border-radius:8px;pad
       <div class="setgrid">
         <div><span class="phase">Profile (chiến thuật)</span><div class="row" id="setProfile"></div></div>
         <div><span class="phase">Màu mục tiêu</span><div class="row" id="setTarget"><button class="b" data-v="or" aria-pressed="false"><i class="dot" style="background:var(--or)"></i>Cam</button><button class="b" data-v="gr" aria-pressed="false"><i class="dot" style="background:var(--gr)"></i>Xanh</button></div></div>
-        <div><span class="phase">Đáy robot (thiết kế, xem docs/layout.md mục 6)</span><div class="row" id="setBase"><button class="b" data-v="chamfer" aria-pressed="false" title="Góc vát 45° (40 mm), váy chắn thấp quanh thân dán băng trơn, con lăn tự do ở 4 góc vát: chạm bậc dưới cùng của núi thì trượt qua">Vát góc + váy + con lăn</button><button class="b" data-v="square" aria-pressed="false" title="Thân chữ nhật góc vuông, bánh và mép thân lộ ra: chạm bậc dưới cùng / góc núi thì bị ghì lại, khó đi">Thân chữ nhật (cũ)</button></div></div>
+        <div><span class="phase">Đáy robot (thiết kế, xem docs/layout.md mục 6)</span><div class="row" id="setBase"><button class="b" data-v="chamfer" aria-pressed="false" title="Vát 4 góc 45° (40 mm), váy chắn thấp dán băng trơn, con lăn tự do ở góc vát. Rộng nhất khi xoay ≈ 340 mm: phải đi thẳng qua khe 330 mm giữa hai núi">Vát 40 mm</button><button class="b" data-v="chamfer60" aria-pressed="false" title="Vát 4 góc 45° (60 mm), váy chắn, con lăn góc. Rộng nhất khi xoay ≈ 322 mm: lọt khe 330 mm ở mọi góc. Mặt trước phẳng 160 mm">Vát 60 mm</button><button class="b" data-v="octagon" aria-pressed="false" title="Bát giác đều (vát 82 mm), váy chắn, con lăn góc. Rộng nhất ≈ 303 mm. Mặt trước chỉ còn 116 mm">Bát giác đều</button><button class="b" data-v="round" aria-pressed="false" title="Tròn Ø280, váy chắn dán băng trơn. Rộng 280 mm ở mọi góc, nhưng không có mặt trước phẳng và mất nhiều diện tích nhất">Tròn Ø280</button><button class="b" data-v="square" aria-pressed="false" title="Thân chữ nhật góc vuông, bánh và mép thân lộ ra: chạm bậc dưới cùng / góc núi thì bị ghì lại. Rộng nhất khi xoay ≈ 396 mm">Chữ nhật (cũ)</button></div></div>
         <div><span class="phase">Khi hút bóng</span><div class="row" id="setSort"><button class="b" data-v="1" aria-pressed="false" title="Chỉ giữ bóng màu mục tiêu, nhổ bóng sai màu">Lọc màu</button><button class="b" data-v="0" aria-pressed="false" title="Giữ mọi bóng, nhả đúng màu bằng R2, xả sai màu bằng L2">Gom hết</button></div></div>
       </div>
       <p class="msg" id="setMsg" aria-live="polite"></p>
@@ -1935,23 +1935,43 @@ function stepRobot(dt) {
 
 // ===== robot underside vs the mountain's bottom tier (docs/layout.md section 6) =====
 // The bottom tier is a 15 mm high square (half 200 mm; +10 mm: the robot stops 10 mm off it, as before). The robot's
-// footprint at floor level: BASE.square = the old rectangular body (square corners, bare wheels and body edges:
-// they catch on the tier's edge and corners, rough friction MU 0.9); BASE.chamfer = the new underside (corners cut
-// at 45 deg, a low skirt all round with low-friction tape, a free roller in each cut corner: MU 0.08, slides off).
+// footprint at floor level, 280 mm across: square = the old rectangular body (square corners, bare wheels and body
+// edges: they catch on the tier's edge and corners, rough friction MU 0.9); the others have a low skirt all round with
+// low-friction tape (MU 0.08) and slide off: corners cut at 45 deg by CUT mm (a free roller in each cut corner),
+// or round. The gap between two mountains is about 330 mm: WIDE = the widest the footprint gets at any heading.
 // Rough model: contact by separating axes (no penetration), then Coulomb friction on the sliding motion while the
 // robot pushes into the tier; a friction that eats all of it = stuck against the mountain ("mắc").
-const BASE_DESIGNS = { chamfer: { cut: 40, mu: 0.08 }, square: { cut: 0, mu: 0.9 } };
+const BASE_DESIGNS = {
+  chamfer:   { cut: 40, mu: 0.08, name: 'corners cut 40 mm, skirt, corner rollers' },
+  chamfer60: { cut: 60, mu: 0.08, name: 'corners cut 60 mm, skirt, corner rollers' },
+  octagon:   { cut: Math.round(2 * 140 / (2 + Math.SQRT2)), mu: 0.08, name: 'regular octagon, skirt, corner rollers' },
+  round:     { round: true, cut: 0, mu: 0.08, name: 'round, skirt' },
+  square:    { cut: 0, mu: 0.9, name: 'rectangular body (old)' },
+};
 let BASE_KIND = (() => { try { return BASE_DESIGNS[localStorage.getItem('robot.base')] ? localStorage.getItem('robot.base') : 'chamfer'; } catch (e) { return 'chamfer'; } })();
 const MTN_HALF = 210;
+function baseShape(kind) {                            // the footprint's corners in robot coordinates [forward, right], mm
+  const d = BASE_DESIGNS[kind || BASE_KIND], a = RH, b = RH - d.cut;
+  if (d.round) return Array.from({ length: 32 }, (_, i) => [a * Math.cos(i * Math.PI / 16), a * Math.sin(i * Math.PI / 16)]);
+  return d.cut ? [[a, b], [b, a], [-b, a], [-a, b], [-a, -b], [-b, -a], [b, -a], [a, -b]] : [[a, a], [-a, a], [-a, -a], [a, -a]];
+}
+function baseWidest(kind) {                           // widest across the footprint at any heading, mm
+  const P = baseShape(kind); let w = 0;
+  for (let i = 0; i < 180; i++) { const c = Math.cos(i * Math.PI / 180), s = Math.sin(i * Math.PI / 180); let lo = Infinity, hi = -Infinity;
+    for (const [x, y] of P) { const d = x * c + y * s; lo = Math.min(lo, d); hi = Math.max(hi, d); } w = Math.max(w, hi - lo); }
+  return w;
+}
 function basePoly(r) {                                // the footprint's corners, world mm
-  const c = BASE_DESIGNS[BASE_KIND].cut, a = RH, b = RH - c;
-  const pts = c ? [[a, b], [b, a], [-b, a], [-a, b], [-a, -b], [-b, -a], [b, -a], [a, -b]] : [[a, a], [-a, a], [-a, -a], [a, -a]];
-  return pts.map(([lf, lr]) => world(r, lf, lr));
+  return baseShape().map(([lf, lr]) => world(r, lf, lr));
 }
 function mountainContact(r, mt, f, q, dt) {
   const P = basePoly(r), box = [[mt.x - MTN_HALF, mt.y - MTN_HALF], [mt.x + MTN_HALF, mt.y - MTN_HALF], [mt.x + MTN_HALF, mt.y + MTN_HALF], [mt.x - MTN_HALF, mt.y + MTN_HALF]];
-  const axes = [[1, 0], [0, 1], f, q];
-  if (BASE_DESIGNS[BASE_KIND].cut) { const s = Math.SQRT1_2; axes.push([(f[0] + q[0]) * s, (f[1] + q[1]) * s], [(f[0] - q[0]) * s, (f[1] - q[1]) * s]); }
+  const axes = [[1, 0], [0, 1], f, q], d = BASE_DESIGNS[BASE_KIND];
+  if (d.cut) { const s = Math.SQRT1_2; axes.push([(f[0] + q[0]) * s, (f[1] + q[1]) * s], [(f[0] - q[0]) * s, (f[1] - q[1]) * s]); }
+  if (d.round) for (let i = 0; i < P.length / 2; i++) {   // round: every edge normal of the 32-gon (half of them: the rest are the same lines)
+    const p = P[i], n = P[i + 1], ex = n[0] - p[0], ey = n[1] - p[1], l = Math.hypot(ex, ey);
+    axes.push([-ey / l, ex / l]);
+  }
   let best = null;
   for (const n of axes) {
     let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
@@ -1975,7 +1995,7 @@ function setBase(kind) {
   if (!BASE_DESIGNS[kind]) return;
   BASE_KIND = kind; try { localStorage.setItem('robot.base', kind); } catch (e) {}
   document.querySelectorAll('#setBase button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === kind)));
-  log('robot underside: ' + (kind === 'chamfer' ? 'chamfered corners, skirt, corner rollers' : 'rectangular body (old)'));
+  log('robot underside: ' + BASE_DESIGNS[kind].name + ', widest ' + Math.round(baseWidest(kind)) + ' mm');
 }
 
 const SPIT_MM_S = 500;     // a ball spat out of the intake mouth at full reverse
@@ -2293,8 +2313,7 @@ function render() {
   cx.save(); cx.translate(r.x, r.y); cx.rotate(r.h + (r.swing || 0));
   if (r.lift > 0) { cx.fillStyle = '#0006'; roundRect(-RH + r.lift * .4, -RH + r.lift * .6, RH * 2, RH * 2, 24); cx.fill(); cx.translate(-r.lift * .1, -r.lift * .15); }
   cx.fillStyle = '#e53935';
-  if (BASE_DESIGNS[BASE_KIND].cut) { const a = RH, b = RH - BASE_DESIGNS[BASE_KIND].cut; cx.beginPath(); [[b, -a], [a, -b], [a, b], [b, a], [-b, a], [-a, b], [-a, -b], [-b, -a]].forEach(([x, y], i) => i ? cx.lineTo(x, y) : cx.moveTo(x, y)); cx.closePath(); cx.fill(); }
-  else { cx.beginPath(); cx.rect(-RH, -RH, RH * 2, RH * 2); cx.fill(); }
+  cx.beginPath(); baseShape().forEach(([f, rt], i) => i ? cx.lineTo(rt, -f) : cx.moveTo(rt, -f)); cx.closePath(); cx.fill();
   cx.fillStyle = '#23262f'; roundRect(-RH + 22, -RH + 22, RH * 2 - 44, RH * 2 - 44, 14); cx.fill();
   const chOver = rampNow().d.over;
   cx.fillStyle = r.gate > 35 ? '#b7c3e0' : '#7d869c'; cx.fillRect(-30, -RH - chOver, 60, chOver);   // elevated chute (lighter: gate open, flap up)
@@ -3308,7 +3327,7 @@ window.__sim = { step(sec) { for (let i = 0; i < sec * 240; i++) simStep(1 / 240
     slotCapOr: SLOT_CAP_OR.slice(), decorCapOr: DECOR_CAP_OR, ballR: BR, ballROr: BR_OR, ballRGr: BR_GR }, FIELD); },   // field settings (Cài đặt sân); ballD: both colours
   ramp(d) { if (d) { setRamp(Object.assign({}, RAMP, d)); renderRamp(); } return Object.assign({ minDist: rampMin }, RAMP); },   // outlet design
   robotHalf: RH,
-  base(kind) { if (kind) setBase(kind); return { kind: BASE_KIND, snag: !!S.r.snag }; },   // robot underside design (Cài đặt trận)
+  base(kind) { if (kind) setBase(kind); return { kind: BASE_KIND, snag: !!S.r.snag, widest: baseWidest(), kinds: Object.keys(BASE_DESIGNS) }; },   // robot underside design (Cài đặt trận)
   state: () => ({ phase: S.phase, phaseT: S.phaseT, clockMs: Math.round(S.clockMs),
     robot: { x: Math.round(S.r.x), y: Math.round(S.r.y), h: S.r.h * 180 / Math.PI, hopper: S.r.hopper.slice(), throat: S.r.throat, belt: S.r.belt.map(b => b.c + ':' + Math.round(b.s)), lift: Math.round(S.r.lift), onBar: !!S.r.onBar,
       barS: S.r.onBar ? Math.round(S.r.onBar.s) : null, dist: frontDistance(), armDeg: S.r.armDeg, flag: S.r.flag,

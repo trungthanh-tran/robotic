@@ -46,7 +46,8 @@ cuối, kèm file JSON chi tiết từng trận) và không sửa gì trong repo
 | `ps2pad` | P0 | Tay PS2 trên màn hình (sự kiện chuột thật): hiện khi lái tay; R1 bật/tắt hút; cần trái đẩy lên thì robot chạy tới, thả ra thì bánh dừng; cần phải sang phải thì robot xoay; nút giữ sáng lên; bật Tự chơi thì ẩn, tắt thì hiện lại; nút Ẩn / 🎮 Tay PS2 |
 | `matchset` | P0 | Tab Cài đặt trận: trước trận chọn P2 (trang bấm nút SW) thì robot nhận P2 với màu xanh, gom hết, đồng hồ robot chưa chạy; đổi màu Cam, rồi Lọc màu, profile giữ nguyên; dòng Cài đặt ở tab Trận đấu và màn hình robot khớp; trận bắt đầu thì các nút khoá, robot giữ cài đặt |
 | `autogreen_nosensor` | P2 | **Tự chơi** P2 trên robot **không có** cảm biến khoảng cách (và không cảm biến vạch): R3 không chạy được, trang đứng đúng khoảng cách nhả Slot 3 theo vị trí rồi giữ R2; bóng xanh vẫn lên núi, không bóng cam nào lên núi |
-| `basecorner` | P0 | Đáy robot: chạy thẳng lên, hơi ép vào góc bậc dưới cùng của núi. Thân chữ nhật (cũ) bị ghì ở góc, gần như đứng yên; thân vát góc + váy + con lăn trượt khỏi góc rồi đi tiếp qua núi; nút cài đặt hiện thiết kế đang dùng |
+| `basecorner` | P0 | Đáy robot: chạy thẳng lên, hơi ép vào góc bậc dưới cùng của núi. Thân chữ nhật (cũ) bị ghì ở góc, gần như đứng yên; mọi đáy có váy (vát 40, vát 60, bát giác đều, tròn) trượt khỏi góc rồi đi tiếp qua núi; nút cài đặt hiện thiết kế đang dùng |
+| `basegap` | P0 | Đáy robot: xoay 45° chạy thẳng qua khe ≈ 330 mm giữa hai núi với từng kiểu đáy. Chữ nhật (396 mm) và vát 40 mm (344 mm) kẹt; vát 60 mm (322), bát giác đều (303), tròn (280) đi qua; chiều rộng lớn nhất khớp layout.md |
 | `dbg` | P1 | Kịch bản ngắn để thử bộ lái khi sửa `pilot.js` |
 
 Điểm in ra là điểm của **cả sân** theo cách trang mô phỏng tính (kể cả bóng do máy phát

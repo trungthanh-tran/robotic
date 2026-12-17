@@ -138,30 +138,37 @@ const V3 = (() => {
   // the robot, local frame: front at -z, as in the top view (front at -y); 280 mm square
   function buildRobot() {
     const g = new T.Group(); scene.add(g); robot.g = g;
-    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
-      const w = new T.Mesh(new T.CylinderGeometry(40, 40, 30, 20), mat('#22252c'));
-      w.rotation.z = Math.PI / 2; w.position.set(sx * (RH - 15), 40, sz * (RH - 50)); w.castShadow = true; g.add(w);
-    });
-    robot.body = box(RH * 2, 90, RH * 2, '#e53935', 0, 90, 0, g);
-    // underside design (Cài đặt trận, docs/layout.md section 6): corners cut at 45 deg, a low skirt (5-35 mm above the
-    // floor) all round, a free roller in each cut corner. The square body is the old one.
-    {
-      const c = 40, a = RH, b = RH - c, sh = new T.Shape();
-      [[b, -a], [a, -b], [a, b], [b, a], [-b, a], [-a, b], [-a, -b], [-b, -a]].forEach(([x, z], i) => i ? sh.lineTo(x, z) : sh.moveTo(x, z));
-      const bodyMat = new T.MeshLambertMaterial({ color: '#e53935' });
-      const oct = new T.Mesh(new T.ExtrudeGeometry(sh, { depth: 90, bevelEnabled: false }), bodyMat);
-      oct.rotation.x = Math.PI / 2; oct.position.y = 135; oct.castShadow = true; g.add(oct);
-      const skirtG = new T.Group(); g.add(skirtG);
-      const ring = new T.Shape(); [[b, -a], [a, -b], [a, b], [b, a], [-b, a], [-a, b], [-a, -b], [-b, -a]].forEach(([x, z], i) => i ? ring.lineTo(x, z) : ring.moveTo(x, z));
-      const hole = new T.Path(); [[b - 3, -a + 3], [a - 3, -b + 3], [a - 3, b - 3], [b - 3, a - 3], [-b + 3, a - 3], [-a + 3, b - 3], [-a + 3, -b + 3], [-b + 3, -a + 3]].forEach(([x, z], i) => i ? hole.lineTo(x, z) : hole.moveTo(x, z));
-      ring.holes.push(hole);
+    // underside designs (Cài đặt trận, docs/layout.md section 6): one group per design, the one in use shown. Square:
+    // the old body, wheels at the corners. Others: the body cut to the footprint (baseShape), a low skirt (5-35 mm above
+    // the floor) all round, a free roller in each cut corner, the wheels moved in to stay inside the skirt.
+    robot.bases = {};
+    const wheel = (x, z, grp) => { const w = new T.Mesh(new T.CylinderGeometry(40, 40, 30, 20), mat('#22252c'));
+      w.rotation.z = Math.PI / 2; w.position.set(x, 40, z); w.castShadow = true; grp.add(w); };
+    const outline = (P, k) => { const sh = new T.Path(); P.forEach(([x, z], i) => { const m = (RH - k) / RH; i ? sh.lineTo(x * m, z * m) : sh.moveTo(x * m, z * m); }); return sh; };
+    for (const kind of Object.keys(BASE_DESIGNS)) {
+      const grp = new T.Group(); g.add(grp); grp.visible = false;
+      const d = BASE_DESIGNS[kind], P = baseShape(kind);
+      if (kind === 'square') {
+        [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => wheel(sx * (RH - 15), sz * (RH - 50), grp));
+        robot.bases[kind] = { g: grp, body: box(RH * 2, 90, RH * 2, '#e53935', 0, 90, 0, grp) };
+        continue;
+      }
+      // the wheel's outer corner (x + 15, z + 40) must stay 8 mm inside the footprint: move the wheel in by ins
+      const inside = (x, z) => d.round ? Math.hypot(x, z) <= RH - 8 : (x <= RH - 8 && z <= RH - 8 && x + z <= 2 * RH - d.cut - 8 * Math.SQRT2);
+      let ins = 0; while (!inside(RH - ins, RH - 10 - ins) && ins < 80) ins++;
+      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => wheel(sx * (RH - 15 - ins), sz * (RH - 50 - ins), grp));
+      const sh = new T.Shape(); P.forEach(([x, z], i) => i ? sh.lineTo(x, z) : sh.moveTo(x, z));
+      const body = new T.Mesh(new T.ExtrudeGeometry(sh, { depth: 90, bevelEnabled: false }), new T.MeshLambertMaterial({ color: '#e53935' }));
+      body.rotation.x = Math.PI / 2; body.position.y = 135; body.castShadow = true; grp.add(body);
+      const ring = new T.Shape(); P.forEach(([x, z], i) => i ? ring.lineTo(x, z) : ring.moveTo(x, z));
+      ring.holes.push(outline(P, 3));
       const skirt = new T.Mesh(new T.ExtrudeGeometry(ring, { depth: 30, bevelEnabled: false }), mat('#3a3f4b'));
-      skirt.rotation.x = Math.PI / 2; skirt.position.y = 35; skirtG.add(skirt);
-      const k = (a + b) / 2 - 6;                                                // roller in the middle of each cut, standing 2 mm proud
-      [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(([sx, sz]) => rod([sx * k, 5, sz * k], [sx * k, 38, sz * k], 13, '#f6b81a', skirtG));
-      robot.octBody = oct; robot.skirt = skirtG; robot.squareBody = robot.body;
-      robot.body = oct;                                                          // the drag-and-drop glow uses the shape shown
+      skirt.rotation.x = Math.PI / 2; skirt.position.y = 35; grp.add(skirt);
+      if (d.cut) { const k = (2 * RH - d.cut) / 2 - 6;                          // roller in the middle of each cut, standing 2 mm proud
+        [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(([sx, sz]) => rod([sx * k, 5, sz * k], [sx * k, 38, sz * k], 13, '#f6b81a', grp)); }
+      robot.bases[kind] = { g: grp, body };
     }
+    robot.body = robot.bases[BASE_KIND].body;                                    // the drag-and-drop glow uses the shape shown
     box(RH * 2 - 44, 6, RH * 2 - 44, '#23262f', 0, 138, 0, g);
     robot.hopper = box(220, 80, 210, new T.MeshLambertMaterial({ color: '#b7c3e0', transparent: true, opacity: 0.28 }), 0, 180, 15, g);
     robot.roller = rod([-70, 30, -RH - 8], [70, 30, -RH - 8], 24, '#555a66', g);
@@ -362,7 +369,8 @@ const V3 = (() => {
     robot.armPivot.rotation.x = (r.armDeg - 90) * Math.PI / 180;
     robot.flag.visible = r.flag === 'robot';
     if (rampNow().key !== rampKey) buildChute();
-    { const ch = BASE_DESIGNS[BASE_KIND].cut > 0; robot.octBody.visible = robot.skirt.visible = ch; robot.squareBody.visible = !ch; robot.body = ch ? robot.octBody : robot.squareBody; }
+    for (const k in robot.bases) robot.bases[k].g.visible = k === BASE_KIND;
+    robot.body = robot.bases[BASE_KIND].body;
     // chute aim (HAS_CHUTE_TILT): a ring where a ball would land now, in the colour of the slot it would reach
     if (!robot.aimRing) {
       robot.aimRing = new T.Mesh(new T.RingGeometry(BR - 2, BR + 6, 32), new T.MeshBasicMaterial({ color: '#8b93a7', transparent: true, opacity: 0.9, side: T.DoubleSide, depthTest: false }));

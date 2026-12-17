@@ -369,7 +369,37 @@ module.exports = {
       const sq = run('square'), ch = run('chamfer');
       E.check('rectangular body: caught on the tier corner (made < 150 mm, stuck most of the time)', sq.y > 1180 - 150 && sq.snag > 60, JSON.stringify(sq));
       E.check('chamfered body with skirt and rollers: slides off the corner and drives on past it', ch.y < 817 - 210 - 140 && ch.snag < 5, JSON.stringify(ch));   // past the mountain's top edge (then it strafes on, as asked)
+      for (const kind of sim.base().kinds.filter(k => k !== 'square' && k !== 'chamfer')) {
+        const o = run(kind);
+        E.check(kind + ' with skirt: slides off the corner too', o.y < 817 - 210 - 140 && o.snag < 5, JSON.stringify(o));
+      }
+      sim.base('chamfer');
       E.check('the setting shows the design in use', document.querySelector('#setBase [data-v=chamfer]').getAttribute('aria-pressed') === 'true');
+    },
+  },
+  basegap: {
+    seed: 11, profile: 0,
+    run(E) {
+      E.tap('R1'); E.tap('R1');                         // first input at once; intake off again
+      const sim = window.__sim, R = () => E.st().robot;
+      // the gap between mountains 0 and 1 (x 1030..1360, about 330 mm): drive up through it turned 45 deg
+      function run(kind) {
+        sim.base(kind); E.wait(0.1);
+        sim.place(1195, 1260, 45); sim.clearBalls(1195, 817, 700);
+        E.stick(-0.6, 0.6, 0);                          // straight up the field (world -y) while turned 45 deg
+        for (let i = 0; i < 300; i++) E.tick();         // 6 s
+        E.stick(0, 0, 0); E.wait(0.6);
+        return { kind, y: Math.round(R().y), widest: Math.round(sim.base().widest) };
+      }
+      const res = sim.base().kinds.map(run);
+      E.note('turned 45 deg through the 330 mm gap: ' + JSON.stringify(res));
+      for (const r of res) {
+        if (r.widest > 330) E.check(r.kind + ' (widest ' + r.widest + ' mm): stuck at the gap when turned 45 deg', r.y > 950, JSON.stringify(r));
+        else E.check(r.kind + ' (widest ' + r.widest + ' mm): passes the gap at any heading', r.y < 500, JSON.stringify(r));
+      }
+      const w = Object.fromEntries(res.map(r => [r.kind, r.widest]));
+      E.check('widest at any heading as in docs/layout.md (396, 344, 322, 303, 280 mm)', Math.abs(w.square - 396) <= 1 && Math.abs(w.chamfer - 344) <= 1 && Math.abs(w.chamfer60 - 322) <= 1 && Math.abs(w.octagon - 303) <= 2 && Math.abs(w.round - 280) <= 1, JSON.stringify(w));
+      sim.base('chamfer');
     },
   },
   manual: {
