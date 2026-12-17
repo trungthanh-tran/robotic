@@ -49,6 +49,23 @@ Chúng em đã đo sân trên mô hình 3D được dẫn trong luật. Xin xác
 14. **Bóng:** đường kính, khối lượng, chất liệu (nhựa rỗng hay đặc), và có nảy nhiều không?
 15. **Máy thả bóng:** trong 10 giây chuẩn bị, bóng được thả ra thế nào? Xin cho biết bóng lăn ra theo hướng nào, nhanh hay chậm, thả một lần hay rải đều.
 
+16. **Kích thước bóng theo màu:** bóng cam và bóng xanh có cùng đường kính không? Nếu khác, xin cho biết đường kính từng loại.
+
+## E. Vòng hackathon (buổi tập huấn ngày 19/12/2026)
+
+Lịch tập huấn có phần mô phỏng mạch trên Tinkercad với Arduino Uno và phần mềm mô phỏng robot của Ban tổ chức.
+
+17. **Hình thức vòng hackathon:** đội nộp gì và chấm thế nào?
+    - a. Chỉ làm trên phần mềm mô phỏng (mạch trên Tinkercad, robot trên phần mềm mô phỏng)?
+    - b. Hay phải chạy robot thật trên sân?
+18. **Board:** vòng hackathon bắt buộc dùng Arduino Uno không? Đội có được dùng Arduino Mega hoặc ThingBot không? Vòng sau dùng board nào?
+19. **Luật và sân:** vòng hackathon dùng luật bản V4 và sân như mô hình 3D không, hay có sân, nhiệm vụ riêng?
+20. **Phần mềm mô phỏng của Ban tổ chức:**
+    - a. Robot trong phần mềm được lập trình bằng gì (khối lệnh, C++ Arduino, Python)?
+    - b. Đội có được tự đặt hình dạng và kích thước robot trong phần mềm không?
+    - c. Có bản cài đặt hoặc tài liệu để tập trước buổi tập huấn không?
+21. **Hình dạng đáy robot:** luật chỉ giới hạn kích thước 300 × 300 × 850 mm lúc xuất phát. Đội làm đáy vát góc hoặc tròn (vẫn nằm gọn trong 300 × 300 mm) có được không?
+
 Kính mong Ban tổ chức phản hồi. Nếu có câu đã được trả lời ở tài liệu khác, xin chỉ giúp chúng em tài liệu đó.
 
 Trân trọng,
