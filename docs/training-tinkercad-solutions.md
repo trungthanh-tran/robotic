@@ -362,6 +362,258 @@ void loop() {
 
 ---
 
+## Ví dụ hoàn chỉnh: từ bản bắt buộc đến bản mở rộng
+
+Đây là cách làm bài thi đúng chuẩn: **làm xong phần bắt buộc cho chạy được trước (ăn điểm chắc), còn giờ mới mở rộng để ăn thêm điểm.** Dưới đây lấy **Topic 1 – Trạm cảnh báo cháy rừng** làm mẫu.
+
+### Bước 1 — Bản bắt buộc (v1): phát hiện → báo động
+
+Chính là code ở [Topic 1](#topic-1--trạm-cảnh-báo-cháy-rừng-sớm): đọc nhiệt + ánh sáng, vượt ngưỡng thì bật LED đỏ + còi. **Chạy được `Start Simulation` là đã có điểm.** Đừng làm gì thêm cho tới khi bản này chạy ổn.
+
+### Bước 2 — Bản mở rộng (v2): 3 mức cảnh báo + tự mở van nước
+
+Thêm: LED xanh/vàng/đỏ cho 3 mức (an toàn / cảnh giác / cháy), và **servo mở van nước** khi cháy.
+
+**Thêm linh kiện:** LED xanh → chân 11, LED vàng → chân 12 (mỗi LED 220Ω); servo "van nước" → chân 9. (LED đỏ chuyển sang chân 13.)
+
+```cpp
+#include <Servo.h>
+const int PIN_TEMP = A0, PIN_LDR = A1;
+const int LED_OK = 11, LED_WARN = 12, LED_FIRE = 13;
+const int PIN_BUZZ = 8;
+Servo valve;
+
+void allLedsOff() {
+  digitalWrite(LED_OK, LOW);
+  digitalWrite(LED_WARN, LOW);
+  digitalWrite(LED_FIRE, LOW);
+}
+
+void setup() {
+  pinMode(LED_OK, OUTPUT);
+  pinMode(LED_WARN, OUTPUT);
+  pinMode(LED_FIRE, OUTPUT);
+  pinMode(PIN_BUZZ, OUTPUT);
+  valve.attach(9);
+  valve.write(0);                 // water valve closed
+  Serial.begin(9600);
+}
+
+void loop() {
+  float volt  = analogRead(PIN_TEMP) * 5.0 / 1023.0;
+  float tempC = (volt - 0.5) * 100.0;
+  int   light = analogRead(PIN_LDR);
+
+  allLedsOff();
+  if (tempC > 50 || light > 800) {          // level 2: FIRE
+    digitalWrite(LED_FIRE, HIGH);
+    tone(PIN_BUZZ, 2500);
+    valve.write(90);                        // open water valve
+  } else if (tempC > 40 || light > 600) {   // level 1: WARNING
+    digitalWrite(LED_WARN, HIGH);
+    noTone(PIN_BUZZ);
+    valve.write(0);
+  } else {                                  // level 0: SAFE
+    digitalWrite(LED_OK, HIGH);
+    noTone(PIN_BUZZ);
+    valve.write(0);
+  }
+  Serial.print("T="); Serial.print(tempC);
+  Serial.print(" L="); Serial.println(light);
+  delay(200);
+}
+```
+
+So với v1 chỉ thêm: 1 cấu trúc `if / else if / else` (3 mức) và vài dòng điều khiển servo — **ít rủi ro, thêm nhiều điểm**. Nếu còn giờ nữa thì thêm LCD hiện nhiệt độ (cần chân trống, dùng thư viện `LiquidCrystal`).
+
+### Công thức mở rộng (áp dụng cho MỌI đề)
+
+Khi xong phần bắt buộc, chọn 1–2 hướng dưới đây để nâng cấp. Mỗi hướng chỉ thêm vài dòng:
+
+| # | Hướng mở rộng | Kỹ thuật thêm vào | Hợp với topic nào |
+|---|---|---|---|
+| 1 | **Nhiều mức** thay vì bật/tắt | 1 cảm biến → nhiều ngưỡng → `if / else if / else` | 1, 2, 4 |
+| 2 | **Thêm cơ cấu chấp hành** (không chỉ báo mà "làm") | servo mở van / barrier, motor bơm/quạt | 1, 2, 3 |
+| 3 | **Kết hợp 2 cảm biến** cho chính xác | điều kiện `&&` (AND) hoặc `\|\|` (OR) | 5, 9 |
+| 4 | **Thêm hiển thị** | từ `Serial.print` → màn hình LCD 16×2 | mọi topic |
+| 5 | **Đếm / nhớ trạng thái** | biến đếm + biến `last` để bắt sự kiện mới | 5, 7, 8 |
+| 6 | **Cho người dùng chỉnh ngưỡng** | biến trở → `analogRead` làm ngưỡng động | 1, 2, 4 |
+| 7 | **Lọc nhiễu / giữ trạng thái** | giữ cảnh báo thêm vài giây, lấy trung bình nhiều lần đọc | 3, 5, 9 |
+
+**Khuôn mẫu các kỹ thuật trên:**
+
+```cpp
+// (1) Nhiều mức
+if      (v > 800) { /* mức cao  */ }
+else if (v > 500) { /* mức vừa  */ }
+else              { /* an toàn  */ }
+
+// (3) Kết hợp 2 cảm biến
+if (light > DARK && motion == HIGH) { /* tối VÀ có người */ }
+
+// (5) Đếm sự kiện mới (chỉ +1 mỗi lần chuyển trạng thái)
+if (state == HIGH && last == LOW) count++;
+last = state;
+
+// (6) Biến trở làm núm ngưỡng
+int threshold = analogRead(A1);          // vặn núm để đổi ngưỡng
+if (analogRead(A0) > threshold) { /* báo động */ }
+
+// (7) Giữ cảnh báo thêm 3 giây sau khi hết tín hiệu
+if (triggered) lastSeen = millis();
+bool active = (millis() - lastSeen < 3000);
+```
+
+> **Quy tắc an toàn khi mở rộng:** mỗi lần chỉ thêm **một** hướng, nhấn `Start Simulation` kiểm tra ngay rồi mới thêm hướng tiếp theo. Mở rộng làm hỏng bản đang chạy thì **xóa phần vừa thêm**, nộp bản chạy được — điểm phần bắt buộc quan trọng hơn.
+
+---
+
+## Điều chỉnh thông số lúc đang chạy (không cần Start lại)
+
+**Vấn đề:** ngưỡng để trong code (ví dụ `const int DRY = 400;`). Muốn đổi phải **Stop → sửa số → Start lại** — mỗi lần mất chục giây, thi 60 phút rất phí.
+
+**Cách sửa:** đưa thông số ra **linh kiện chỉnh được khi mô phỏng đang chạy**. Trong TinkerCAD, lúc `Start Simulation` bạn **vẫn tương tác được**: vặn biến trở, bấm nút, kéo thanh trượt cảm biến — giá trị đổi ngay, **không cần Start lại**.
+
+> **Chỉnh được lúc chạy:** biến trở (vặn núm), nút nhấn, công tắc gạt (slide switch), thanh trượt của cảm biến.
+> **KHÔNG đổi được lúc chạy:** số trong code (`const`), thuộc tính linh kiện (giá trị điện trở, màu LED) → bắt buộc Stop. Vì vậy mọi thông số cần dò nên đưa ra biến trở/nút.
+
+### Cách 1 — Biến trở làm "núm chỉnh ngưỡng" (hay dùng nhất)
+
+Thay con số cố định bằng `analogRead` của biến trở. Vừa chạy vừa vặn núm đến khi vừa ý, đọc số trên Serial Monitor.
+
+**Nối dây:** biến trở 3 chân: 2 chân ngoài → 5V và GND, chân giữa → **A1**. Cảm biến chính → **A0**.
+
+```cpp
+const int PIN_SENSOR = A0;   // sensor to watch (gas, light, soil...)
+const int PIN_POT    = A1;   // potentiometer = live threshold
+const int PIN_LED    = 13;
+const int PIN_BUZZ   = 8;
+
+void setup() {
+  pinMode(PIN_LED, OUTPUT);
+  pinMode(PIN_BUZZ, OUTPUT);
+  Serial.begin(9600);
+}
+
+void loop() {
+  int value     = analogRead(PIN_SENSOR);
+  int threshold = analogRead(PIN_POT);   // turn the knob -> changes live, no restart
+  if (value > threshold) {
+    digitalWrite(PIN_LED, HIGH);
+    tone(PIN_BUZZ, 2500);
+  } else {
+    digitalWrite(PIN_LED, LOW);
+    noTone(PIN_BUZZ);
+  }
+  Serial.print("value=");     Serial.print(value);
+  Serial.print(" threshold="); Serial.println(threshold);
+  delay(200);
+}
+```
+
+### Cách 2 — Hai nút nhấn Tăng/Giảm ngưỡng theo bước
+
+Cho ngưỡng là một **biến** (không phải `const`), 2 nút cộng/trừ 50 mỗi lần bấm. Chỉnh chính xác hơn núm vặn.
+
+**Nối dây:** nút UP → chân 3, nút DOWN → chân 4 (mỗi nút kèm điện trở kéo xuống 10kΩ về GND). Cảm biến → A0.
+
+```cpp
+const int BTN_UP = 3, BTN_DN = 4, PIN_SENSOR = A0, PIN_LED = 13;
+int threshold = 500;         // a variable, so it can change while running
+int lastUp = LOW, lastDn = LOW;
+
+void setup() {
+  pinMode(BTN_UP, INPUT);
+  pinMode(BTN_DN, INPUT);
+  pinMode(PIN_LED, OUTPUT);
+  Serial.begin(9600);
+}
+
+void loop() {
+  int up = digitalRead(BTN_UP);
+  int dn = digitalRead(BTN_DN);
+  if (up == HIGH && lastUp == LOW) threshold += 50;   // +50 once per press
+  if (dn == HIGH && lastDn == LOW) threshold -= 50;   // -50 once per press
+  lastUp = up;
+  lastDn = dn;
+
+  int value = analogRead(PIN_SENSOR);
+  if (value > threshold) digitalWrite(PIN_LED, HIGH);
+  else                   digitalWrite(PIN_LED, LOW);
+
+  Serial.print("threshold="); Serial.println(threshold);
+  delay(50);
+}
+```
+
+### Cách 3 — Nút đổi chế độ (mode) lúc đang chạy
+
+Dùng 1 nút để đổi qua lại các chế độ (ví dụ: tắt / tự động / báo động liên tục) mà không cần Start lại.
+
+```cpp
+const int BTN_MODE = 3, PIN_LED = 13;
+int mode = 0, lastBtn = LOW;
+
+void setup() {
+  pinMode(BTN_MODE, INPUT);
+  pinMode(PIN_LED, OUTPUT);
+  Serial.begin(9600);
+}
+
+void loop() {
+  int btn = digitalRead(BTN_MODE);
+  if (btn == HIGH && lastBtn == LOW) mode = (mode + 1) % 3;  // cycle 0 -> 1 -> 2 -> 0
+  lastBtn = btn;
+
+  if (mode == 0) digitalWrite(PIN_LED, LOW);        // off
+  else if (mode == 1) digitalWrite(PIN_LED, HIGH);  // on
+  else { digitalWrite(PIN_LED, HIGH); delay(100); digitalWrite(PIN_LED, LOW); delay(100); } // blink
+
+  Serial.print("mode="); Serial.println(mode);
+}
+```
+
+### Cách 4 — Dãy LED hiển thị mức thông số hiện tại
+
+Để **thấy ngay** ngưỡng (hoặc giá trị cảm biến) đang ở mức nào mà không cần nhìn Serial Monitor: dùng một **dãy LED làm thanh mức (level bar)** — giá trị càng cao thì càng nhiều LED sáng. Vừa vặn biến trở vừa thấy số LED tăng/giảm.
+
+**Nối dây:** 4 LED trên breadboard nối chân **10, 11, 12, 13** (mỗi LED qua 220Ω), Cathode chung về GND. Biến trở chân giữa → **A1**.
+
+```cpp
+const int BAR[] = {10, 11, 12, 13};   // 4 LEDs used as a level bar
+const int N = 4;
+const int PIN_POT = A1;
+
+void setup() {
+  for (int i = 0; i < N; i++) pinMode(BAR[i], OUTPUT);
+  Serial.begin(9600);
+}
+
+void loop() {
+  int threshold = analogRead(PIN_POT);          // 0..1023, turn the knob
+  int level = map(threshold, 0, 1023, 0, N);    // how many LEDs to light (0..4)
+  for (int i = 0; i < N; i++) {
+    if (i < level) digitalWrite(BAR[i], HIGH);
+    else           digitalWrite(BAR[i], LOW);
+  }
+  Serial.println(threshold);
+  delay(100);
+}
+```
+
+**Ghép với Cách 1:** cho dãy LED hiện **ngưỡng** đang chỉnh, còn LED đỏ + còi vẫn báo động theo cảm biến — vừa chỉnh vừa thấy mức, không cần Start lại.
+
+**Gọn hơn bằng 1 LED (PWM):** nếu thiếu chân, dùng **một LED ở chân PWM (`~`)**, sáng mờ → tỏ theo mức:
+
+```cpp
+int level = analogRead(A1);                 // 0..1023
+analogWrite(9, map(level, 0, 1023, 0, 255)); // one LED: brighter = higher value
+```
+
+> **Mẹo trình diễn trước giám khảo:** đưa ngưỡng ra biến trở rồi vặn cho báo động bật/tắt ngay tại chỗ — chứng minh sản phẩm "điều chỉnh được", không phải số cứng. Công tắc gạt (slide switch) nối vào 1 chân Digital cũng là công tắc bật/tắt chế độ rất trực quan.
+
+---
+
 ## Phụ lục: Thư viện cảm biến TinkerCAD (tra nhanh khi gặp đề lạ)
 
 Mỗi cảm biến dưới đây đều có sẵn trong thư viện TinkerCAD Circuits. Khi gặp đề bất ngờ, chọn cảm biến hợp bối cảnh rồi ghép với kỹ năng đã học. **Quy tắc vàng:** cảm biến trả về **số (Analog 0–1023)** thì đọc bằng `analogRead`, trả về **bật/tắt (Digital 0/1)** thì đọc bằng `digitalRead`.
