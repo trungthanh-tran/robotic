@@ -727,6 +727,71 @@ void loop() {
 
 ---
 
+## Làm ý tưởng poster giới thiệu sản phẩm (Task 1)
+
+Poster là sản phẩm **bắt buộc** nộp cùng mạch. Theo thể lệ: **khổ A3 dọc, xuất PDF hoặc PNG**, tên file `[Số hiệu đội]_[Tên đội]_Poster`, làm trên **Laptop 2** (không đăng nhập TinkerCAD). Vì có 2 laptop → **1 bạn làm mạch, 1 bạn làm poster song song** ngay từ phút đầu, đừng để cuối giờ mới làm.
+
+### Dựng canvas A3 dọc
+
+Dùng công cụ thiết kế canvas quen thuộc (Canva, Google Slides, PowerPoint...). Đặt đúng khổ:
+
+- **Canva:** `Create a design → Custom size → 29.7 × 42 cm` (hoặc gõ A3, chọn hướng **Portrait/Dọc**).
+- **Google Slides / PowerPoint:** `File → Page setup / Thiết lập trang → Custom`, nhập **29.7 cm (rộng) × 42 cm (cao)**.
+- Xuất cuối: **Download → PDF** (nét chữ sắc) hoặc **PNG** (độ phân giải cao).
+
+### Bố cục gợi ý (đọc được từ xa, ít chữ nhiều hình)
+
+```
+┌─────────────────────────────────────┐
+│  TÊN SẢN PHẨM (chữ lớn nhất)         │  ← 1 dòng tagline ngắn
+│  Số hiệu đội · Tên đội               │
+├──────────────────┬──────────────────┤
+│  VẤN ĐỀ / BỐI    │  GIẢI PHÁP        │
+│  CẢNH (1 hình +  │  (ý tưởng của     │
+│  2–3 dòng)       │  đội, 2–3 dòng)   │
+├──────────────────┴──────────────────┤
+│  CÁCH HOẠT ĐỘNG  (sơ đồ khối)        │
+│   Cảm biến → Arduino → Cơ cấu/Báo    │
+│  + ẢNH MẠCH chụp từ TinkerCAD        │
+├──────────────────┬──────────────────┤
+│  TÍNH NĂNG NỔI   │  ỨNG DỤNG THỰC    │
+│  BẬT (gạch đầu   │  TẾ (1 hình minh  │
+│  dòng)           │  họa)             │
+└──────────────────┴──────────────────┘
+```
+
+### 6 khối nội dung nên có
+
+1. **Tên sản phẩm + đội:** tên gợi đúng chức năng, kèm số hiệu + tên đội (khớp với cú pháp đặt tên thiết kế TinkerCAD).
+2. **Vấn đề / bối cảnh:** tóm tắt đề bài BTC đưa, 2–3 dòng — cho thấy đội **hiểu đề**.
+3. **Giải pháp / ý tưởng:** sản phẩm giải quyết vấn đề ra sao (điểm ăn ý tưởng).
+4. **Cách hoạt động:** **sơ đồ khối** đơn giản `Cảm biến → Arduino → Cơ cấu chấp hành / Báo động` + nêu dùng cảm biến gì, xử lý thế nào.
+5. **Tính năng nổi bật:** gạch đầu dòng các điểm mạnh (ví dụ: 3 mức cảnh báo, tự mở van, chỉnh ngưỡng bằng biến trở...).
+6. **Ứng dụng thực tế:** hình minh họa đặt sản phẩm vào bối cảnh chủ đề (rừng, trạm quan trắc...).
+
+### Lấy ảnh mạch từ TinkerCAD đưa vào poster
+
+- Trong dự án Circuits, nhấn **Send To** (góc trên bên phải) để **xuất ảnh sơ đồ mạch**; hoặc chụp màn hình vùng Canvas.
+- Có thể xuất thêm **sơ đồ nguyên lý (Schematic)** cho đẹp và chuyên nghiệp hơn ảnh lắp ráp.
+- Đưa ảnh vào poster ở khối "Cách hoạt động", chú thích ngắn các chân/cảm biến chính.
+
+### Mẹo thiết kế nhanh (hợp chủ đề "Thanh Hỏa")
+
+- **Màu:** tông cam/đỏ (lửa) + xanh lá/xanh dương (sinh thái, phục hồi) → bắt chủ đề ngay từ cái nhìn đầu.
+- **Chữ:** tiêu đề ≥ 60pt, nội dung ≥ 24pt; mỗi khối tối đa ~3 dòng. Ưu tiên **icon + sơ đồ** thay cho đoạn văn.
+- **Tagline mẫu:** "Phát hiện cháy sớm — Giữ rừng xanh", "Tưới đúng lúc — Rừng hồi sinh".
+- Dùng icon miễn phí có sẵn trong công cụ; **không chép logo/ảnh có bản quyền** và **không ghi tên/logo giải** lên poster — tập trung vào sản phẩm.
+
+### Checklist trước khi nộp poster
+
+- [ ] Khổ **A3 dọc**, xuất **PDF hoặc PNG**.
+- [ ] Tên file đúng: `[Số hiệu đội]_[Tên đội]_Poster`.
+- [ ] Có đủ 6 khối, **có ảnh mạch** từ TinkerCAD.
+- [ ] Chữ đọc được khi thu nhỏ còn 30% (test đọc từ xa).
+- [ ] Tên sản phẩm trên poster **khớp** với tên thiết kế đã lưu trên TinkerCAD.
+
+---
+
 ## Ghi chú cho HLV
 
 - Dạy theo thứ tự 6 kỹ năng (Blink → 3 LED → nút nhấn → PIR → siêu âm → Analog). Mỗi topic ở trên chỉ là **ghép các kỹ năng đó lại**.
