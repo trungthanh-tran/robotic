@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "TinkerCAD Capture",
+  "version": "1.0.0",
+  "description": "Mo cac design TinkerCAD va chup anh canvas, co che do loop nhieu design.",
+  "permissions": ["tabs", "activeTab", "scripting", "downloads", "storage"],
+  "host_permissions": [
+    "https://www.tinkercad.com/*",
+    "https://tinkercad.com/*"
+  ],
+  "action": { "default_popup": "popup.html", "default_title": "TinkerCAD Capture" },
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://www.tinkercad.com/*", "https://tinkercad.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "commands": {
+    "capture": {
+      "suggested_key": { "default": "Ctrl+Shift+S" },
+      "description": "Chup mach TinkerCAD dang mo"
+    }
+  }
+}

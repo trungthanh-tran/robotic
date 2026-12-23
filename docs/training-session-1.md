@@ -240,3 +240,4 @@ Tổng hợp các lỗi hay gặp nhất khi HS tự lắp, kèm cách dò nhanh
 - Áp dụng **I do → We do → You do**: HLV làm mẫu → làm cùng → học sinh tự làm.
 - **Checklist trước khi bấm Start Simulation** (dán lên bảng): ① có GND chung? ② LED có điện trở? ③ đúng cột breadboard? ④ đúng chân trong code? ⑤ nút cưỡi rãnh giữa + dùng 2 chân chéo? ⑥ mạch nút khớp kiểu code (5V↔`INPUT`+`==HIGH`, GND↔`INPUT_PULLUP`+`==LOW`)? ⑦ đã đặt tên đúng cú pháp?
 - Buổi 2 mới sang **F3Sim + tay cầm** (Task 2) — buổi 1 dồn hết cho nền tảng Task 1.
+- Nối tiếp nền tảng này: [Bài 4 — Cảm biến & dự án cảnh báo cháy rừng](training-sensors-fire-alarm.md) (analogRead, LDR, nhiệt độ, hệ 3 mức đèn + còi + servo).
