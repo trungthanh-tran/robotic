@@ -14,8 +14,14 @@ Cmd decodePad(const Pad& p, uint16_t prevHeld, bool climb) {
   uint16_t h = p.held, pr = h & ~prevHeld;   // held now / pressed this tick
   Cmd c = {};
   c.vx = deadzone(p.ly);
+#if HAS_MECANUM
   c.vy = deadzone(p.lx);
   c.w  = deadzone(p.rx);
+#else
+  c.vy = 0;                                  // plain wheels cannot drive sideways:
+  c.w  = deadzone(p.rx);                     // left stick X turns too (one-stick driving),
+  if (c.w == 0) c.w = deadzone(p.lx);        // the right stick wins when both are used
+#endif
   c.precision = h & B_L1;
   bool both = (h & B_L2) && (h & B_R2);
   c.climbToggle = both && (pr & (B_L2 | B_R2));

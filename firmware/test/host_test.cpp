@@ -151,8 +151,22 @@ int main() {
   puts("drive: forward and strafe");
   run(pad(0, 1), 1000);
   for (int i = 0; i < 4; i++) CHECK(motor[i] > 0.9f);
+#if HAS_MECANUM
   run(pad(1, 0), 1000);                              // strafe right
   CHECK(motor[M_FL] > 0.9f && motor[M_FR] < -0.9f && motor[M_RL] < -0.9f && motor[M_RR] > 0.9f);
+#else
+  puts("drive: plain wheels (HAS_MECANUM 0): left stick X turns, no sideways drive");
+  run(pad(1, 0), 1000);                              // left stick right: turn clockwise on the spot
+  CHECK(motor[M_FL] > 0.9f && motor[M_RL] > 0.9f && motor[M_FR] < -0.9f && motor[M_RR] < -0.9f);
+  run(pad(0, 0, 1), 1000);                           // right stick X: the same turn
+  CHECK(motor[M_FL] > 0.9f && motor[M_RL] > 0.9f && motor[M_FR] < -0.9f && motor[M_RR] < -0.9f);
+  run(pad(1, 0, -1), 1000);                          // both sticks: the right stick wins
+  CHECK(motor[M_FL] < -0.9f && motor[M_RL] < -0.9f && motor[M_FR] > 0.9f && motor[M_RR] > 0.9f);
+  run(pad(0, 1, 0.5f), 1000);                        // forward and turning: each side as one
+  CHECK(fabsf(motor[M_FL] - motor[M_RL]) < 0.01f && fabsf(motor[M_FR] - motor[M_RR]) < 0.01f && motor[M_FL] > motor[M_FR]);
+  logClear(); tap(B_L3);                             // field-oriented drive needs sideways drive
+  CHECK(logHas("field-oriented drive: plain wheels"));
+#endif
   run(pad(0, 1, 0, B_L1), 1000);                     // precision
   CHECK(fabsf(motor[M_FL] - cfg::PRECISION) < 0.05f);
   run(pad(0.05f, 0.05f), 1500);                      // inside deadzone

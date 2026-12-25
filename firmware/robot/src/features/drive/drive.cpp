@@ -19,8 +19,13 @@ void update(const Cmd& c, const Tick& tk) {
   float s = (c.precision ? cfg::PRECISION : 1.0f) * pf.speed;
   if (armDeg < cfg::ARM_LOWERED && s > cfg::ARM_DOWN_CAP) s = cfg::ARM_DOWN_CAP;
   float vx = c.vx * s, vy = c.vy * s, w = c.w * s;
-  // X-pattern mecanum: FL, FR, RL, RR
+  // FL, FR, RL, RR. X-pattern mecanum; plain wheels (skid steer): each side as one, no sideways drive
+#if HAS_MECANUM
   float t[4] = { vx + vy + w, vx - vy - w, vx - vy + w, vx + vy - w };
+#else
+  (void)vy;
+  float t[4] = { vx + w, vx - w, vx + w, vx - w };
+#endif
   float m = 1;
   for (float v : t) if (fabsf(v) > m) m = fabsf(v);
   float a = 1 - expf(-dt / pf.rampTau);

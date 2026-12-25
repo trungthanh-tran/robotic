@@ -28,6 +28,9 @@
 #ifndef HAS_COLOUR_SENSOR
 #define HAS_COLOUR_SENSOR 1   // TCS34725 at the intake throat (I2C)
 #endif
+#ifndef HAS_MECANUM
+#define HAS_MECANUM       1   // 4 mecanum wheels (drives sideways); 0 = 4 plain driven wheels, skid steer (no sideways drive)
+#endif
 #ifndef HAS_HOOK_SWITCH
 #define HAS_HOOK_SWITCH   1   // microswitch inside the climb hook
 #endif
@@ -77,7 +80,7 @@ constexpr uint16_t LOOP_MS        = 20;    // 50 Hz control loop
 constexpr uint16_t PAD_TIMEOUT_MS = 100;   // no PS2 packet -> stop everything
 constexpr uint16_t SOFT_START_MS  = 300;   // outputs held off after power-up
 
-// ---- Drive (mecanum, X pattern) --------------------------------------------
+// ---- Drive (mecanum X pattern, or plain wheels with HAS_MECANUM 0) ----------
 constexpr float DEADZONE     = 0.08f;
 constexpr float RAMP_TAU_S   = 0.20f;  // first-order ramp on wheel power
 constexpr float PRECISION    = 0.30f;  // L1 held

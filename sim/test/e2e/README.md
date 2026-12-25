@@ -48,6 +48,7 @@ cuối, kèm file JSON chi tiết từng trận) và không sửa gì trong repo
 | `autogreen_nosensor` | P2 | **Tự chơi** P2 trên robot **không có** cảm biến khoảng cách (và không cảm biến vạch): R3 không chạy được, trang đứng đúng khoảng cách nhả Slot 3 theo vị trí rồi giữ R2; bóng xanh vẫn lên núi, không bóng cam nào lên núi |
 | `basecorner` | P0 | Đáy robot: chạy thẳng lên, hơi ép vào góc bậc dưới cùng của núi. Thân chữ nhật (cũ) bị ghì ở góc, gần như đứng yên; mọi đáy có váy (vát 40, vát 60, bát giác đều, tròn) trượt khỏi góc rồi đi tiếp qua núi; nút cài đặt hiện thiết kế đang dùng |
 | `basegap` | P0 | Đáy robot: xoay 45° chạy thẳng qua khe hẹp nhất (316 mm, giữa hai núi phía dưới) với từng kiểu đáy. Rộng khi chéo 45°: chữ nhật 396 và vát 40 mm 339 kẹt; vát 60 mm 311, bát giác đều 280, tròn 280 đi qua; chiều rộng lớn nhất khớp layout.md |
+| `plainwheels` | P0 | 4 bánh thường (`HAS_MECANUM` false, chương trình được sửa trong trang): cần trái ngang xoay robot tại chỗ (không đi ngang), cần trái dọc chạy theo hướng robot, L3 báo không có lái theo sân, robot 3D không có con lăn mecanum |
 | `dbg` | P1 | Kịch bản ngắn để thử bộ lái khi sửa `pilot.js` |
 
 Điểm in ra là điểm của **cả sân** theo cách trang mô phỏng tính (kể cả bóng do máy phát

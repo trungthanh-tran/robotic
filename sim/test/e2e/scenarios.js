@@ -407,6 +407,24 @@ module.exports = {
       sim.base('chamfer60');
     },
   },
+  // Plain wheels (HAS_MECANUM false, 4 driven rubber tyres, skid steer): left stick X turns the robot on the spot
+  // instead of moving it sideways, the left stick Y drives along the heading, and the 3D robot has no rollers.
+  plainwheels: {
+    seed: 11, profile: 0, patch: [['HAS_MECANUM: true,', 'HAS_MECANUM: false,']],
+    run(E) {
+      E.tap('R1'); E.tap('R1');                         // first input at once; intake off again
+      const sim = window.__sim, R = () => E.st().robot;
+      sim.place(1190, 1195, 0); sim.clearBalls(1190, 1195, 500); E.wait(0.3);
+      let a = R(); E.stick(0.8, 0, 0); E.wait(1); E.stick(0, 0, 0); E.wait(0.5);
+      let b = R(), dh = Math.abs(((b.h - a.h + 540) % 360) - 180), moved = Math.hypot(b.x - a.x, b.y - a.y);
+      E.check('left stick X: turns on the spot, no sideways drive', dh > 60 && moved < 30, JSON.stringify({ dh: Math.round(dh), moved: Math.round(moved) }));
+      a = R(); E.stick(0, 0.6, 0); E.wait(1); E.stick(0, 0, 0); E.wait(0.5); b = R();
+      const hr = a.h * Math.PI / 180, fwdMm = (b.x - a.x) * Math.sin(hr) - (b.y - a.y) * Math.cos(hr), side = Math.abs((b.x - a.x) * Math.cos(hr) + (b.y - a.y) * Math.sin(hr));
+      E.check('left stick Y: drives along the heading', fwdMm > 100 && side < 15, JSON.stringify({ fwd: Math.round(fwdMm), side: Math.round(side) }));
+      E.check('L3 (field-oriented drive) refused with plain wheels', (E.tap('L3'), E.logs().some(l => l.indexOf('field-oriented drive: plain wheels') >= 0)));
+      if (sim.view3d().state === 'ok') E.check('3D robot: plain tyres (no mecanum rollers)', !sim.view3d().parts.includes('HAS_MECANUM'), JSON.stringify(sim.view3d().parts));
+    },
+  },
   manual: {
     seed: 3, profile: 3, patch: [['HAS_LIFT_LIMIT: true', 'HAS_LIFT_LIMIT: false']],
     run(E) {
@@ -481,8 +499,8 @@ module.exports = {
         d = drag(k, $('partList').getBoundingClientRect().left + 40, $('partList').getBoundingClientRect().top + 40);
         E.check('drop back on the list: nothing changes', !on(k), JSON.stringify(d));
         document.querySelector('#partPresets [data-p=all]').click(); E.wait(0.3);
-        E.check('every part on: all 14 drawn on the 3D robot', sim.view3d().parts.length === 14, JSON.stringify(sim.view3d().parts));
-        E.check('match tab summary counts the parts', /14\/14 linh kiện/.test($('matchSet').textContent), $('matchSet').textContent);
+        E.check('every part on: all 15 drawn on the 3D robot', sim.view3d().parts.length === 15, JSON.stringify(sim.view3d().parts));
+        E.check('match tab summary counts the parts', /15\/15 linh kiện/.test($('matchSet').textContent), $('matchSet').textContent);
       } else E.note('KNOWN no WebGL: 3D drop not tested');
       E.click('t-match'); E.wait(0.2);
       E.check('no drag left over', !$('partGhost'));

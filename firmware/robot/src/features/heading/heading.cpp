@@ -16,7 +16,7 @@ static float wrap180(float d) {
 static float readDeg() { return HAS_IMU ? hal_headingDeg() : NAN; }
 
 void reset(const cfg::Profile&) {
-  fieldOn = cfg::FIELD_ORIENTED_AT_START;
+  fieldOn = cfg::FIELD_ORIENTED_AT_START && HAS_MECANUM;   // plain wheels: never (cannot drive sideways)
   lost = hold = haveLast = false;
   zeroPending = true;                        // re-zero at the first driver input (match start)
   float d = readDeg();
@@ -36,6 +36,10 @@ bool  holding() { return hold; }
 float relDeg() { return rel; }
 
 void assist(Cmd& c, const Tick& t) {
+  if (!HAS_MECANUM && c.fieldToggle) {                   // plain wheels cannot drive sideways: no field-oriented drive
+    hal_log("field-oriented drive: plain wheels (HAS_MECANUM 0)");
+    c.fieldToggle = false;
+  }
   float d = readDeg();
   if (d != d) {                                          // no IMU, or it stopped answering
     if (imuOk && !lost) { lost = true; hal_log("IMU lost: robot-oriented drive, heading hold off"); }

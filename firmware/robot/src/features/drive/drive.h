@@ -1,4 +1,4 @@
-// features/drive - mecanum drive with deadzone, ramp, precision mode,
+// features/drive - mecanum drive (or plain wheels, skid steer: HAS_MECANUM 0) with deadzone, ramp, precision mode,
 // speed cap while the arm is lowered, and a lockout while hanging.
 #pragma once
 #include "../../core/feature.h"

@@ -150,12 +150,12 @@ const V3 = (() => {
     // underside designs (Cài đặt trận, docs/layout.md section 6): one group per design, the one in use shown. Square:
     // the old body, wheels at the corners. Others: the body cut to the footprint (baseShape), a low skirt (5-35 mm above
     // the floor) all round, a free roller in each cut corner, the wheels moved in to stay inside the skirt.
-    robot.bases = {};
-    const wheel = (x, z, grp) => { const w = new T.Mesh(new T.CylinderGeometry(40, 40, 30, 20), mat('#22252c'));
+    robot.bases = {}; robot.wheelAt = {};                                         // wheel centres per design (mecanum rollers, buildParts)
+    const wheel = (x, z, grp) => { (robot.wheelAt[grp.userData.kind] = robot.wheelAt[grp.userData.kind] || []).push([x, z]); const w = new T.Mesh(new T.CylinderGeometry(40, 40, 30, 20), mat('#22252c'));
       w.rotation.z = Math.PI / 2; w.position.set(x, 40, z); w.castShadow = true; grp.add(w); };
     const outline = (P, k) => { const sh = new T.Path(); P.forEach(([x, z], i) => { const m = (RH - k) / RH; i ? sh.lineTo(x * m, z * m) : sh.moveTo(x * m, z * m); }); return sh; };
     for (const kind of Object.keys(BASE_DESIGNS)) {
-      const grp = new T.Group(); g.add(grp); grp.visible = false;
+      const grp = new T.Group(); g.add(grp); grp.visible = false; grp.userData.kind = kind;
       const d = BASE_DESIGNS[kind], P = baseShape(kind);
       if (kind === 'square') {
         [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => wheel(sx * (RH - 15), sz * (RH - 50), grp));
@@ -205,6 +205,20 @@ const V3 = (() => {
       box(30, 6, 30, PCB.blue, 0, 270, -RH + 40, p);
       rod([0, 267, -RH + 40], [0, 252, -RH + 40], 9, PCB.black, p);
       const led = new T.Mesh(new T.SphereGeometry(3, 8, 6), mat('#ffffff', { emissive: '#ffffff' })); led.position.set(8, 267, -RH + 32); p.add(led);
+    });
+    // mecanum wheels (HAS_MECANUM): rollers across the tread at 45 deg, in an X seen from above. Off: plain rubber tyres
+    part('HAS_MECANUM', p => {
+      robot.mecanum = {};
+      for (const kind in robot.wheelAt) {
+        const sub = new T.Group(); p.add(sub); robot.mecanum[kind] = sub;
+        for (const [x, z] of robot.wheelAt[kind]) {
+          const s = Math.sign(x) * Math.sign(z);                                  // X pattern: front-left and rear-right parallel
+          for (let i = 0; i < 8; i++) {
+            const a = i * Math.PI / 4, y = 40 + 41 * Math.cos(a), zz = z + 41 * Math.sin(a), ty = -Math.sin(a) * 11 * s, tz = Math.cos(a) * 11 * s;
+            rod([x - 13, y - ty, zz - tz], [x + 13, y + ty, zz + tz], 3.5, '#b8bdc8', sub);
+          }
+        }
+      }
     });
     // hook switch: in the bottom of the hook (closes when the bar sits in it)
     part('HAS_HOOK_SWITCH', p => { box(18, 10, 22, PCB.black, 0, MAST_H - 6, -22, p); box(4, 8, 12, '#e53935', 0, MAST_H + 2, -22, p); });
@@ -379,6 +393,7 @@ const V3 = (() => {
     robot.flag.visible = r.flag === 'robot';
     if (rampNow().key !== rampKey) buildChute();
     for (const k in robot.bases) robot.bases[k].g.visible = k === BASE_KIND;
+    if (robot.mecanum) for (const k in robot.mecanum) robot.mecanum[k].visible = k === BASE_KIND;
     robot.body = robot.bases[BASE_KIND].body;
     // chute aim (HAS_CHUTE_TILT): a ring where a ball would land now, in the colour of the slot it would reach
     if (!robot.aimRing) {

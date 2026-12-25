@@ -52,6 +52,17 @@ check(st().profile === 1, 'profile 1'); run(pad(0,0,0,B.START), 40); run(pad(0,0
 console.log('drive');
 run(pad(0, 1), 1000); check(motor.every(m => m > 0.9), 'forward');
 run(pad(1, 0), 1000); check(motor[0] > .9 && motor[1] < -.9 && motor[2] < -.9 && motor[3] > .9, 'strafe');
+console.log('drive: plain wheels (HAS_MECANUM false)');
+{
+  fw.cfg.HAS_MECANUM = false;
+  run(pad(1, 0), 1000); check(motor[0] > .9 && motor[2] > .9 && motor[1] < -.9 && motor[3] < -.9, 'plain wheels: left stick X turns clockwise on the spot');
+  run(pad(0, 0, 1), 1000); check(motor[0] > .9 && motor[2] > .9 && motor[1] < -.9 && motor[3] < -.9, 'plain wheels: right stick X, the same turn');
+  run(pad(1, 0, -1), 1000); check(motor[0] < -.9 && motor[2] < -.9 && motor[1] > .9 && motor[3] > .9, 'plain wheels: both sticks, the right stick wins');
+  run(pad(0, 1, 0.5), 1000); check(Math.abs(motor[0] - motor[2]) < .01 && Math.abs(motor[1] - motor[3]) < .01 && motor[0] > motor[1], 'plain wheels: forward and turning, each side as one');
+  logs = []; run(pad(0, 0, 0, B.L3), 40); run(pad(), 40);
+  check(logs.some(l => l.includes('field-oriented drive: plain wheels')), 'plain wheels: no field-oriented drive (L3 says why)');
+  fw.cfg.HAS_MECANUM = true; run(pad(), 500);
+}
 console.log('failsafe');
 run(pad(0, 1), 200, false); check(motor.every(m => m === 0) && st().failsafe, 'failsafe'); run(pad(), 100);
 console.log('chute aim (HAS_CHUTE_TILT)');

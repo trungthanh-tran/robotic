@@ -32,6 +32,7 @@ Kích thước dưới đây là đề xuất, hãy đo lại trên linh kiện 
 | Linh kiện | Vị trí | Lý do |
 |---|---|---|
 | 4 động cơ TT + bánh mecanum 65 mm | 4 góc, bánh lắp theo **hình X** khi nhìn từ trên (con lăn bánh trước-trái và sau-phải song song) | Đúng công thức trộn trong code. Sai hình X thì robot không chạy ngang được. |
+| Hoặc: 4 động cơ TT + 4 bánh thường (`HAS_MECANUM 0`) | Như trên, mỗi góc một bánh lốp cao su, cả 4 bánh đều có động cơ (như robot trong video mô phỏng luật). Thứ tự dây giữ nguyên: FL, FR, RL, RR | Rẻ, bám sàn tốt, khó bị đẩy ngang, đi qua mép bậc dễ hơn mecanum. Đổi lại: không đi ngang được, xoay tại chỗ làm lốp trượt ngang (tốn pin, xoay chậm hơn trên thảm). Muốn xoay dễ thì để vệt bánh (trái-phải) rộng hơn chiều dài cơ sở (trước-sau). |
 | Roller hút (S2) | Ngang đầu robot, cách sàn bằng ~ 1/2 đường kính bóng (≈ 20 mm) | Kẹp bóng Ø40 vào cổ hút. Roller bọc cao su/ống silicon. |
 | Cổ hút + cảm biến màu | Ngay sau roller, chính giữa, rộng vừa **một** bóng (≈ 44 mm) | Mọi bóng vào và ra đều đi qua cảm biến: lọc khi hút và chọn màu khi nhả. Cảm biến cách bóng 5–10 mm, có ống che sáng màu đen. |
 | Cổng phễu (S3) | Giữa phễu và cổ hút | Đóng: bóng ở yên trong phễu. Mở + roller quay ngược: từng bóng lăn xuống cảm biến rồi ra ngoài. |

@@ -27,6 +27,7 @@ Robot tự xử lý được gì, báo lỗi ở đâu, và đội phải làm g
 | `IMU back` | IMU chạy lại và người lái đã bấm D-pad → | — |
 | `field-oriented drive ON` / `OFF` | Bấm L3 | — |
 | `heading zero: robot faces forward` | Bấm D-pad →: hướng hiện tại là "phía trước" | — |
+| `field-oriented drive: plain wheels (HAS_MECANUM 0)` | Bấm L3 trên robot bánh thường: không đi ngang được nên không có lái theo sân | Bỏ qua. Lái theo robot như bình thường. |
 | `field-oriented drive: no IMU (HAS_IMU 0)` | Bấm L3 nhưng code không bật IMU | Lắp IMU và đặt `HAS_IMU 1`, hoặc bỏ qua. |
 | `field-oriented drive: IMU not working` | Bấm L3 nhưng IMU không trả lời | Như `MPU6050 not found`. |
 | `field-oriented drive: IMU was lost, press D-pad RIGHT to re-zero` | Bấm L3 sau khi IMU bị mất rồi chạy lại | Quay robot ra xa người lái, bấm D-pad →, rồi L3. |
