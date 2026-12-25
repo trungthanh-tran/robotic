@@ -5,7 +5,8 @@
 // lip, rolls down (hollow plastic ball: v = sqrt(2 g h / (1 + 2/3))) and flies from the lip.
 // Mountain cut from its edge (depth mm -> top of that tier): Slot 1 groove (15 mm), the 50 mm decorative
 // tier, Slot 2 (95), Slot 3 (130), summit (160, rules V4). Depths measured on the organiser's 3D model
-// (Onshape, sections of one mountain: base half-width ~205, tier half-widths 152 / 123 / 72, summit collar 25).
+// (Onshape: the model of 2026-12-15 had square mountains; the version of 2026-12-17 has rounded, irregular ones, and the
+// top view of its tiers gives the same depths from the base edge: Slot 1 groove 16-23, walls at ~55, ~80-95, ~130-139).
 // The real mountains are rounded and a little irregular, so these are averages. A ball rests on the tier it first touches (a riser
 // it hits stops it on the tier below). A ball on the decorative tier stays there (slot DECOR): rules V4 give
 // a green there 0 points and an orange there -3. The summit rolls it down to Slot 3 (assumption).

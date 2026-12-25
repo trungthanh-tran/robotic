@@ -6,10 +6,9 @@
 // run when the page starts (V3.show); the headless tuner (sim/test/tune, Node) never loads it.
 // Field (x, y) mm maps to three.js (x, height, y).
 const V3 = (() => {
-  const BASE_HALF = 205;                                  // mountain base half-width (3D model)
   const BAR_Y = 655, WALL_H = 300, POST_H = 690, MAST_H = 700;
   const BALL_MAX = 450;                                   // balls drawn per colour (field settings: at most 400 of each)
-  const TIER_COL = ['#e9b949', '#c9d45a', '#8fc24a', '#5aa63c', '#2f7d32'];
+  const TIER_COL = ['#c99c63', '#d6ad78', '#c4955c', '#dcb886', '#b98a55'];   // wood, as the 3D model (light / dark: the steps show)
   // t: fixed target (null: on the robot, turning with it; dAz: angle from behind it, ahead: look this far in front)
   const PRESETS = {                                       // in the order of the buttons (V steps through them); az: around the target, 0 = from the driver side; el: up
     drive: { az: 0, el: 0.36, dist: 1700, t: null, ahead: 650 },        // behind the robot, low, looking ahead: driving
@@ -65,15 +64,18 @@ const V3 = (() => {
     const g = c.getContext('2d'), k = N / F;
     g.setTransform(k, 0, 0, k, 0, 0);
     g.fillStyle = '#6c6e75'; g.fillRect(0, 0, F, F);
+    { const z = TAPED[0]; g.fillStyle = '#4f8f3a'; g.fillRect(z.x, z.y, z.w, z.h); }   // the green mat round the mountains (3D model)
+    g.fillStyle = 'rgba(229,57,53,0.28)'; g.fillRect(START.red.x, START.red.y, START.red.w, START.red.h);
+    g.fillStyle = 'rgba(59,123,255,0.28)'; g.fillRect(START.blue.x, START.blue.y, START.blue.w, START.blue.h);
     g.strokeStyle = '#5f6168'; g.lineWidth = 3;
     for (let i = 600; i < F; i += 600) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, F); g.moveTo(0, i); g.lineTo(F, i); g.stroke(); }
     FIRE.forEach(z => { g.fillStyle = '#2a1db0'; g.fillRect(z.x, z.y, z.w, z.h); });
     g.lineWidth = 14;
     const rect = (z, col) => { g.strokeStyle = col; g.strokeRect(z.x + 7, z.y + 7, z.w - 14, z.h - 14); };
     LADDER.forEach(z => rect(z, '#f6b81a'));
-    rect(TAPED[0], '#24e08a');
+    rect(TAPED[0], '#3f7a2e');
     rect(START.red, '#e53935'); rect(START.blue, '#3b7bff');
-    rect(LOAD.red, '#e8e8ee'); rect(LOAD.blue, '#e8e8ee');
+    g.lineWidth = 24; rect(LOAD.red, '#c9cbd2'); rect(LOAD.blue, '#c9cbd2');
     const t = new T.CanvasTexture(c); t.anisotropy = 4; return t;
   }
 
@@ -94,17 +96,24 @@ const V3 = (() => {
     const wall = mat('#d9dde8', { transparent: true, opacity: 0.35, depthWrite: false });   // see-through: the robot stays visible behind it
     box(F + 40, WALL_H, 20, wall, F / 2, WALL_H / 2, -10); box(F + 40, WALL_H, 20, wall, F / 2, WALL_H / 2, F + 10);
     box(20, WALL_H, F, wall, -10, WALL_H / 2, F / 2); box(20, WALL_H, F, wall, F + 10, WALL_H / 2, F / 2);
-    // dispenser: a 438 mm box on a stand outside the far wall (3D model: y -289..-28, ~780 mm tall)
-    box(DISP.w, 780, 261, '#8a8d96', DISP.x + DISP.w / 2, 390, -158);
+    // dispenser: an orange stand (~490 mm) outside the far wall with a clear ball box on it (3D model: y -289..-28, ~755 mm tall)
+    box(DISP.w + 30, 490, 261, '#c8700a', DISP.x + DISP.w / 2, 245, -158);
+    box(DISP.w, 265, 240, mat('#bcd4e6', { transparent: true, opacity: 0.35, depthWrite: false }), DISP.x + DISP.w / 2, 490 + 132, -158);
     box(DISP.w, 18, 40, '#b5b9c4', DISP.x + DISP.w / 2, WALL_H + 9, 0);
-    // mountains: one block per tier, each from the floor to its height (sim/ramp.js TIERS: depth from the base edge)
+    // mountains: one block per tier, each from the floor to its height, cut to the mountain's base edge moved in by
+    // the tier's depth (MTN_R, sim/ramp.js TIERS); the summit is a collar round the flag hole
     MTN.forEach(m => {
       RampModel.TIERS.forEach(([d0, , h], i) => {
-        const half = BASE_HALF - d0;
         if (i === RampModel.TIERS.length - 1) {
-          const c = new T.Mesh(new T.CylinderGeometry(25, 25, h, 24), mat(TIER_COL[i]));
+          const c = new T.Mesh(new T.CylinderGeometry(32, 34, h, 32), mat(TIER_COL[i]));
           c.position.set(m.x, h / 2, m.y); c.castShadow = c.receiveShadow = true; scene.add(c);
-        } else box(2 * half, h, 2 * half, TIER_COL[i], m.x, h / 2, m.y);
+          const hole = new T.Mesh(new T.CircleGeometry(22.5, 24), mat('#1b3a1d'));
+          hole.rotation.x = -Math.PI / 2; hole.position.set(m.x, h + 0.5, m.y); scene.add(hole);
+          return;
+        }
+        const sh = new T.Shape(); (d0 ? mtnRing(m, d0).pts : m.P).forEach(([x, y], k) => k ? sh.lineTo(x, y) : sh.moveTo(x, y));
+        const t = new T.Mesh(new T.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false, curveSegments: 1 }), mat(TIER_COL[i]));
+        t.rotation.x = Math.PI / 2; t.position.y = h; t.castShadow = t.receiveShadow = true; scene.add(t);
       });
       const g = new T.Group(); g.position.set(m.x, 160, m.y); g.visible = false;   // the planted flag, on the summit
       rod([0, 0, 0], [0, 220, 0], 3, '#eeeeee', g);
@@ -292,11 +301,11 @@ const V3 = (() => {
     flightsTotal++;
     while (flights.length > 24) flights.shift();
   };
-  const ring = slot => { const t = RampModel.TIERS.find(t => t[3] === slot); return { half: BASE_HALF - (t[0] + t[1]) / 2, h: t[2] }; };
+  const ringH = slot => RampModel.TIERS.find(t => t[3] === slot)[2];
   function ringPos(mi, k, i) {                          // k 0..2: Slot 1..3, 3: decorative tier; each ball its own size
-    const m = MTN[mi], R = ring(k === 3 ? RampModel.DECOR : k + 1), list = k === 3 ? m.decor : m.slots[k];
-    const [x, y] = ringPoint(m, R.half, ...ringIdx(list, i, k === 3 ? DECOR_LEN : SLOT_LEN[k]));
-    return [x, R.h + ballR(list[i]), y];
+    const m = MTN[mi], list = k === 3 ? m.decor : m.slots[k], h = ringH(k === 3 ? RampModel.DECOR : k + 1);
+    const [x, y] = ringPoint(m, k === 3 ? DECOR_RING_D : SLOT_RING_D[k], ...ringIdx(list, i, k === 3 ? DECOR_LEN : SLOT_LEN[k]));
+    return [x, h + ballR(list[i]), y];
   }
   const targetPos = t => t.b ? [t.b.x, ballR(t.b.c), t.b.y] : ringPos(t.m, t.k, t.i);
   const lerp3 = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u];

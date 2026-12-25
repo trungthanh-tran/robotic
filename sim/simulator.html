@@ -1615,7 +1615,18 @@ const WINCH_MM_S = 60;
 // The wheels leave the floor at LIFT_OFF mm of lift (slack + tyres): 0.33 s of winching. The robot locks
 // its drive at LIFT_LOCKOUT_MS of winch time, which must come first (lock before lift-off, never after).
 const LIFT_OFF = 20;
-const MTN = [[820,817],[1570,817],[820,1567],[1570,1567]].map(([x,y]) => ({x, y, slots:[[],[],[]], decor:[], flag:false}));
+// Mountains (organiser's 3D field model, version of 2026-12-17): the four are one rounded, irregular shape, each turned
+// its own way. MTN_R: the base edge's distance from the flag hole every 5 deg (mountain 0; angle on the top view, x right,
+// y down the field). MTN_AT: flag hole x, y and the turn of each mountain (deg, the same sense). The tiers follow the
+// base edge inwards at the depths of sim/ramp.js TIERS (the model's sections: Slot 1 0-53, decorative 53-83, Slot 2
+// 83-133, Slot 3 133-180, summit collar round the hole). Narrowest gap between two bottom tiers: 316 mm (bottom pair).
+const MTN_R = [204, 203, 203, 205, 207, 210, 215, 221, 228, 236, 243, 250, 253, 254, 252, 246, 238, 228, 218, 210, 203, 199, 197, 197,
+  200, 206, 214, 222, 231, 235, 235, 231, 226, 221, 216, 212, 209, 206, 205, 205, 206, 208, 210, 214, 218, 222, 225, 225,
+  222, 216, 209, 203, 196, 192, 189, 188, 188, 190, 193, 197, 202, 208, 213, 216, 217, 217, 215, 213, 210, 208, 206, 205];
+const MTN_AT = [[825, 805, 0], [1577, 832, 165], [820, 1578, 175], [1578, 1576, 92]];
+const MTN = MTN_AT.map(([x, y, rot]) => mtnMake(x, y, rot));
+// where balls rest on each tier: the groove's depth from the base edge (Slot 1..3), and on the decorative tier
+const SLOT_RING_D = [20, 90, 137], DECOR_RING_D = 60;
 const SLOT_CAP_40 = [22, 12, 8], SLOT_PTS = [5, 10, 15];   // slot capacities for 40 mm balls
 const DECOR_CAP_40 = 20;  // balls the 50 mm decorative tier holds (its ring, 3D model: ~21 balls); rules V4: green there 0, orange there -3
 const SLOT_LEN = SLOT_CAP_40.map(n => n * 40), DECOR_LEN = DECOR_CAP_40 * 40;   // ring length of each tier, mm (balls side by side)
@@ -1856,7 +1867,52 @@ function liftAtTop() { return !!S.r.onBar && S.r.lift >= LIFT_TOP - 3; }
 // bar-end lever switch ahead of the traverse wheel: closed in the last 8 mm before the end stop (Water end)
 const BAR_STOP = 30;      // mm: the traverse wheel stops this far from each bar end (support)
 function atBarEnd() { const r = S.r; return !!r.onBar && r.lift > LIFT_OFF && r.onBar.s >= r.onBar.B.L - BAR_STOP - 8; }
-function mountainAt(x, y, pad) { return MTN.find(m => Math.abs(x - m.x) <= 200 + pad && Math.abs(y - m.y) <= 200 + pad); }
+// ===== mountain geometry (MTN_R, MTN_AT) =====
+function mtnMake(x, y, rot) {
+  const P = MTN_R.map((r, k) => { const a = (k * 5 + rot) * Math.PI / 180; return [x + r * Math.cos(a), y + r * Math.sin(a)]; });
+  return { x, y, rot, P, hull: convexHull(MTN_R.map((r, k) => { const a = (k * 5 + rot) * Math.PI / 180; return [x + (r + 5) * Math.cos(a), y + (r + 5) * Math.sin(a)]; })),
+    rMax: Math.max(...MTN_R), rings: {}, slots: [[], [], []], decor: [], flag: false };
+}
+function convexHull(pts) {                            // monotone chain, counter-clockwise on screen (y down)
+  const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const q of p) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+// depth of (x, y) inside mountain m's base edge (+ inside, - outside) and the outward normal of the nearest edge
+function mtnDepth(m, x, y) {
+  const P = m.P; let best = Infinity, nx = 0, ny = 0, inside = false;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+    const [ax, ay] = P[j], [bx, by] = P[i];
+    if ((ay > y) !== (by > y) && x < ax + (y - ay) * (bx - ax) / (by - ay)) inside = !inside;
+    const ex = bx - ax, ey = by - ay, l2 = ex * ex + ey * ey, t = Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / l2));
+    const dx = x - (ax + ex * t), dy = y - (ay + ey * t), d = dx * dx + dy * dy;
+    if (d < best) { best = d; const l = Math.sqrt(l2); nx = ey / l; ny = -ex / l; }   // edge normal; outward fixed below
+  }
+  const cx = (x - m.x) * nx + (y - m.y) * ny;
+  if (cx < 0) { nx = -nx; ny = -ny; }                 // point the normal away from the hole (the shape is star-shaped round it)
+  const d = Math.sqrt(best);
+  return { d: inside ? d : -d, nx, ny };
+}
+const mtnNear = (m, x, y, pad) => Math.hypot(x - m.x, y - m.y) <= m.rMax + pad;
+function mountainAt(x, y, pad) { return MTN.find(m => mtnNear(m, x, y, pad) && mtnDepth(m, x, y).d >= -pad); }
+// the ring at a depth from the base edge (a tier's edge, or where its balls rest): every 5 deg round the hole
+function mtnRing(m, depth) {
+  if (m.rings[depth]) return m.rings[depth];
+  const pts = [];
+  for (let k = 0; k < 72; k++) {
+    const a = (k * 5 + m.rot) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+    let lo = 0, hi = m.rMax + 2;                      // depth falls along the ray from the hole outwards
+    for (let it = 0; it < 24; it++) { const mid = (lo + hi) / 2; if (mtnDepth(m, m.x + mid * ca, m.y + mid * sa).d > depth) lo = mid; else hi = mid; }
+    pts.push([m.x + lo * ca, m.y + lo * sa]);
+  }
+  const cum = [0];
+  for (let i = 1; i <= pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i % pts.length][0] - pts[i - 1][0], pts[i % pts.length][1] - pts[i - 1][1]));
+  return (m.rings[depth] = { pts, cum, L: cum[cum.length - 1] });
+}
+// distance from the flag hole to the base edge going (dx, dy) (unit vector)
+function mtnReach(m, dx, dy) { let lo = 0, hi = m.rMax + 2; for (let it = 0; it < 24; it++) { const mid = (lo + hi) / 2; if (mtnDepth(m, m.x + mid * dx, m.y + mid * dy).d > 0) lo = mid; else hi = mid; } return lo; }
 // Where a released ball ends up: along the robot's heading from the front face, the first mountain wall
 // it meets (distance along the heading, the face it hits, how square the robot stands to it), then the
 // ramp model's trajectory over the stepped profile (sim/ramp.js). A full slot overflows outwards.
@@ -1865,8 +1921,8 @@ function wallAhead(r) {
   for (let sd = 0; sd <= 400; sd += 2) {
     const [x, y] = world(r, RH + sd, 0), m = mountainAt(x, y, 0);
     if (!m) continue;
-    const alongX = Math.abs(x - m.x) > Math.abs(y - m.y);           // hit an x face (left / right side) or a y face
-    return { m, dist: sd, cosA: Math.max(0.2, Math.abs(alongX ? f[0] : f[1])) };
+    const md = mtnDepth(m, x, y);                                    // the face it hits: how square the robot stands to it
+    return { m, dist: sd, cosA: Math.max(0.2, Math.abs(f[0] * md.nx + f[1] * md.ny)) };
   }
   return null;
 }
@@ -1934,7 +1990,7 @@ function stepRobot(dt) {
 }
 
 // ===== robot underside vs the mountain's bottom tier (docs/layout.md section 6) =====
-// The bottom tier is a 15 mm high square (half 200 mm; +10 mm: the robot stops 10 mm off it, as before). The robot's
+// The bottom tier: the mountain's base edge (MTN_R), made convex and 5 mm wider (the robot stops just off it). The robot's
 // footprint at floor level, 280 mm across: square = the old rectangular body (square corners, bare wheels and body
 // edges: they catch on the tier's edge and corners, rough friction MU 0.9); the others have a low skirt all round with
 // low-friction tape (MU 0.08) and slide off: corners cut at 45 deg by CUT mm (a free roller in each cut corner),
@@ -1949,7 +2005,6 @@ const BASE_DESIGNS = {
   square:    { cut: 0, mu: 0.9, name: 'rectangular body (old)' },
 };
 let BASE_KIND = (() => { try { return BASE_DESIGNS[localStorage.getItem('robot.base')] ? localStorage.getItem('robot.base') : 'chamfer'; } catch (e) { return 'chamfer'; } })();
-const MTN_HALF = 210;
 function baseShape(kind) {                            // the footprint's corners in robot coordinates [forward, right], mm
   const d = BASE_DESIGNS[kind || BASE_KIND], a = RH, b = RH - d.cut;
   if (d.round) return Array.from({ length: 32 }, (_, i) => [a * Math.cos(i * Math.PI / 16), a * Math.sin(i * Math.PI / 16)]);
@@ -1961,12 +2016,19 @@ function baseWidest(kind) {                           // widest across the footp
     for (const [x, y] of P) { const d = x * c + y * s; lo = Math.min(lo, d); hi = Math.max(hi, d); } w = Math.max(w, hi - lo); }
   return w;
 }
+function baseWidthAt(kind, deg) {                   // width across the footprint turned deg from the travel direction, mm
+  const c = Math.cos(deg * Math.PI / 180), sn = Math.sin(deg * Math.PI / 180); let lo = Infinity, hi = -Infinity;
+  for (const [x, y] of baseShape(kind)) { const d = x * c + y * sn; lo = Math.min(lo, d); hi = Math.max(hi, d); }
+  return hi - lo;
+}
 function basePoly(r) {                                // the footprint's corners, world mm
   return baseShape().map(([lf, lr]) => world(r, lf, lr));
 }
 function mountainContact(r, mt, f, q, dt) {
-  const P = basePoly(r), box = [[mt.x - MTN_HALF, mt.y - MTN_HALF], [mt.x + MTN_HALF, mt.y - MTN_HALF], [mt.x + MTN_HALF, mt.y + MTN_HALF], [mt.x - MTN_HALF, mt.y + MTN_HALF]];
-  const axes = [[1, 0], [0, 1], f, q], d = BASE_DESIGNS[BASE_KIND];
+  if (Math.hypot(r.x - mt.x, r.y - mt.y) > mt.rMax + 5 + RH * 1.5) return;
+  const P = basePoly(r), box = mt.hull;
+  const axes = [f, q], d = BASE_DESIGNS[BASE_KIND];
+  for (let i = 0; i < box.length; i++) { const a = box[i], b = box[(i + 1) % box.length], ex = b[0] - a[0], ey = b[1] - a[1], l = Math.hypot(ex, ey); if (l > 1e-9) axes.push([-ey / l, ex / l]); }
   if (d.cut) { const s = Math.SQRT1_2; axes.push([(f[0] + q[0]) * s, (f[1] + q[1]) * s], [(f[0] - q[0]) * s, (f[1] - q[1]) * s]); }
   if (d.round) for (let i = 0; i < P.length / 2; i++) {   // round: every edge normal of the 32-gon (half of them: the rest are the same lines)
     const p = P[i], n = P[i + 1], ex = n[0] - p[0], ey = n[1] - p[1], l = Math.hypot(ex, ey);
@@ -2052,6 +2114,7 @@ function outlet(col) {
   }
   const D = rampNow().d, [x, y] = world(r, RH + Math.min(res.x, 400), 0), sp = 0.5 * RampModel.exitSpeed(D) * Math.cos(D.slope * Math.PI / 180);
   addFloorBall(x, y, f[0] * sp, f[1] * sp, col);
+  if (FIRE.some(z => inRect(z, x, y))) { S.relFire = S.relFire || { or: 0, gr: 0 }; S.relFire[col]++; }   // released into a Fire Zone (tests)
   V3.flight(res, col, { b: S.balls[S.balls.length - 1] });
 }
 function stepMechanisms(dt) {
@@ -2112,12 +2175,11 @@ function stepBalls(dt) {
     if (b.x < rb) { b.x = rb; b.vx = Math.abs(b.vx) * .5; } if (b.x > F - rb) { b.x = F - rb; b.vx = -Math.abs(b.vx) * .5; }
     if (b.y < rb) { b.y = rb; b.vy = Math.abs(b.vy) * .5; } if (b.y > F - rb) { b.y = F - rb; b.vy = -Math.abs(b.vy) * .5; }
     for (const m of MTN) {
-      const px = Math.max(m.x - 200, Math.min(m.x + 200, b.x)), py = Math.max(m.y - 200, Math.min(m.y + 200, b.y));
-      const dx = b.x - px, dy = b.y - py, d = Math.hypot(dx, dy);
-      if (d < rb) {
-        if (d === 0) { b.y = m.y + (b.y < m.y ? -220 : 220); continue; }
-        const nx = dx / d, ny = dy / d, vn = b.vx*nx + b.vy*ny;
-        b.x = px + nx * rb; b.y = py + ny * rb;
+      if (!mtnNear(m, b.x, b.y, rb)) continue;
+      const md = mtnDepth(m, b.x, b.y);
+      if (md.d > -rb) {                                // touching the bottom tier: out along the edge's normal, bounce
+        const nx = md.nx, ny = md.ny, vn = b.vx*nx + b.vy*ny;
+        b.x += nx * (md.d + rb); b.y += ny * (md.d + rb);
         if (vn < 0) { b.vx -= 1.5 * vn * nx; b.vy -= 1.5 * vn * ny; }
       }
     }
@@ -2269,9 +2331,11 @@ function fit() {
   px = cv.width / F; render();
 }
 const roundRect = (x, y, w, h, r) => { cx.beginPath(); cx.roundRect ? cx.roundRect(x, y, w, h, r) : cx.rect(x, y, w, h); };
-function ringPoint(m, half, i, n) {
-  const t = i / n * 4, side = Math.floor(t), u = t - side, a = -half + 2 * half * u;
-  return [[m.x + a, m.y - half], [m.x + half, m.y + a], [m.x - a, m.y + half], [m.x - half, m.y - a]][side];
+function ringPoint(m, depth, i, n) {                // point i / n of the way round mountain m's ring at this depth
+  const R = mtnRing(m, depth), s = ((i / n) % 1) * R.L;
+  let k = 0; while (k < R.pts.length - 1 && R.cum[k + 1] < s) k++;
+  const a = R.pts[k], b = R.pts[(k + 1) % R.pts.length], u = (s - R.cum[k]) / Math.max(1e-9, R.cum[k + 1] - R.cum[k]);
+  return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
 }
 function drawBall(x, y, c) {
   cx.fillStyle = c === 'or' ? '#ff7a1a' : '#3cc24f';
@@ -2293,17 +2357,19 @@ function render() {
   FIRE.forEach(z => { cx.fillStyle = '#2a1db0'; cx.fillRect(z.x, z.y, z.w, z.h); });
   cx.lineWidth = 14;
   LADDER.forEach(z => { cx.strokeStyle = '#f6b81a'; cx.strokeRect(z.x + 7, z.y + 7, z.w - 14, z.h - 14); });
-  { const z = TAPED[0]; cx.strokeStyle = '#24e08a'; cx.strokeRect(z.x + 7, z.y + 7, z.w - 14, z.h - 14); }   // green square (taped)
+  { const z = TAPED[0]; cx.fillStyle = '#4f8f3a'; cx.fillRect(z.x, z.y, z.w, z.h); cx.strokeStyle = '#3f7a2e'; cx.strokeRect(z.x + 7, z.y + 7, z.w - 14, z.h - 14); }   // green mat (edge taped)
   [['red', START.red], ['blue', START.blue]].forEach(([c, z]) => { cx.strokeStyle = c === 'red' ? '#e53935' : '#3b7bff'; cx.strokeRect(z.x + 7, z.y + 7, z.w - 14, z.h - 14); });
   [LOAD.red, LOAD.blue].forEach(z => { cx.strokeStyle = '#e8e8ee'; cx.strokeRect(z.x + 7, z.y + 7, z.w - 14, z.h - 14); });
   cx.fillStyle = '#8a8d96'; cx.fillRect(DISP.x, 0, DISP.w, 18);          // dispenser lip
   for (const m of MTN) {                                                   // stepped mountain
-    [[400, '#e9b949'], [330, '#c9d45a'], [260, '#8fc24a'], [190, '#5aa63c'], [120, '#2f7d32']].forEach(([s, c]) => {
-      cx.fillStyle = c; roundRect(m.x - s / 2, m.y - s / 2, s, s, s * 0.22); cx.fill();
+    RampModel.TIERS.slice(0, -1).forEach(([d0], i) => {
+      cx.fillStyle = ['#c99c63', '#d6ad78', '#c4955c', '#dcb886'][i]; cx.beginPath();
+      (d0 ? mtnRing(m, d0).pts : m.P).forEach(([x, y], k) => k ? cx.lineTo(x, y) : cx.moveTo(x, y)); cx.closePath(); cx.fill();
     });
+    cx.fillStyle = '#b98a55'; cx.beginPath(); cx.arc(m.x, m.y, 32, 0, 7); cx.fill();   // summit collar
     cx.fillStyle = '#1b3a1d'; cx.beginPath(); cx.arc(m.x, m.y, 22.5, 0, 7); cx.fill();
-    [182, 112, 77].forEach((half, k) => m.slots[k].forEach((c, i) => { const [x, y] = ringPoint(m, half, ...ringIdx(m.slots[k], i, SLOT_LEN[k])); drawBall(x, y, c); }));
-    m.decor.forEach((c, i) => { const [x, y] = ringPoint(m, 147, ...ringIdx(m.decor, i, DECOR_LEN)); drawBall(x, y, c); });
+    SLOT_RING_D.forEach((d, k) => m.slots[k].forEach((c, i) => { const [x, y] = ringPoint(m, d, ...ringIdx(m.slots[k], i, SLOT_LEN[k])); drawBall(x, y, c); }));
+    m.decor.forEach((c, i) => { const [x, y] = ringPoint(m, DECOR_RING_D, ...ringIdx(m.decor, i, DECOR_LEN)); drawBall(x, y, c); });
     if (m.flag) { cx.fillStyle = '#eee'; cx.fillRect(m.x - 3, m.y - 60, 6, 60); drawFlag(m.x + 40, m.y - 70, 0.9); }
   }
   for (const b of S.balls) drawBall(b.x, b.y, b.c);
@@ -2797,9 +2863,11 @@ function aSteer(x, y, hDeg, o = {}) {
 }
 // around the mountains: straight if the way is clear, else through the lanes between them (Dijkstra
 // over the lane crossings); returns the next point to drive to
-const A_LANES = [480, 1200, 1920], A_PAD = RH + 5;
+// lanes between the mountains (x and y): each clear of every mountain's bottom tier by >= 148 mm (A_PAD 145) all along
+// (rounded, irregular mountains: the middle gaps are not centred on the field)
+const A_LANES_X = [440, 1190, 1960], A_LANES_Y = [440, 1195, 1960], A_PAD = RH + 5;
 // while collecting, the Fire Zones count as blocked too: the intake would pick up oranges that already score there
-const aBlocked = (x, y) => MTN.some(m => Math.abs(x - m.x) < 200 + A_PAD && Math.abs(y - m.y) < 200 + A_PAD) ||
+const aBlocked = (x, y) => !!mountainAt(x, y, A_PAD) ||
   (AUTO.avoidFire && FIRE.some(z => inRect(z, x, y, RH)));
 function aClear(ax, ay, bx, by) {
   const n = Math.ceil(Math.hypot(bx - ax, by - ay) / 20);
@@ -2812,10 +2880,10 @@ function aNext(x, y) {
   // already at a lane crossing: plan from the crossing itself, so the robot does not dither between
   // "go to the crossing" and "go on from here" near it
   let sx = r.x, sy = r.y;
-  for (const lx of A_LANES) for (const ly of A_LANES)
+  for (const lx of A_LANES_X) for (const ly of A_LANES_Y)
     if (Math.hypot(lx - r.x, ly - r.y) < 100 && !aBlocked(lx, ly) && aClear(r.x, r.y, lx, ly)) { sx = lx; sy = ly; }
   const nodes = [[sx, sy]];
-  for (const lx of A_LANES) for (const ly of A_LANES) if (Math.hypot(lx - sx, ly - sy) > 1 && !aBlocked(lx, ly)) nodes.push([lx, ly]);
+  for (const lx of A_LANES_X) for (const ly of A_LANES_Y) if (Math.hypot(lx - sx, ly - sy) > 1 && !aBlocked(lx, ly)) nodes.push([lx, ly]);
   nodes.push([x, y]);
   const N = nodes.length, dist = new Array(N).fill(Infinity), prev = new Array(N).fill(-1), done = new Array(N).fill(false);
   dist[0] = 0;
@@ -2841,7 +2909,7 @@ function* aGo(x, y, hDeg, o = {}) {
   while (aT() < end && S.phase === 'run') {
     const [wx, wy] = aNext(x, y), final = wx === x && wy === y;
     // on the way (lane points between the mountains) the robot stays square to the lanes: the gaps between the
-    // mountains' bottom tiers are 330 mm, the robot is 280 wide square on but ~340 turned 45 deg (it would wedge)
+    // mountains' bottom tiers are 316-340 mm, the robot is 280 wide square on but ~340 turned 45 deg (it would wedge)
     const square = Math.round(S.r.h * 180 / Math.PI / 90) * 90;
     if (aSteer(wx, wy, final ? hDeg : square, final ? o : { tol: 60, slow: 250 }) && final) return true;
     if (aT() - lastT > 1.5) {                        // stuck against something: back off a little
@@ -2943,7 +3011,7 @@ function* aMountain() {                              // hold R3 at the north fac
   const c = fwCfg || {};
   if (!c.HAS_DISTANCE && !c.HAS_LINE_SENSORS) {      // no sensor for R3: stand at the Slot 3 release distance by eye, hold R2
     aSay('nhả bóng xanh lên núi (đứng cách núi ' + (c.APPROACH_TARGET_MM || 36) + ' mm, giữ R2: robot không có cảm biến cho R3)'); aAct('mountain');
-    const y = m.y - 205 - (c.APPROACH_TARGET_MM || 36) - RH;        // front face APPROACH_TARGET_MM from the north face
+    const y = m.y - mtnReach(m, 0, -1) - (c.APPROACH_TARGET_MM || 36) - RH;   // front face APPROACH_TARGET_MM from the north face
     yield* aGo(m.x, y - 150, 180, { tol: 15, htol: 3, timeout: 15 });
     yield* aGo(m.x, y, 180, { tol: 6, htol: 1.5, timeout: 4, slow: 500, min: 0.12 });
     aStick(0, 0, 0);
@@ -2955,7 +3023,7 @@ function* aMountain() {                              // hold R3 at the north fac
     return;
   }
   aSay('nhả bóng xanh lên núi (giữ R3)'); aAct('mountain');
-  yield* aGo(m.x, m.y - 200 - 270, 180, { tol: 15, htol: 3, timeout: 15 });
+  yield* aGo(m.x, m.y - mtnReach(m, 0, -1) - 270, 180, { tol: 15, htol: 3, timeout: 15 });
   const start = aT();
   AUTO.pad.held |= BTN.R3;
   while (S.phase === 'run' && aT() - start < 15) {
@@ -3316,6 +3384,13 @@ window.__sim = { step(sec) { for (let i = 0; i < sec * 240; i++) simStep(1 / 240
   place(x, y, hDeg) { Object.assign(S.r, { x, y, h: hDeg * Math.PI / 180, vf: 0, vr: 0, w: 0 }); },
   clearBalls(x, y, r) { S.balls = S.balls.filter(b => Math.hypot(b.x - x, b.y - y) > r); },
   addBall(x, y, c) { addFloorBall(x, y, 0, 0, c); },   // a ball at rest on the floor ('or' / 'gr')
+  mountains() { return MTN.map(m => [m.x, m.y]); },   // flag holes
+  releasedToFire() { return Object.assign({ or: 0, gr: 0 }, S.relFire); },   // balls the chute dropped into a Fire Zone this match
+  // the mountain face ahead of the robot: distance, how square, and the heading that faces it square (deg); null: none
+  wall() { const w = wallAhead(S.r); if (!w) return null; const [x, y] = world(S.r, RH + w.dist, 0), md = mtnDepth(w.m, x, y);
+    return { m: MTN.indexOf(w.m), dist: w.dist, cosA: w.cosA, faceH: Math.atan2(-md.nx, md.ny) * 180 / Math.PI }; },
+  mtnDist(x, y) { return Math.max(0, Math.min(...MTN.map(m => -mtnDepth(m, x, y).d))); },   // to the nearest base edge, 0 inside
+  mtnReach(m, dx, dy) { return mtnReach(MTN[m], dx, dy); },
   emptyMountain(m) { MTN[m].slots = [[], [], []]; MTN[m].decor = []; },
   dropOn(m, col, k) { return dropOnMountain(MTN[m], col, k); },   // a ball onto mountain m's tier k (0..2 slot, 3 decorative)
   // a ball released from the chute with the front face `dist` mm from mountain m (square on): where it lands
@@ -3327,7 +3402,7 @@ window.__sim = { step(sec) { for (let i = 0; i < sec * 240; i++) simStep(1 / 240
     slotCapOr: SLOT_CAP_OR.slice(), decorCapOr: DECOR_CAP_OR, ballR: BR, ballROr: BR_OR, ballRGr: BR_GR }, FIELD); },   // field settings (Cài đặt sân); ballD: both colours
   ramp(d) { if (d) { setRamp(Object.assign({}, RAMP, d)); renderRamp(); } return Object.assign({ minDist: rampMin }, RAMP); },   // outlet design
   robotHalf: RH,
-  base(kind) { if (kind) setBase(kind); return { kind: BASE_KIND, snag: !!S.r.snag, widest: baseWidest(), kinds: Object.keys(BASE_DESIGNS) }; },   // robot underside design (Cài đặt trận)
+  base(kind) { if (kind) setBase(kind); return { kind: BASE_KIND, snag: !!S.r.snag, widest: baseWidest(), width45: baseWidthAt(BASE_KIND, 45), kinds: Object.keys(BASE_DESIGNS) }; },   // robot underside design (Cài đặt trận)
   state: () => ({ phase: S.phase, phaseT: S.phaseT, clockMs: Math.round(S.clockMs),
     robot: { x: Math.round(S.r.x), y: Math.round(S.r.y), h: S.r.h * 180 / Math.PI, hopper: S.r.hopper.slice(), throat: S.r.throat, belt: S.r.belt.map(b => b.c + ':' + Math.round(b.s)), lift: Math.round(S.r.lift), onBar: !!S.r.onBar,
       barS: S.r.onBar ? Math.round(S.r.onBar.s) : null, dist: frontDistance(), armDeg: S.r.armDeg, flag: S.r.flag,

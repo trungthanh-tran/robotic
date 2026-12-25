@@ -77,7 +77,7 @@ Cột "Kiểm chứng":
 | Tình huống | Robot làm gì | Kiểm chứng |
 |---|---|---|
 | Góc robot chạm góc vuông của bậc dưới cùng khi đi men theo núi | Đáy vát góc (hoặc tròn) + váy chắn + con lăn góc ([layout.md](layout.md) mục 6): mặt vát / con lăn đẩy robot trượt khỏi góc, robot đi tiếp. Thân chữ nhật cũ thì bị ghì lại, phải lùi ra. | Mô phỏng (`basecorner`); robot thật: chưa |
-| Đi qua khe giữa hai núi (≈ 330 mm) khi đang xoay chéo | Đáy vát 40 mm rộng tới ≈ 344 mm khi chéo (thân vuông ≈ 396 mm) nên bị kẹt giữa hai núi. Tự chơi giữ robot thẳng theo làn khi đi giữa các núi; người lái phải xoay thẳng trước khi vào khe. Đáy vát 60 mm (322 mm), bát giác đều (303 mm) hay tròn (280 mm) lọt khe ở mọi góc. | Mô phỏng (Tự chơi, `basegap`) |
+| Đi qua khe giữa hai núi (316–340 mm, núi hình bo tròn không đều) khi đang xoay chéo | Đáy vát 40 mm rộng tới ≈ 344 mm khi chéo (thân vuông ≈ 396 mm) nên bị kẹt giữa hai núi. Tự chơi giữ robot thẳng theo làn khi đi giữa các núi; người lái phải xoay thẳng trước khi vào khe. Đáy vát 60 mm (322 mm) lọt khi chéo đúng 45° (311) nhưng có thể kẹt ở khe hẹp nhất 316 mm; bát giác đều (303 mm) hay tròn (280 mm) lọt mọi khe ở mọi góc. | Mô phỏng (Tự chơi, `basegap`) |
 | Bánh chạm mép bậc 15 mm | Không xảy ra với váy chắn: mép dưới váy (5 mm) chạm mặt đứng của bậc trước bánh, robot không leo lên bậc. | Chưa (robot thật) |
 
 ## Tự tới núi (giữ R3, `HAS_DISTANCE`)

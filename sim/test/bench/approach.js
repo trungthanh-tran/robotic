@@ -19,7 +19,8 @@ module.exports = function approachBench(E) {
     k++;
     if (E.st().phaseT > 165 || E.st().phase !== 'run') break;
     const [dx, dy, h] = dirs[side], [mx, my] = E.MTN[m], RH = sim.robotHalf;
-    const cx = mx + dx * (200 + d + RH) + (dy !== 0 ? sideOff : 0), cy = my + dy * (200 + d + RH) + (dx !== 0 ? sideOff : 0);
+    const reachM = sim.mtnReach(m, dx, dy);              // flag hole to the base edge on that side (rounded, irregular mountains)
+    const cx = mx + dx * (reachM + d + RH) + (dy !== 0 ? sideOff : 0), cy = my + dy * (reachM + d + RH) + (dx !== 0 ? sideOff : 0);
     sim.clearBalls(cx, cy, 650); sim.clearBalls(mx, my, 450);
     sim.emptyMountain(m);
     sim.place(cx, cy, h + herr);

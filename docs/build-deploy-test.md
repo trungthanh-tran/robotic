@@ -167,7 +167,7 @@ Sân luôn vẽ 3D. Trên sân có đồng hồ, điểm và việc Tự chơi �
 - Góc camera: **Lái xe** (sau robot, nhìn về phía trước), **Theo robot**, **Ngang robot** (thấp, bên hông robot), **Toàn sân**, **Từ trên**, **Thanh leo**. Phím **V**: góc tiếp theo. Kéo chuột để xoay, lăn chuột để phóng to / thu nhỏ.
 - **Toàn màn hình**: sân 3D chiếm cả màn hình, đồng hồ và điểm hiện trên sân; **Esc** để thoát.
 - Bóng nhả qua máng được vẽ bay: lăn xuống máng, bay theo đường tính ở tab **Máng nhả**, rồi lăn vào chỗ trên bậc núi, kèm vệt mờ của đường bay; điểm vẫn tính ngay lúc nhả, hình bay chỉ phát lại.
-- Vật lý vẫn tính trên mặt phẳng như hình nhìn từ trên (bóng không nảy lên cao); độ cao núi, thanh leo và tường lấy từ luật và mô hình 3D sân. Thư viện three.js (r149, giấy phép MIT, `sim/vendor/`) nằm sẵn trong trang, không cần mạng. Cần trình duyệt có WebGL (Edge / Chrome bản mới); không có WebGL thì trang báo và tạm hiện sân nhìn từ trên.
+- Vật lý vẫn tính trên mặt phẳng như hình nhìn từ trên (bóng không nảy lên cao); độ cao núi, thanh leo và tường lấy từ luật và mô hình 3D sân. Hình núi (bo tròn không đều, mỗi núi xoay một kiểu) và vị trí lỗ cờ lấy từ mô hình 3D sân bản 17/12/2026; va chạm, cảm biến khoảng cách và chỗ bóng nằm trên bậc đều theo đúng đường viền đó. Thư viện three.js (r149, giấy phép MIT, `sim/vendor/`) nằm sẵn trong trang, không cần mạng. Cần trình duyệt có WebGL (Edge / Chrome bản mới); không có WebGL thì trang báo và tạm hiện sân nhìn từ trên.
 
 ### Sửa chương trình ngay trong trang (tab **Mã robot**)
 - Ô lớn là chương trình robot (JavaScript, cùng tên với firmware C++). Sửa rồi bấm **Nạp vào robot** (Ctrl+S): robot khởi động lại với mã mới. Lỗi cú pháp hiện ngay dưới nút.

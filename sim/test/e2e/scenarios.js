@@ -4,7 +4,8 @@
 // robot program in the page's code tab (from -> to) and flashes it before the match.
 //
 // Field (mm, y down): red start zone x 500-1200 at the bottom, Fire Zones in both top
-// corners (0-586), mountains centred at about (820|1570, 817|1567) with 205 mm base half size,
+// corners (0-586), mountains: one rounded irregular shape (base edge 188-254 mm from the flag hole), turned, flag
+// holes at (825, 805), (1577, 832), (820, 1578), (1578, 1576); narrowest gap between two 316 mm (bottom pair),
 // red bar from (-27, 893) to (893, -27), Land/Water mark 477 mm along it (measured on the 3D field model).
 module.exports = {
   dbg: {
@@ -244,7 +245,7 @@ module.exports = {
       E.path([[480, 2000], [480, 900]]);
       E.collect({ colour: 'gr', count: 4, until: 60, area: upper });
       let s = E.st();
-      // mountain 0, north side, robot turned 8 degrees off square
+      // mountain 0, north side, robot turned 8 degrees off the field's axis
       const [mx] = E.MTN[0];
       E.toTopLane(); E.path([[mx, 480], [mx, 380, { h: 188, tol: 15, htol: 2 }]]);
       E.turnTo(188);
@@ -253,12 +254,12 @@ module.exports = {
       E.note('hopper before the approach: ' + s.robot.hopper.join('') + ', counted gr ' + s.status.nGreen);
       const from = E.logs().length, h0 = E.st().robot.h;
       E.press('R3');
-      let hRel = null;
+      let hRel = null, faceH = null;
       const end = E.t() + 15;
       while (E.t() < end) {
         E.tick();
         const st = E.st();
-        if (hRel === null && st.status.approachPhase === 3) hRel = st.robot.h;
+        if (hRel === null && st.status.approachPhase === 3) { hRel = st.robot.h; const w = window.__sim.wall(); faceH = w ? w.faceH : null; }
         if (E.logged('approach: done', from).length || E.logged('approach: release timeout', from).length || (st.status.approachPhase === 0 && E.logged('approach:', from).some(l => !/started/.test(l)))) break;
       }
       E.release('R3'); E.wait(0.2);
@@ -266,7 +267,9 @@ module.exports = {
       const added = s.mountains[0].map((n, i) => n - before[i]);
       E.note('approach: ' + E.logged('approach', from).join(' | ') + ' | heading ' + h0.toFixed(1) + ' -> ' + (hRel === null ? '?' : hRel.toFixed(1)) + ' at the release, slots +' + added.join('/'));
       const wrap = a => { while (a > 180) a -= 360; while (a < -180) a += 360; return a; };
-      E.check('second distance sensor: the robot turned square before releasing', hRel !== null && Math.abs(wrap(hRel - 180)) <= 3, 'heading at release ' + hRel);
+      // square to the face it stands at (the mountains are rounded and turned: that face is not exactly east-west)
+      E.check('second distance sensor: the robot turned square to the mountain face before releasing', hRel !== null && faceH !== null && Math.abs(wrap(hRel - faceH)) <= 3,
+        'heading at release ' + hRel + ', face square at ' + faceH);
       E.check('second distance sensor: every green landed in Slot 3', E.logged('approach: done', from).length === 1 && added[2] === greens && added[0] === 0 && added[1] === 0,
         greens + ' greens, slots +' + added.join('/'));
       // climb: hold UP past the top stop -> the power monitor sees the stall
@@ -317,7 +320,9 @@ module.exports = {
       E.waitUntil(185);
       const s = E.st();
       E.check('autopilot climbed into Water', s.score.climbTxt === 'vùng Nước', s.score.climbTxt);
-      E.check('autopilot brought at least 15 oranges to the Fire Zones', s.score.fireOr - or0 >= 15, or0 + ' -> ' + s.score.fireOr);
+      // the oranges it released there (the Fire Zone count also moves when collecting pushes balls in or out)
+      const rel = window.__sim.releasedToFire();
+      E.check('autopilot brought at least 15 oranges to the Fire Zones', rel.or >= 15, rel.or + ' oranges released into a Fire Zone (' + rel.gr + ' green); Fire Zone oranges ' + or0 + ' -> ' + s.score.fireOr);
       E.check('autopilot said what it did', E.logged('auto: gom bóng cam').length > 0 && E.logged('auto: đi tới thanh leo').length === 1);
       E.click('btnAuto');
       E.check('autopilot off again', !window.__sim.auto().on);
@@ -382,20 +387,20 @@ module.exports = {
     run(E) {
       E.tap('R1'); E.tap('R1');                         // first input at once; intake off again
       const sim = window.__sim, R = () => E.st().robot;
-      // the gap between mountains 0 and 1 (x 1030..1360, about 330 mm): drive up through it turned 45 deg
+      // the narrowest gap: between the bottom mountains 2 and 3 (316 mm at x ~1025..1338, y ~1600): drive up through it turned 45 deg
       function run(kind) {
         sim.base(kind); E.wait(0.1);
-        sim.place(1195, 1260, 45); sim.clearBalls(1195, 817, 700);
+        sim.place(1182, 1960, 45); sim.clearBalls(1182, 1600, 700);
         E.stick(-0.6, 0.6, 0);                          // straight up the field (world -y) while turned 45 deg
         for (let i = 0; i < 300; i++) E.tick();         // 6 s
         E.stick(0, 0, 0); E.wait(0.6);
-        return { kind, y: Math.round(R().y), widest: Math.round(sim.base().widest) };
+        return { kind, y: Math.round(R().y), widest: Math.round(sim.base().widest), at45: Math.round(sim.base().width45) };
       }
       const res = sim.base().kinds.map(run);
-      E.note('turned 45 deg through the 330 mm gap: ' + JSON.stringify(res));
+      E.note('turned 45 deg through the 316 mm gap: ' + JSON.stringify(res));
       for (const r of res) {
-        if (r.widest > 330) E.check(r.kind + ' (widest ' + r.widest + ' mm): stuck at the gap when turned 45 deg', r.y > 950, JSON.stringify(r));
-        else E.check(r.kind + ' (widest ' + r.widest + ' mm): passes the gap at any heading', r.y < 500, JSON.stringify(r));
+        if (r.at45 > 316) E.check(r.kind + ' (' + r.at45 + ' mm across at 45 deg): stuck at the 316 mm gap', r.y > 1500, JSON.stringify(r));
+        else E.check(r.kind + ' (' + r.at45 + ' mm across at 45 deg): passes the 316 mm gap', r.y < 1250, JSON.stringify(r));
       }
       const w = Object.fromEntries(res.map(r => [r.kind, r.widest]));
       E.check('widest at any heading as in docs/layout.md (396, 344, 322, 303, 280 mm)', Math.abs(w.square - 396) <= 1 && Math.abs(w.chamfer - 344) <= 1 && Math.abs(w.chamfer60 - 322) <= 1 && Math.abs(w.octagon - 303) <= 2 && Math.abs(w.round - 280) <= 1, JSON.stringify(w));

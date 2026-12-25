@@ -7,7 +7,7 @@ const E2E = (() => {
   const DT = 0.025;                                  // control period: 6 simulator steps
   const checks = [], notes = [];
   const held = new Set();
-  const MTN = [[820, 817], [1570, 817], [820, 1567], [1570, 1567]];   // mountain centres (the page's MTN, measured field)
+  const MTN = sim.mountains();                       // flag holes of the page's mountains (MTN_AT, measured field)
   const BAR = { a: [0, 897], u: [941 / 1300.3, -897 / 1300.3] };   // red bar (Land end -> Water end)
   const KEY = { L1: 'Shift', R1: ' ', R2: 'f', L2: 'j', L2R2: 't', SELECT: 'c', START: 'Enter', TRI: 'i', CRO: 'k', CIR: 'o', SQU: 'u',
     UP: 'ArrowUp', DOWN: 'ArrowDown', LEFT: 'ArrowLeft', RIGHT: 'ArrowRight', L3: 'z', R3: 'x' };
@@ -101,8 +101,8 @@ const E2E = (() => {
     while (t() < end && st().phase !== 'done') { const e = wrap(h - st().robot.h); if (Math.abs(e) < 3) break; stick(0, 0, clamp(e / 45, -1, 1) || 0); if (Math.abs(e) / 45 < 0.15) stick(0, 0, Math.sign(e) * 0.15); tick(); }
     stick(0, 0, 0); wait(0.15);
   }
-  // distance from (x, y) to the nearest mountain (0 inside)
-  const mtnDist = (x, y) => Math.min(...MTN.map(([mx, my]) => Math.hypot(Math.max(0, Math.abs(x - mx) - 200), Math.max(0, Math.abs(y - my) - 200))));
+  // distance from (x, y) to the nearest mountain's base edge (0 inside)
+  const mtnDist = (x, y) => sim.mtnDist(x, y);
 
   // Intake on: the roller pulls in (forward). A reversed roller (spitting a ball, jam) says
   // nothing about on/off, so wait for it to end first. Returns true if R1 had to be pressed.
@@ -164,7 +164,7 @@ const E2E = (() => {
     path([[mx + dx * 450, my + dy * 450, { h, tol: 15, htol: 2, timeout: 8, slow: 500 }]]);
     turnTo(h);
     driveTo(mx + dx * 450, my + dy * 450, { h, tol: 8, htol: 1.5, timeout: 3, slow: 600, min: 0.12 });
-    stick(0, 0.35, 0); wait(0.8);                     // touch the mountain (stops at 350 mm from its centre)
+    stick(0, 0.35, 0); wait(0.8);                     // touch the mountain (stops about 330-360 mm from the flag hole)
     stick(0, 0.15, 0); tap('CRO');
     const end = t() + 3;
     while (t() < end && st().robot.flag === 'robot' && st().phase !== 'done') tick();
