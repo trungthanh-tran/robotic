@@ -51,7 +51,9 @@ run(pad(0,0,0,B.START), 40); run(pad(0,0,0,B.START|B.CIR), 40); run(pad(), 40);
 check(st().profile === 1, 'profile 1'); run(pad(0,0,0,B.START), 40); run(pad(0,0,0,B.START|B.TRI), 40); run(pad(), 40);
 console.log('drive');
 run(pad(0, 1), 1000); check(motor.every(m => m > 0.9), 'forward');
-run(pad(1, 0), 1000); check(motor[0] > .9 && motor[1] < -.9 && motor[2] < -.9 && motor[3] > .9, 'strafe');
+check(fw.cfg.HAS_MECANUM === false, 'drive: plain wheels by default (config.h HAS_MECANUM 0)');
+fw.cfg.HAS_MECANUM = true;
+run(pad(1, 0), 1000); check(motor[0] > .9 && motor[1] < -.9 && motor[2] < -.9 && motor[3] > .9, 'mecanum (HAS_MECANUM true): strafe');
 console.log('drive: plain wheels (HAS_MECANUM false)');
 {
   fw.cfg.HAS_MECANUM = false;
@@ -61,7 +63,7 @@ console.log('drive: plain wheels (HAS_MECANUM false)');
   run(pad(0, 1, 0.5), 1000); check(Math.abs(motor[0] - motor[2]) < .01 && Math.abs(motor[1] - motor[3]) < .01 && motor[0] > motor[1], 'plain wheels: forward and turning, each side as one');
   logs = []; run(pad(0, 0, 0, B.L3), 40); run(pad(), 40);
   check(logs.some(l => l.includes('field-oriented drive: plain wheels')), 'plain wheels: no field-oriented drive (L3 says why)');
-  fw.cfg.HAS_MECANUM = true; run(pad(), 500);
+  run(pad(), 500);                                   // back to the default: plain wheels
 }
 console.log('failsafe');
 run(pad(0, 1), 200, false); check(motor.every(m => m === 0) && st().failsafe, 'failsafe'); run(pad(), 100);
@@ -165,7 +167,7 @@ console.log('heading: field-oriented drive + heading hold (HAS_IMU on)');
   heading = 30; check(fw.cfg.HAS_IMU === false, 'HAS_IMU off by default (as config.h)');
   h.reset(pf); let c = { vx: 1, vy: 0, w: 0, fieldToggle: true, anyInput: true }; h.assist(c, { now: 0, dtMs: 20, dt: 0.02, profile: pf });
   check(c.vx === 1 && !h.fieldOriented(), 'no IMU: command unchanged, field-oriented stays off');
-  fw.cfg.HAS_IMU = true;
+  fw.cfg.HAS_IMU = true; fw.cfg.HAS_MECANUM = true;   // field-oriented drive needs mecanum wheels
   run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);          // fresh match (the last one ended)
   let tk = { now: now, dtMs: 20, dt: 0.02, profile: pf };
   const step = (vx, vy, w, toggle = false, zero = false) => {
@@ -207,7 +209,7 @@ console.log('heading: field-oriented drive + heading hold (HAS_IMU on)');
   check(logs.filter(m => /IMU lost/.test(m)).length === 1, 'IMU lost logged once');
   heading = 90; run(pad(0, 1), 500); check(!st().fieldOriented && motor.every(m => m > 0.9), 'IMU back but not trusted');
   tap(B.RIGHT); check(st().fieldOriented, 're-zero: trusted again');
-  heading = NaN; fw.cfg.HAS_IMU = false;
+  heading = NaN; fw.cfg.HAS_IMU = false; fw.cfg.HAS_MECANUM = false;
   run(pad(0,0,0,B.SELECT|B.START), 2100); run(pad(), 400);
 }
 

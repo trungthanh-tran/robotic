@@ -10,7 +10,7 @@ firmware/
     robot.ino                 vòng lặp 50 Hz: đọc tay cầm -> robot_step
     config.h                  CẤU HÌNH NHANH: board, linh kiện, mọi giá trị chỉnh
     src/core/                 controls.cpp (bản đồ nút PS2), robot.cpp (an toàn, thứ tự chạy)
-    src/features/drive/       chạy mecanum
+    src/features/drive/       chạy 4 bánh thường (lái kiểu xe tăng) hoặc mecanum (HAS_MECANUM)
     src/features/intake/      roller, cổng phễu, lọc màu, nhả chọn màu
     src/features/arm/         tay cờ
     src/features/climb/       leo thanh

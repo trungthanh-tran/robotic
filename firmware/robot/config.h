@@ -29,7 +29,7 @@
 #define HAS_COLOUR_SENSOR 1   // TCS34725 at the intake throat (I2C)
 #endif
 #ifndef HAS_MECANUM
-#define HAS_MECANUM       1   // 4 mecanum wheels (drives sideways); 0 = 4 plain driven wheels, skid steer (no sideways drive)
+#define HAS_MECANUM       0   // 0 = 4 plain driven wheels, skid steer (no sideways drive); 1 = 4 mecanum wheels (drives sideways)
 #endif
 #ifndef HAS_HOOK_SWITCH
 #define HAS_HOOK_SWITCH   1   // microswitch inside the climb hook

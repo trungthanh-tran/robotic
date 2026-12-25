@@ -384,7 +384,20 @@ int main() {
   }
 
   // ---- heading feature tests (field-oriented drive + heading hold) go here ----
-#if HAS_IMU
+#if HAS_IMU && !HAS_MECANUM
+  {
+    puts("heading: plain wheels, L3 refused, heading hold still works");
+    robot_reset(); run(pad(), 100);
+    heading = 0; logClear(); tap(B_L3);
+    CHECK(!robot_status().fieldOriented && logHas("field-oriented drive: plain wheels"));
+    run(pad(0, 1), 1000);                                       // straight on: heading captured at 0
+    heading = -10; run(pad(0, 1), 300);                         // knocked 10 deg anticlockwise
+    CHECK(robot_status().headingHold && motor[M_FL] + motor[M_RL] - motor[M_FR] - motor[M_RR] > 0.1f);   // turns clockwise back
+    heading = NAN;
+    run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);
+  }
+#endif
+#if HAS_IMU && HAS_MECANUM
   {
     run(pad(0, 0, 0, B_SELECT | B_START), cfg::RESET_HOLD_MS + 100); run(pad(), 400);   // fresh match
     const cfg::Profile& pf = cfg::PROFILES[0];

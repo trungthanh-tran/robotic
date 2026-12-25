@@ -1,6 +1,6 @@
 # robotic
 
-Robot thi đấu robotics học sinh: Arduino Mega 2560 + tay cầm PS2 (sau này ThingBot), bánh mecanum, hút bóng có cảm biến màu, phễu có cổng, tay cắm cờ, cơ cấu leo thanh.
+Robot thi đấu robotics học sinh: Arduino Mega 2560 + tay cầm PS2 (sau này ThingBot), 4 bánh thường chủ động (hoặc mecanum), hút bóng có cảm biến màu, phễu có cổng, tay cắm cờ, cơ cấu leo thanh.
 
 Phiên bản: xem [VERSION](VERSION) và [CHANGELOG.md](CHANGELOG.md).
 

@@ -7,6 +7,8 @@
 // corners (0-586), mountains: one rounded irregular shape (base edge 188-254 mm from the flag hole), turned, flag
 // holes at (825, 805), (1577, 832), (820, 1578), (1578, 1576); narrowest gap between two 316 mm (bottom pair),
 // red bar from (-27, 893) to (893, -27), Land/Water mark 477 mm along it (measured on the 3D field model).
+// the robot program with mecanum wheels (config.h default: plain wheels), for scripts that drive sideways
+const MECANUM = ['HAS_MECANUM: false,', 'HAS_MECANUM: true,'];
 module.exports = {
   dbg: {
     seed: 11, profile: 1,
@@ -27,7 +29,7 @@ module.exports = {
   // P1 fire runner: oranges only, three trips to the top-left Fire Zone, the controller
   // is unplugged for 1.5 s while driving, flag on the top-left mountain, auto-climb.
   fire: {
-    seed: 11, profile: 1,
+    seed: 11, profile: 1, patch: [MECANUM],   // the script drives sideways (mecanum wheels)
     run(E) {
       const upper = { x0: 0, y0: 250, x1: 1400, y1: 1300 };
       const fire = () => {                              // release every orange in the top-left Fire Zone
@@ -81,7 +83,7 @@ module.exports = {
   // slot) on the top-left mountain, flag there (40), oranges purged into the Fire Zone,
   // a brown-out while carrying balls, second mountain, auto-climb.
   sower: {
-    seed: 23, profile: 2,
+    seed: 23, profile: 2, patch: [MECANUM],   // the script drives sideways (mecanum wheels)
     run(E) {
       const upper = { x0: 0, y0: 250, x1: 2400, y1: 1300 };
       const approach = (m, steps) => {                   // R3 at the mountain's north side (facing south)
@@ -166,7 +168,7 @@ module.exports = {
   // unplugged during auto-climb (failsafe cancels it, START continues), then a
   // brown-out while hanging in Water.
   balanced: {
-    seed: 5, profile: 0,
+    seed: 5, profile: 0, patch: [MECANUM],   // the script drives sideways (mecanum wheels)
     run(E) {
       const right = { x0: 1000, y0: 250, x1: 2400, y1: 1300 };
       E.tap('R1');
@@ -237,7 +239,7 @@ module.exports = {
   // not on the time cap; auto-climb stops at the tape mark just inside Water.
   sensors: {
     seed: 23, profile: 2,
-    patch: [['HAS_DISTANCE2: false', 'HAS_DISTANCE2: true'], ['HAS_POWER_MONITOR: false', 'HAS_POWER_MONITOR: true'],
+    patch: [MECANUM, ['HAS_DISTANCE2: false', 'HAS_DISTANCE2: true'], ['HAS_POWER_MONITOR: false', 'HAS_POWER_MONITOR: true'],
       ['HAS_BAR_MARK: false', 'HAS_BAR_MARK: true'], ['HAS_LIFT_LIMIT: true', 'HAS_LIFT_LIMIT: false']],
     run(E) {
       const upper = { x0: 0, y0: 250, x1: 2400, y1: 1300 };
@@ -316,7 +318,9 @@ module.exports = {
       E.check('autopilot on', window.__sim.auto().on);
       E.waitUntil(130);
       const mid = E.st().score;
-      E.check('autopilot scored oranges in the Fire Zone', mid.fireOr > or0 + 5, 'oranges in the Fire Zones ' + or0 + ' -> ' + mid.fireOr + ' (field points ' + pts0 + ' -> ' + mid.pts + ')');
+      // released, not the Fire Zone count: collecting pushes balls in and out of the zones too
+      const rel0 = window.__sim.releasedToFire();
+      E.check('autopilot brought oranges to the Fire Zones by 2:10', rel0.or > 5, rel0.or + ' oranges released; oranges in the Fire Zones ' + or0 + ' -> ' + mid.fireOr + ' (field points ' + pts0 + ' -> ' + mid.pts + ')');
       E.waitUntil(185);
       const s = E.st();
       E.check('autopilot climbed into Water', s.score.climbTxt === 'vùng Nước', s.score.climbTxt);
@@ -358,7 +362,7 @@ module.exports = {
   // pushing a little into it. The old rectangular body catches on the corner and stays there; the chamfered body
   // with the skirt and corner rollers slides off the corner and carries on along the side.
   basecorner: {
-    seed: 11, profile: 0,
+    seed: 11, profile: 0, patch: [MECANUM],   // the script drives sideways (mecanum wheels)
     run(E) {
       E.tap('R1'); E.tap('R1');                         // first input at once; intake off again
       const sim = window.__sim, R = () => E.st().robot;
@@ -383,7 +387,7 @@ module.exports = {
     },
   },
   basegap: {
-    seed: 11, profile: 0,
+    seed: 11, profile: 0, patch: [MECANUM],   // the script drives sideways (mecanum wheels)
     run(E) {
       E.tap('R1'); E.tap('R1');                         // first input at once; intake off again
       const sim = window.__sim, R = () => E.st().robot;
@@ -407,10 +411,10 @@ module.exports = {
       sim.base('chamfer60');
     },
   },
-  // Plain wheels (HAS_MECANUM false, 4 driven rubber tyres, skid steer): left stick X turns the robot on the spot
+  // Plain wheels (the default, HAS_MECANUM false: 4 driven rubber tyres, skid steer): left stick X turns the robot on the spot
   // instead of moving it sideways, the left stick Y drives along the heading, and the 3D robot has no rollers.
   plainwheels: {
-    seed: 11, profile: 0, patch: [['HAS_MECANUM: true,', 'HAS_MECANUM: false,']],
+    seed: 11, profile: 0,
     run(E) {
       E.tap('R1'); E.tap('R1');                         // first input at once; intake off again
       const sim = window.__sim, R = () => E.st().robot;

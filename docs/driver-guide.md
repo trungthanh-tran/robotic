@@ -6,10 +6,10 @@ Có hai chế độ: **bình thường** và **leo** (bật/tắt bằng L2 + R2
 
 | Nút | Chế độ bình thường | Chế độ leo |
 |---|---|---|
-| Cần trái | chạy tiến/lùi/ngang (mecanum). Bánh thường (`HAS_MECANUM 0`): lên/xuống = tiến/lùi, gạt ngang = **xoay** (lái một cần), không đi ngang | chạy (bị khoá khi robot đã treo) |
+| Cần trái | lên/xuống = tiến/lùi, gạt ngang = **xoay** (lái một cần). Robot 4 bánh thường (mặc định) không đi ngang được. Bánh mecanum (`HAS_MECANUM 1`): gạt ngang = **đi ngang** | chạy (bị khoá khi robot đã treo) |
 | Cần phải (trục X) | xoay | xoay |
 | Cần phải (trục Y), **khi robot đứng yên** (cần trái thả) | **nghiêng máng nhả** (cần `HAS_CHUTE_TILT`): lên = máng thoải hơn, mép cao hơn, bóng bay **xa** hơn; xuống = máng dốc hơn, bóng rơi **gần** hơn. Góc giữ nguyên tới khi chỉnh lại (trận mới: như thiết kế). Đang chạy thì trục Y không làm gì | — |
-| L3 (bấm cần trái xuống) | bật/tắt **lái theo sân** (chỉ khi có IMU và bánh mecanum) | như bình thường |
+| L3 (bấm cần trái xuống) | bật/tắt **lái theo sân** (chỉ khi có IMU và bánh mecanum `HAS_MECANUM 1`) | như bình thường |
 | L1 (giữ) | chậm 30 % để căn chỉnh | chậm 30 % |
 | R1 | bật/tắt hút bóng | bật/tắt hút bóng |
 | R2 (giữ) | **nhả bóng đúng màu mục tiêu** (chỉ màu đó) | — |
@@ -69,7 +69,7 @@ Macro không chạy (ghi log, robot đứng yên) khi: không có cảm biến h
 
 ### Lái theo sân và giữ hướng (khi robot có IMU, `HAS_IMU 1`)
 
-- **Lái theo sân** (bấm L3 để bật/tắt): đẩy cần trái lên là robot chạy **ra xa người lái**, gạt phải là chạy sang phải của người lái, **bất kể robot đang quay mặt hướng nào**. Cần phải vẫn xoay robot như cũ. Tắt (L3 lần nữa) là về lái theo robot như bình thường.
+- **Lái theo sân** (bấm L3 để bật/tắt, chỉ robot bánh mecanum `HAS_MECANUM 1` có IMU): đẩy cần trái lên là robot chạy **ra xa người lái**, gạt phải là chạy sang phải của người lái, **bất kể robot đang quay mặt hướng nào**. Cần phải vẫn xoay robot như cũ. Tắt (L3 lần nữa) là về lái theo robot như bình thường.
 - **Hướng "phía trước"** được chốt ở **lần chạm tay cầm đầu tiên** của trận (lúc bắt đầu). Vì vậy đặt robot trong khu xuất phát **quay mặt ra xa người lái**. Nếu lái theo sân bị lệch (con quay trôi dần, hoặc sau khi board khởi động lại): quay robot ra xa người lái rồi bấm **D-pad →**.
 - **Giữ hướng** (luôn bật nếu có IMU): khi chạy mà không xoay, robot tự giữ hướng, kể cả khi bị va chạm hoặc bánh trượt. Chạm cần phải là robot thôi giữ; thả cần phải 0.3 s sau robot giữ hướng mới. Thả hết cần thì robot đứng yên, không tự xoay. Không giữ hướng trong chế độ leo, khi đang treo, và khi đang giữ R3.
 - Mất IMU giữa trận (dây lỏng): robot tự về lái theo robot, không giật. Khi IMU chạy lại, phải bấm **D-pad →** (robot quay ra xa người lái) thì lái theo sân mới bật lại.
@@ -183,6 +183,6 @@ Muốn gom thật nhanh: bấm D-pad ← (tắt lọc màu), hút hết mọi b�
 | Cờ rơi, robot cán qua cờ | cảnh cáo (P10) | Tay cờ chỉ thả cờ ở góc cắm. Khi tay cờ hạ thấp, tốc độ bị giới hạn 50 %. Cờ rơi thì đi vòng. |
 | Bám thanh ở vùng Nước ngay từ đầu | không được thưởng leo | Luôn móc thanh ở **vùng Đất**, rồi mới trượt sang Nước. |
 | Rơi khỏi thanh sau khi tắt nguồn | mất thưởng leo | Cơ cấu cóc (ratchet) giữ ≥ 5 s sau khi tắt nguồn. Code không bao giờ chạy tời xuống. |
-| Kẹt giữa hai núi / ghì vào góc núi | mất thời gian | Khe giữa bậc dưới cùng của hai núi chỉ 316–340 mm (hẹp nhất: giữa hai núi phía dưới). Robot rộng 280 mm khi **đi thẳng**, nhưng tới ≈ 344 mm khi xoay chéo (vát 40 mm; thân vuông ≈ 400 mm): **xoay thẳng trước rồi mới vào khe**. Đáy vát 60 mm rộng tới 322 mm (kẹt được ở khe 316 mm), bát giác đều (303) hay tròn (280) thì lọt mọi khe ở mọi góc ([layout.md](layout.md) mục 6). Ghì mặt trước vào góc núi thì lùi ra một chút rồi đi ngang, đừng đẩy tiếp. |
+| Kẹt giữa hai núi / ghì vào góc núi | mất thời gian | Khe giữa bậc dưới cùng của hai núi chỉ 316–340 mm (hẹp nhất: giữa hai núi phía dưới). Robot rộng 280 mm khi **đi thẳng**, nhưng tới ≈ 344 mm khi xoay chéo (vát 40 mm; thân vuông ≈ 400 mm): **xoay thẳng trước rồi mới vào khe**. Đáy vát 60 mm rộng tới 322 mm (kẹt được ở khe 316 mm), bát giác đều (303) hay tròn (280) thì lọt mọi khe ở mọi góc ([layout.md](layout.md) mục 6). Ghì mặt trước vào góc núi thì lùi ra một chút, xoay tránh góc rồi mới tiến (mecanum: đi ngang), đừng đẩy tiếp. |
 | Mất kết nối PS2 | robot đứng yên | Robot tự dừng sau 100 ms mất tín hiệu và chạy lại khi có tín hiệu. Giữ tay cầm gần, tránh để dây ăng-ten bị che. |
 | Kích thước vượt 500 mm khi thi đấu | phạt | Tay cờ ở vị trí cắm vươn ra trước: tính kỹ chiều dài tay cờ (xem [layout.md](layout.md)). |

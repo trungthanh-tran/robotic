@@ -79,7 +79,7 @@ Nguyên tắc: **còn chạy được thì không bỏ cuộc, và không bao gi
 | Nhả nhầm bóng cam lên núi | −3 mỗi bóng | Bỏ qua nếu 1–2 quả. Lấy ra chỉ đáng khi ≥ 4 quả và còn > 1:00. | Kiểm tra màu mục tiêu trước mỗi lần nhả |
 | Cờ rơi | Cờ nằm trên sàn | **Đi vòng**, cán qua cờ bị cảnh cáo | Mất 20–40 điểm, dồn sức vào leo |
 | Kẹt trên mép núi | Robot nghiêng, bánh quay không đi | Lùi thẳng, chậm (L1). Không xoay tại chỗ. | — |
-| Tự leo báo `hook not on the bar` | Tời không chạy | Căn lại: trượt ngang (mecanum) cho móc vào thanh, thử lại | Lần 2 hỏng: leo tay (↑ rồi → ) |
+| Tự leo báo `hook not on the bar` | Tời không chạy | Căn lại cho móc vào thanh (bánh thường: lùi, xoay một chút rồi tiến; mecanum: trượt ngang), thử lại | Lần 2 hỏng: leo tay (↑ rồi → ) |
 | Đã treo nhưng tự leo dừng trước vạch | Robot còn ở vùng Đất | Giữ D-pad → (trượt tay) đến khi qua vạch | — |
 | Robot bị đẩy lệch khi đang móc | Móc trượt khỏi thanh | Nếu chưa treo: căn lại. Đã treo: giữ yên, cóc giữ robot. | — |
 
