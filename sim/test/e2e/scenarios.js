@@ -378,8 +378,8 @@ module.exports = {
         const o = run(kind);
         E.check(kind + ' with skirt: slides off the corner too', o.y < 817 - 210 - 140 && o.snag < 5, JSON.stringify(o));
       }
-      sim.base('chamfer');
-      E.check('the setting shows the design in use', document.querySelector('#setBase [data-v=chamfer]').getAttribute('aria-pressed') === 'true');
+      sim.base('chamfer60');
+      E.check('the setting shows the design in use', document.querySelector('#setBase [data-v=chamfer60]').getAttribute('aria-pressed') === 'true');
     },
   },
   basegap: {
@@ -404,7 +404,7 @@ module.exports = {
       }
       const w = Object.fromEntries(res.map(r => [r.kind, r.widest]));
       E.check('widest at any heading as in docs/layout.md (396, 344, 322, 303, 280 mm)', Math.abs(w.square - 396) <= 1 && Math.abs(w.chamfer - 344) <= 1 && Math.abs(w.chamfer60 - 322) <= 1 && Math.abs(w.octagon - 303) <= 2 && Math.abs(w.round - 280) <= 1, JSON.stringify(w));
-      sim.base('chamfer');
+      sim.base('chamfer60');
     },
   },
   manual: {

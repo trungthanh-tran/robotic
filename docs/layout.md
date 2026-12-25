@@ -229,7 +229,7 @@ Lưu ý khi lắp:
 - Roller hút ở giữa mặt trước: váy để hở đúng khe roller (≈ 150 mm), hai bên khe vẫn có váy.
 
 **Trình mô phỏng:** tab **Cài đặt trận**, mục **Đáy robot**:
-- **Vát 40 mm** (mặc định), **Vát 60 mm**, **Bát giác đều**, **Tròn Ø280**: chân robot theo đúng hình trong bảng trên, có váy dán băng trơn, ma sát với núi nhỏ (hệ số 0,08). Robot 3D đổi hình, có váy, con lăn góc (trừ đáy tròn), bánh lùi vào trong.
+- **Vát 40 mm**, **Vát 60 mm** (mặc định), **Bát giác đều**, **Tròn Ø280**: chân robot theo đúng hình trong bảng trên, có váy dán băng trơn, ma sát với núi nhỏ (hệ số 0,08). Robot 3D đổi hình, có váy, con lăn góc (trừ đáy tròn), bánh lùi vào trong.
 - **Chữ nhật (cũ)**: chân robot hình vuông, ma sát lớn (0,9).
 
 Va chạm với bậc dưới cùng tính bằng hình thật của chân robot, không còn là hình tròn. Đây là mô hình gần đúng: không có lực, chỉ có hình dạng và ma sát. Thử ở kịch bản e2e `basecorner`: robot chạy thẳng lên, hơi ép vào góc núi. Thân chữ nhật bị ghì ở góc và đứng yên; mọi đáy có váy trượt khỏi góc rồi đi tiếp dọc cạnh núi. Kịch bản `basegap`: robot xoay 45° chạy thẳng qua khe hẹp nhất (316 mm, giữa hai núi phía dưới). Chữ nhật và vát 40 mm kẹt; vát 60 mm, bát giác đều và tròn đi qua.
